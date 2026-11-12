@@ -5,10 +5,15 @@ import {
   Get,
   Param,
   Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
   UseGuards,
   ForbiddenException,
 } from '@nestjs/common';
-import { SellerKycService } from './kyc.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { SellerKycService, type UploadedKycFile } from './kyc.service';
 import { KycProfileDto } from './dto/kyc-profile.dto';
 import { KycDocumentDto } from './dto/kyc-document.dto';
 import { KycAccountDto } from './dto/kyc-account.dto';
@@ -36,6 +41,50 @@ export class SellerKycController {
       throw new ForbiddenException('No seller account associated with user');
     }
     return this.kycService.saveDocument(user.seller.id, dto);
+  }
+
+  @UseGuards(SellerJwtAuthGuard)
+  @Post('documents/upload')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  async uploadDocumentFile(
+    @CurrentUser() user: any,
+    @UploadedFile() file: UploadedKycFile,
+    @Body('documentType') documentType: string,
+    @Body('documentNumber') documentNumber?: string,
+  ) {
+    if (!user.seller?.id) {
+      throw new ForbiddenException('No seller account associated with user');
+    }
+    return this.kycService.uploadDocumentFile(
+      user.seller.id,
+      documentType,
+      file,
+      documentNumber,
+    );
+  }
+
+  @UseGuards(SellerJwtAuthGuard)
+  @Get('documents/:documentType/file')
+  async getDocumentFile(
+    @CurrentUser() user: any,
+    @Param('documentType') documentType: string,
+    @Res() res: Response,
+  ) {
+    if (!user.seller?.id) {
+      throw new ForbiddenException('No seller account associated with user');
+    }
+    const { absPath, fileName, mimeType } =
+      await this.kycService.getDocumentFile(user.seller.id, documentType);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${fileName.replace(/"/g, '')}"`,
+    );
+    return res.sendFile(absPath);
   }
 
   @UseGuards(SellerJwtAuthGuard)

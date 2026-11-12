@@ -270,7 +270,13 @@ export class SellerAuthService {
             phone: seller.phone,
             status: seller.status,
             onboardingStatus: seller.onboardingStatus,
+
+            businessType: seller.businessType,
+            category: seller.category,
+            pan: seller.pan,
+            gstin: seller.gstin,
             riskStatus: seller.riskStatus,
+
           }
         : null,
     };
@@ -295,21 +301,46 @@ export class SellerAuthService {
     const sellerUser = user.sellerUsers[0];
     const seller = sellerUser?.seller;
 
+    const name = dto.name?.trim();
+    const displayName = dto.displayName?.trim();
+    const phone = dto.phone?.trim();
+    const email = dto.email?.trim().toLowerCase();
+
+    if (dto.displayName !== undefined && !displayName) {
+      throw new BadRequestException('Store display name cannot be empty');
+    }
+    if (dto.phone !== undefined && !phone) {
+      throw new BadRequestException('Contact phone cannot be empty');
+    }
+
+    if (email && seller && email !== seller.email.toLowerCase()) {
+      const existingSeller = await this.prisma.seller.findUnique({
+        where: { email },
+      });
+      if (existingSeller && existingSeller.id !== seller.id) {
+        throw new BadRequestException('Store email is already associated with another seller');
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
-      if (dto.name || dto.phone) {
+      if (name || phone) {
         await tx.user.update({
           where: { id: user.id },
           data: {
-            ...(dto.name ? { name: dto.name } : {}),
-            ...(dto.phone ? { phone: dto.phone } : {}),
+            ...(name ? { name } : {}),
+            ...(phone ? { phone } : {}),
           },
         });
       }
 
-      if (dto.displayName && seller) {
+      if (seller && (displayName || phone || email)) {
         await tx.seller.update({
           where: { id: seller.id },
-          data: { displayName: dto.displayName },
+          data: {
+            ...(displayName ? { displayName } : {}),
+            ...(phone ? { phone } : {}),
+            ...(email ? { email } : {}),
+          },
         });
       }
     });

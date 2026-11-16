@@ -394,10 +394,11 @@ model Category {
   parentId     BigInt?   @map("parent_id")
   name         String    @db.VarChar(150)
   slug         String    @db.VarChar(170)
-  level        Int       @default(1) @db.SmallInt // 1=Category, 2=Subcategory, 3=Leaf
-  sortOrder    Int       @default(0) @map("sort_order")
-  imageKey     String?   @map("image_key")
-  status       Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  level           Int       @default(1) @db.SmallInt // 1=Category, 2=Subcategory, 3=Leaf
+  sortOrder       Int       @default(0) @map("sort_order")
+  imageKey        String?   @map("image_key")
+  sizeChartConfig Json?     @map("size_chart_config") // Standard measurement columns, defaults (in), & upper/lower set schema
+  status          Int       @default(0) @db.SmallInt // 0: active, 1: inactive
   softDelete   Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
@@ -424,9 +425,10 @@ model SizeGroup {
   id          BigInt    @id @default(autoincrement())
   domainId    BigInt?   @map("domain_id")
   name        String    @db.VarChar(120) // Apparel Standard, Bottomwear (Waist), Footwear UK, Kids Age, Free Size
-  code        String    @unique @db.VarChar(60) // APPAREL_STANDARD, BOTTOMWEAR_WAIST, FOOTWEAR_UK, KIDS_AGE, FREE_SIZE
-  description String?   @db.Text
-  sortOrder   Int       @default(0) @map("sort_order")
+  code            String    @unique @db.VarChar(60) // APPAREL_STANDARD, BOTTOMWEAR_WAIST, FOOTWEAR_UK, KIDS_AGE, FREE_SIZE
+  description     String?   @db.Text
+  sizeChartConfig Json?     @map("size_chart_config")
+  sortOrder       Int       @default(0) @map("sort_order")
   status      Int       @default(0) @db.SmallInt // 0: active, 1: inactive
   softDelete  Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
   createdAt   DateTime  @default(now()) @map("created_at")

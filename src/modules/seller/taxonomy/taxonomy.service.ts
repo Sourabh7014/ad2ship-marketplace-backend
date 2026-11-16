@@ -7,6 +7,7 @@ import { PrismaService } from '@/database/prisma.service';
 function serializeBigInt(obj: any): any {
   if (obj === null || obj === undefined) return obj;
   if (typeof obj === 'bigint') return obj.toString();
+  if (obj instanceof Date) return obj.toISOString();
   if (Array.isArray(obj)) return obj.map(serializeBigInt);
   if (typeof obj === 'object') {
     const res: Record<string, any> = {};
@@ -210,6 +211,30 @@ export class TaxonomyService {
    */
   async getFullHierarchy() {
     try {
+      const categorySizesInclude = {
+        where: { status: 0, isDefault: true },
+        orderBy: { sortOrder: 'asc' as const },
+        include: {
+          sizeGroup: {
+            select: { id: true, code: true, name: true, sizeChartConfig: true },
+          },
+        },
+      };
+
+      const categoryTreeInclude = {
+        orderBy: { sortOrder: 'asc' as const },
+        include: {
+          categorySizes: categorySizesInclude,
+          children: {
+            where: { status: 0, softDelete: 0 },
+            orderBy: { sortOrder: 'asc' as const },
+            include: {
+              categorySizes: categorySizesInclude,
+            },
+          },
+        },
+      };
+
       const domains = await this.prisma.domain.findMany({
         where: { status: 0, softDelete: 0 },
         orderBy: { sortOrder: 'asc' },
@@ -220,25 +245,13 @@ export class TaxonomyService {
             include: {
               categories: {
                 where: { parentId: null, status: 0, softDelete: 0 },
-                orderBy: { sortOrder: 'asc' },
-                include: {
-                  children: {
-                    where: { status: 0, softDelete: 0 },
-                    orderBy: { sortOrder: 'asc' },
-                  },
-                },
+                ...categoryTreeInclude,
               },
             },
           },
           categories: {
             where: { departmentId: null, parentId: null, status: 0, softDelete: 0 },
-            orderBy: { sortOrder: 'asc' },
-            include: {
-              children: {
-                where: { status: 0, softDelete: 0 },
-                orderBy: { sortOrder: 'asc' },
-              },
-            },
+            ...categoryTreeInclude,
           },
         },
       });

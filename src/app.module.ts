@@ -6,6 +6,9 @@ import { CommonModule } from './common/common.module';
 import { DatabaseModule } from './database/database.module';
 import { SellerAuthModule } from './modules/seller/auth/auth.module';
 import { SellerKycModule } from './modules/seller/kyc/kyc.module';
+import { SellerStoreModule } from './modules/seller/store/store.module';
+import { TaxonomyModule } from './modules/seller/taxonomy/taxonomy.module';
+import { UserModule } from './modules/user/user.module';
 import { AdminAuthModule } from './modules/admin/auth/admin-auth.module';
 import { AdminSellerReviewModule } from './modules/admin/seller-review/seller-review.module';
 
@@ -16,6 +19,9 @@ import { AdminSellerReviewModule } from './modules/admin/seller-review/seller-re
     CommonModule,
     SellerAuthModule,
     SellerKycModule,
+    SellerStoreModule,
+    TaxonomyModule,
+    UserModule,
     AdminAuthModule,
     AdminSellerReviewModule,
   ],

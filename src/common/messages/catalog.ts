@@ -327,6 +327,16 @@ export const ERRORS = {
     status: HttpStatus.NOT_FOUND,
     message: 'Document not found.',
   },
+  DOCUMENT_AMBIGUOUS: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `You have more than one ${p.document}. Please choose the one you mean from the list.`,
+  },
+  DOCUMENT_VERIFIED_LOCKED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `${p.document} is already verified, so it cannot be removed. Upload a new file if it needs to change.`,
+  },
 
   // -------------------------------------------------------------- bank
   ACCOUNT_NUMBER_INVALID: {
@@ -485,6 +495,64 @@ export const ERRORS = {
     status: HttpStatus.CONFLICT,
     message: (p) => `This seller cannot be approved yet: ${p.items}.`,
   },
+
+  // ------------------------------------------------------ seller store
+  STORE_CONTACT_OWNER_ONLY: {
+    status: HttpStatus.FORBIDDEN,
+    message:
+      'Only the store owner can change the store email or contact number.',
+  },
+  STORE_EMAIL_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This email is already used by another store.',
+  },
+
+  // ----------------------------------------------------------- taxonomy
+  CATEGORY_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This category was not found. Please refresh and try again.',
+  },
+
+  // ------------------------------------------------- customer app login
+  OTP_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The OTP is incorrect or has expired. Please check it or request a new one.',
+  },
+  OTP_ATTEMPTS_EXCEEDED: {
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: 'Too many wrong attempts. Please request a new OTP.',
+  },
+  OTP_SEND_LIMIT: {
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: (p) =>
+      `Too many OTP requests. Please try again in ${p.minutes} minutes.`,
+  },
+  OTP_DELIVERY_UNAVAILABLE: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message:
+      'We could not send the OTP right now. Please try again in a little while.',
+  },
+  CUSTOMER_BLOCKED: {
+    status: HttpStatus.FORBIDDEN,
+    message: 'This account has been blocked. Please contact customer support.',
+  },
+  CUSTOMER_EMAIL_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This email is already used by another account.',
+  },
+  DATE_OF_BIRTH_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid date of birth, for example 15-05-1998.',
+  },
+  ADDRESS_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This address was not found. Please refresh and try again.',
+  },
+  ADDRESS_ID_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select an address.',
+  },
 } satisfies Record<string, ErrorDef>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -536,6 +604,27 @@ export const SUCCESS = {
   KYC_SUBMITTED:
     'KYC submitted. Our team will review it and update the status here.',
   PINCODE_LOADED: 'Pincode details loaded.',
+  DOCUMENT_REMOVED: (p: MessageParams) => `${p.document} removed.`,
+
+  // seller store & taxonomy
+  STORE_SETTINGS_LOADED: 'Store settings loaded.',
+  STORE_SETTINGS_SAVED: 'Store settings saved.',
+  SIZE_GROUPS_LOADED: 'Size groups loaded.',
+  CATEGORY_SIZES_LOADED: 'Sizes loaded.',
+
+  // customer app
+  OTP_SENT: (p: MessageParams) => `OTP sent to ${p.phone}.`,
+  CUSTOMER_REGISTERED: 'Welcome! Your account has been created.',
+  LOGGED_OUT: 'You have been logged out.',
+  PROFILE_LOADED: 'Profile loaded.',
+  PROFILE_UPDATED: 'Profile updated.',
+  CUSTOMER_ACCOUNT_DELETED: 'Your account has been deleted.',
+  ADDRESSES_LOADED: 'Addresses loaded.',
+  ADDRESS_LOADED: 'Address loaded.',
+  ADDRESS_ADDED: 'Address added.',
+  ADDRESS_UPDATED: 'Address updated.',
+  ADDRESS_DELETED: 'Address deleted.',
+  DEFAULT_ADDRESS_SET: 'Default address updated.',
 
   // admin
   ADMIN_ACCOUNT_LOADED: 'Admin account loaded.',

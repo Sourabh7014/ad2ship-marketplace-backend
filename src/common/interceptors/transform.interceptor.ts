@@ -14,7 +14,8 @@ import { SUCCESS_MESSAGE_KEY } from '@/common/messages/app-error';
 type Payload = Record<string, unknown>;
 
 /**
- * Every success leaves the API in one shape: { status: true, message, data, meta?, auth_token? }.
+ * Every success leaves the API in one shape: { status: true, statusCode, message, data, meta?, auth_token? }.
+ * statusCode mirrors the HTTP status (errors carry it too), so clients can read it from the body.
  * Message priority: the handler's own `message` → the route's @SuccessMessage → a neutral default.
  */
 @Injectable()
@@ -33,6 +34,10 @@ export class TransformInterceptor implements NestInterceptor {
         // Files (e.g. KYC documents for admins) are streamed as-is.
         if (res instanceof StreamableFile) return res;
 
+        const statusCode: number =
+          context.switchToHttp().getResponse<{ statusCode?: number }>()
+            ?.statusCode ?? 200;
+
         if (res && typeof res === 'object' && !Array.isArray(res)) {
           const body = res as Payload;
           const message =
@@ -42,7 +47,7 @@ export class TransformInterceptor implements NestInterceptor {
 
           // Already in the final shape (e.g. login / register with auth_token).
           if (typeof body.status === 'boolean' && 'data' in body)
-            return { ...body, message };
+            return { ...body, statusCode, message };
 
           if ('data' in body || 'message' in body || 'auth_token' in body) {
             const rest: Payload = { ...body };
@@ -52,6 +57,7 @@ export class TransformInterceptor implements NestInterceptor {
             delete rest.meta;
             return {
               status: true,
+              statusCode,
               message,
               data: body.data !== undefined ? body.data : rest,
               ...(body.auth_token ? { auth_token: body.auth_token } : {}),
@@ -60,7 +66,12 @@ export class TransformInterceptor implements NestInterceptor {
           }
         }
 
-        return { status: true, message: routeMessage, data: res ?? null };
+        return {
+          status: true,
+          statusCode,
+          message: routeMessage,
+          data: res ?? null,
+        };
       }),
     );
   }

@@ -15,7 +15,10 @@ import {
 } from '@/common/enums/legacy-status-codes';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
-import { ONBOARDING_STATUS_LABEL } from '@/common/messages/labels';
+import {
+  BUSINESS_TYPE_LABEL,
+  ONBOARDING_STATUS_LABEL,
+} from '@/common/messages/labels';
 import { SellerRegisterDto } from './dto/register.dto';
 import { SellerLoginDto } from './dto/login.dto';
 import {
@@ -146,6 +149,18 @@ export class SellerAuthService {
   async getMe(userId: string) {
     const member = await this.loadMember(userId);
     const principal = toSellerPrincipal(member);
+    const [gst, category] = await Promise.all([
+      this.prisma.sellerGstRegistration.findFirst({
+        where: { sellerId: member.sellerId, gstin: { not: null } },
+        orderBy: { createdAt: 'asc' },
+        select: { gstin: true },
+      }),
+      this.prisma.sellerCategory.findFirst({
+        where: { sellerId: member.sellerId },
+        orderBy: { createdAt: 'asc' },
+        select: { category: { select: { name: true } } },
+      }),
+    ]);
     return {
       id: principal.id,
       name: principal.name,
@@ -156,12 +171,51 @@ export class SellerAuthService {
       sellerRole: principal.sellerRole,
       isOwner: principal.isOwner,
       permissions: principal.permissions,
-      seller: principal.seller,
+      seller: {
+        ...principal.seller,
+        businessType: member.seller.businessType,
+        businessTypeLabel: member.seller.businessType
+          ? BUSINESS_TYPE_LABEL[member.seller.businessType]
+          : null,
+        pan: member.seller.pan,
+        gstin: gst?.gstin ?? null,
+        category: category?.category.name ?? null,
+      },
     };
   }
 
+  /**
+   * name / phone → the logged-in user; displayName → the store.
+   * The owner's phone also becomes the store contact number, and only the owner may change
+   * the store email (login email never changes here).
+   */
   async updateMe(userId: string, dto: UpdateProfileDto) {
     const member = await this.loadMember(userId);
+    const storeEmail =
+      dto.email && dto.email !== member.seller.email.toLowerCase()
+        ? dto.email
+        : undefined;
+    if (storeEmail) {
+      if (!member.isOwner)
+        throw new AppError('STORE_CONTACT_OWNER_ONLY', { field: 'email' });
+      const taken = await this.prisma.seller.findFirst({
+        where: { email: storeEmail, id: { not: member.sellerId } },
+        select: { id: true },
+      });
+      if (taken) throw new AppError('STORE_EMAIL_IN_USE', { field: 'email' });
+    }
+    if (dto.phone && dto.phone !== member.user.phone) {
+      const taken = await this.prisma.user.findFirst({
+        where: { phone: dto.phone, id: { not: member.userId } },
+        select: { id: true },
+      });
+      if (taken)
+        throw new AppError('DUPLICATE_VALUE', {
+          params: { field: 'mobile number' },
+          field: 'phone',
+        });
+    }
+
     await this.prisma.$transaction(async (tx) => {
       if (dto.name || dto.phone) {
         await tx.user.update({
@@ -172,10 +226,15 @@ export class SellerAuthService {
           },
         });
       }
-      if (dto.displayName) {
+      const storePhone = member.isOwner ? dto.phone : undefined;
+      if (dto.displayName || storePhone || storeEmail) {
         await tx.seller.update({
           where: { id: member.sellerId },
-          data: { displayName: dto.displayName },
+          data: {
+            ...(dto.displayName ? { displayName: dto.displayName } : {}),
+            ...(storePhone ? { phone: storePhone } : {}),
+            ...(storeEmail ? { email: storeEmail } : {}),
+          },
         });
       }
     });

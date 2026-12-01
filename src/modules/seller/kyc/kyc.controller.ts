@@ -124,6 +124,26 @@ export class SellerKycController {
     return this.kyc.saveDocument(sellerContext(user), dto);
   }
 
+  /** Preview your own current document. :ref = document id, or a type such as PAN_CARD. */
+  @KycAccess()
+  @Get('documents/:ref/file')
+  documentFile(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Param('ref') ref: string,
+  ) {
+    return this.kyc.getOwnDocumentFile(sellerContext(user), ref);
+  }
+
+  /** Withdraw a not-yet-verified document (history is kept). :ref = document id or type. */
+  @KycAccess()
+  @Delete('documents/:ref')
+  removeDocument(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Param('ref') ref: string,
+  ) {
+    return this.kyc.removeDocument(sellerContext(user), ref);
+  }
+
   @KycAccess()
   @Post('account')
   @SuccessMessage('BANK_ACCOUNT_SAVED')

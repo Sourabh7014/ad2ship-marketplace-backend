@@ -17,6 +17,7 @@ import {
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import process from 'node:process';
+import { seedSizes } from './seed_sizes';
 
 const prisma = new PrismaClient();
 
@@ -110,6 +111,11 @@ const PERMISSIONS: { code: string; scope: RoleScope; description: string }[] = [
     code: 'finance.read',
     scope: RoleScope.SELLER,
     description: 'View ledger, payouts and invoices',
+  },
+  {
+    code: 'store.settings.manage',
+    scope: RoleScope.SELLER,
+    description: 'Change store notification settings',
   },
 ];
 
@@ -902,6 +908,8 @@ const BRANDS = [
     slug: 'samsung',
     description: 'Consumer electronics and smartphones',
   },
+  { name: 'Boat', slug: 'boat', description: 'Consumer audio and wearables' },
+  { name: 'Zara', slug: 'zara', description: 'Global fast fashion apparel' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -959,6 +967,11 @@ async function main() {
     await seedCategory(master, 0, null, i);
   console.log(
     `  · taxonomy: ${await prisma.category.count()} categories, ${await prisma.categoryAttribute.count()} attributes`,
+  );
+
+  const sizes = await seedSizes(prisma);
+  console.log(
+    `  · sizes: ${sizes.groups} size groups, ${sizes.mapped} article-type mappings`,
   );
 
   await seedKycRequirements();

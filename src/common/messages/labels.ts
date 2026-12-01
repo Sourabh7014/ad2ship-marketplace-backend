@@ -113,6 +113,7 @@ export const ONBOARDING_EVENT_LABEL: Record<OnboardingEventType, string> = {
   GST_REGISTRATION_ADDED: 'GST details added',
   GST_REGISTRATION_REMOVED: 'GST details removed',
   DOCUMENT_UPLOADED: 'Document uploaded',
+  DOCUMENT_REMOVED: 'Document removed',
   BANK_ACCOUNT_ADDED: 'Bank account added',
   WAREHOUSE_SAVED: 'Warehouse saved',
   CATEGORIES_REQUESTED: 'Categories selected',

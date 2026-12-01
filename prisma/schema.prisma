@@ -288,9 +288,25 @@ model Seller {
   commissionRules   CommissionRule[]
   ledgerEntries     SellerLedgerEntry[]
   payouts           Payout[]
+  settings          SellerSetting?
 
   @@index([onboardingStatus, submittedAt])
   @@map("sellers")
+}
+
+/// Store-level preferences (one row per seller, created on first read).
+model SellerSetting {
+  id                            BigInt   @id @default(autoincrement())
+  sellerId                      BigInt   @unique @map("seller_id")
+  newOrderAlerts                Boolean  @default(true) @map("new_order_alerts")
+  dispatchSlaReminders          Boolean  @default(true) @map("dispatch_sla_reminders")
+  settlementPayoutConfirmations Boolean  @default(true) @map("settlement_payout_confirmations")
+  createdAt                     DateTime @default(now()) @map("created_at")
+  updatedAt                     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@map("seller_settings")
 }
 
 /// Seller team membership. A login belongs to exactly one seller.
@@ -542,6 +558,7 @@ enum OnboardingEventType {
   GST_REGISTRATION_ADDED
   GST_REGISTRATION_REMOVED
   DOCUMENT_UPLOADED
+  DOCUMENT_REMOVED // seller withdrew a not-yet-verified document (row kept, is_current = false)
   BANK_ACCOUNT_ADDED
   WAREHOUSE_SAVED
   CATEGORIES_REQUESTED
@@ -622,9 +639,64 @@ model Category {
   sellerCategories SellerCategory[]
   categoryRequests CategoryRequest[]
   commissionRules  CommissionRule[]
+  sizeGroups       CategorySizeGroup[]
 
   @@index([parentId])
   @@map("categories")
+}
+
+/// Standard size lists (S/M/L…, waist 28–42, UK 5–12, kids by age). Sellers pick variant sizes
+/// from the groups mapped to the article type instead of typing them.
+model SizeGroup {
+  id              BigInt   @id @default(autoincrement())
+  code            String   @unique @db.VarChar(60) // APPAREL_STANDARD, BOTTOMWEAR_WAIST, FOOTWEAR_UK …
+  name            String   @db.VarChar(120)
+  description     String?
+  /// Default size-chart template: measurement columns, standard rows, how-to-measure.
+  sizeChartConfig Json?    @map("size_chart_config")
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  sizes      Size[]
+  categories CategorySizeGroup[]
+
+  @@map("size_groups")
+}
+
+model Size {
+  id          BigInt  @id @default(autoincrement())
+  sizeGroupId BigInt  @map("size_group_id")
+  code        String  @db.VarChar(20) // XS, 32, UK-7, 3-4Y
+  name        String  @db.VarChar(20) // label, matches product_variants.size
+  sortOrder   Int     @default(0) @map("sort_order") @db.SmallInt
+  isActive    Boolean @default(true) @map("is_active")
+
+  sizeGroup SizeGroup @relation(fields: [sizeGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([sizeGroupId, code])
+  @@map("sizes")
+}
+
+/// Which size groups an article type offers. gender = null → all genders; otherwise the row
+/// applies only to products of that gender (Kurtas: APPAREL_STANDARD for MEN / WOMEN, KIDS_AGE for BOYS / GIRLS).
+/// size_chart_config overrides the group's template for this article type × gender.
+model CategorySizeGroup {
+  id              BigInt  @id @default(autoincrement())
+  categoryId      BigInt  @map("category_id")
+  sizeGroupId     BigInt  @map("size_group_id")
+  gender          Gender?
+  isDefault       Boolean @default(false) @map("is_default")
+  sizeChartConfig Json?   @map("size_chart_config")
+  sortOrder       Int     @default(0) @map("sort_order")
+
+  category  Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  sizeGroup SizeGroup @relation(fields: [sizeGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, sizeGroupId, gender])
+  @@index([sizeGroupId])
+  @@map("category_size_groups")
 }
 
 enum AttributeInputType {
@@ -1168,20 +1240,30 @@ enum CustomerStatus {
   @@map("customer_status")
 }
 
+/// A shopper's own gender (profile). Product gender is the separate Gender enum.
+enum CustomerGender {
+  MALE
+  FEMALE
+  OTHER
+
+  @@map("customer_gender")
+}
+
 model Customer {
-  id              BigInt         @id @default(autoincrement())
-  phone           String         @unique @db.VarChar(15)
-  email           String?        @unique @db.VarChar(160)
-  name            String?        @db.VarChar(120)
-  gender          Gender?
-  dateOfBirth     DateTime?      @map("date_of_birth") @db.Date
-  status          CustomerStatus @default(ACTIVE)
-  phoneVerifiedAt DateTime?      @map("phone_verified_at")
-  emailVerifiedAt DateTime?      @map("email_verified_at")
-  lastLoginAt     DateTime?      @map("last_login_at")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at")
-  deletedAt       DateTime?      @map("deleted_at")
+  id              BigInt          @id @default(autoincrement())
+  phone           String          @unique @db.VarChar(15)
+  email           String?         @unique @db.VarChar(160)
+  name            String?         @db.VarChar(120)
+  gender          CustomerGender?
+  alternatePhone  String?         @map("alternate_phone") @db.VarChar(15)
+  dateOfBirth     DateTime?       @map("date_of_birth") @db.Date
+  status          CustomerStatus  @default(ACTIVE)
+  phoneVerifiedAt DateTime?       @map("phone_verified_at")
+  emailVerifiedAt DateTime?       @map("email_verified_at")
+  lastLoginAt     DateTime?       @map("last_login_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
+  deletedAt       DateTime?       @map("deleted_at")
 
   addresses      CustomerAddress[]
   cart           Cart?
@@ -1847,4 +1929,29 @@ model Payout {
   @@index([sellerId, createdAt])
   @@index([bankAccountId])
   @@map("payouts")
+}
+
+// =====================================================================
+// 12. Reference data
+// =====================================================================
+
+/// Courier pincode directory (same layout as the ad2ship logistics platform's zone_mapping).
+/// Read-only here: used to fill city / state from a pincode on seller and customer forms.
+model ZoneMapping {
+  id             Int     @id @default(autoincrement())
+  partnerId      Int?    @map("partner_id")
+  courierPartner String? @map("courier_partner") @db.VarChar
+  city           String? @db.VarChar
+  state          String? @db.VarChar
+  hasCod         String? @map("has_cod") @db.VarChar
+  hasDg          String? @map("has_dg") @db.VarChar
+  hasPrepaid     String? @map("has_prepaid") @db.VarChar
+  hasReverse     String? @map("has_reverse") @db.VarChar
+  pickerZone     String? @map("picker_zone") @db.VarChar
+  pincode        String? @db.VarChar
+  routingCode    String? @map("routing_code") @db.VarChar
+  codLimit       String? @map("cod_limit") @db.VarChar
+
+  @@index([pincode])
+  @@map("zone_mapping")
 }

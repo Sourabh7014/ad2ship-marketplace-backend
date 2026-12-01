@@ -1,11 +1,22 @@
 /**
- * Seller and admin tokens share JWT_SECRET but are bound to different audiences,
- * so a seller token can never be used on /admin-api (and vice versa).
+ * Seller, admin and customer tokens share JWT_SECRET but are bound to different audiences,
+ * so a token for one API can never be used on another.
  * There is deliberately NO fallback secret: the app refuses to start without JWT_SECRET.
  */
 export const JWT_ISSUER = 'ad2ship-marketplace';
 export const SELLER_JWT_AUDIENCE = 'ad2ship-seller';
 export const ADMIN_JWT_AUDIENCE = 'ad2ship-admin';
+export const CUSTOMER_JWT_AUDIENCE = 'ad2ship-customer';
+
+/** Shopper (customer app, /user-api) attached to request.user. */
+export interface AuthenticatedCustomer {
+  id: string;
+  phone: string;
+  name: string | null;
+  email: string | null;
+  /** refresh_tokens row backing this login; revoked on logout. */
+  sessionId: string;
+}
 
 /** Authenticated principal that the JWT strategies attach to request.user. */
 export interface AuthenticatedSellerUser {

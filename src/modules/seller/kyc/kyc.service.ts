@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   ApprovalStatus,
@@ -34,6 +34,7 @@ import {
   ONBOARDING_STATUS_LABEL,
   documentLabel,
   listToText,
+  lowerFirst,
 } from '@/common/messages/labels';
 import {
   PAN_REGEX,
@@ -97,6 +98,14 @@ const SAME_DAY_REQUESTABLE: SameDayStatus[] = [
   SameDayStatus.REJECTED,
   SameDayStatus.SUSPENDED,
 ];
+
+/** "JAIPUR CITY" → "Jaipur City" (the pincode directory is upper-case). */
+function titleCase(text: string | null | undefined): string {
+  return (text ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (c) => c.toUpperCase());
+}
 
 const statusFields = (status: SellerOnboardingStatus) => ({
   onboardingStatus: ONBOARDING_STATUS_CODE[status],
@@ -1129,11 +1138,102 @@ export class SellerKycService {
     };
   }
 
-  getPincodeInfo(pincode: string) {
+  /**
+   * City / state for a pincode, from the courier pincode directory (zone_mapping), to pre-fill forms.
+   * `serviceable` only means "a courier lists this pincode" — live serviceability still has to come
+   * from the ad2ship logistics platform.
+   */
+  async getPincodeInfo(pincode: string) {
     if (!PINCODE_REGEX.test(pincode))
       throw new AppError('PINCODE_INVALID', { field: 'pincode' });
-    // Still a stub: real serviceability must come from the ad2ship logistics platform.
-    return { pincode, serviceable: true, country: 'India' };
+    const row = await this.prisma.zoneMapping.findFirst({
+      where: { pincode, city: { not: null }, state: { not: null } },
+      select: { city: true, state: true, pickerZone: true },
+    });
+    const city = titleCase(row?.city);
+    const state = titleCase(row?.state);
+    return {
+      pincode,
+      city,
+      state,
+      stateCode: state ? stateCodeFromName(state) : null,
+      pickerZone: row?.pickerZone ?? null,
+      serviceable: Boolean(row),
+      country: 'India',
+    };
+  }
+
+  /**
+   * A seller's own current KYC file. `ref` is a document id, or a document type
+   * (PAN_CARD, PAN …) when the seller has exactly one current document of that type.
+   */
+  async getOwnDocumentFile(ctx: SellerContext, ref: string) {
+    const doc = await this.findOwnCurrentDocument(ctx, ref);
+    const stream = await this.storage.openForRead(doc.fileKey);
+    const ext = doc.fileKey.split('.').pop();
+    return new StreamableFile(stream, {
+      type: doc.fileMime ?? 'application/octet-stream',
+      disposition: `inline; filename="${doc.documentType.toLowerCase()}-v${doc.version}.${ext}"`,
+    });
+  }
+
+  /**
+   * Withdraws a current, not-yet-verified document while KYC is editable. The row and the file
+   * are kept for the audit trail (is_current = false); the checklist will ask for it again.
+   */
+  async removeDocument(ctx: SellerContext, ref: string) {
+    await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
+    const doc = await this.findOwnCurrentDocument(ctx, ref);
+    const label = documentLabel(doc.documentType);
+    if (doc.verificationStatus === VerificationStatus.VERIFIED)
+      throw new AppError('DOCUMENT_VERIFIED_LOCKED', {
+        params: { document: label },
+      });
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.sellerDocument.updateMany({
+        where: { id: doc.id, isCurrent: true },
+        data: { isCurrent: false },
+      });
+      if (count === 0) throw new AppError('STATUS_CHANGED');
+      await this.logEvent(tx, ctx, OnboardingEventType.DOCUMENT_REMOVED, {
+        metadata: {
+          documentId: doc.id.toString(),
+          documentType: doc.documentType,
+          version: doc.version,
+        },
+      });
+    });
+    return {
+      message: successText('DOCUMENT_REMOVED', { document: label }),
+      data: { id: doc.id.toString(), documentType: doc.documentType },
+    };
+  }
+
+  private async findOwnCurrentDocument(ctx: SellerContext, ref: string) {
+    const raw = (ref ?? '').trim();
+    if (/^[1-9][0-9]{0,17}$/.test(raw)) {
+      const doc = await this.prisma.sellerDocument.findFirst({
+        where: { id: BigInt(raw), sellerId: ctx.sellerId, isCurrent: true },
+      });
+      if (!doc) throw new AppError('DOCUMENT_NOT_FOUND');
+      return doc;
+    }
+    const key = raw.toUpperCase().replace(/[\s-]+/g, '_');
+    const documentType =
+      DOCUMENT_TYPE_ALIASES[key] ??
+      (key in DOCUMENT_TYPE_LABEL ? (key as DocumentType) : null);
+    if (!documentType) throw new AppError('DOCUMENT_NOT_FOUND');
+    const docs = await this.prisma.sellerDocument.findMany({
+      where: { sellerId: ctx.sellerId, documentType, isCurrent: true },
+      take: 2,
+    });
+    if (docs.length === 0) throw new AppError('DOCUMENT_NOT_FOUND');
+    if (docs.length > 1)
+      throw new AppError('DOCUMENT_AMBIGUOUS', {
+        params: { document: lowerFirst(documentLabel(documentType)) },
+      });
+    return docs[0];
   }
 
   // ----------------------------------------------------------------- helpers

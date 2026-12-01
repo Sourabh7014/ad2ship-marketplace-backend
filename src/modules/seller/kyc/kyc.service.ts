@@ -3,6 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from '@/database/prisma.service';
 import { KycProfileDto } from './dto/kyc-profile.dto';
 import { KycDocumentDto } from './dto/kyc-document.dto';
@@ -10,9 +12,188 @@ import { KycAccountDto } from './dto/kyc-account.dto';
 import { KycWarehouseDto } from './dto/kyc-warehouse.dto';
 import { SellerOnboardingStatus } from '@/common/enums/seller-status.enum';
 
+export interface UploadedKycFile {
+  originalname: string;
+  mimetype: string;
+  buffer: Buffer;
+  size: number;
+}
+
+const ALLOWED_KYC_EXTENSIONS = new Set([
+  '.pdf',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+]);
+
+const ALLOWED_KYC_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
 @Injectable()
 export class SellerKycService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly kycUploadsRoot = path.resolve(
+    process.cwd(),
+    'uploads',
+    'kyc',
+  );
+
+  constructor(private readonly prisma: PrismaService) { }
+
+  private resolveSafeFilePath(
+    fileKey: string | null | undefined,
+  ): string | null {
+    if (!fileKey) return null;
+    const normalizedKey = fileKey.replace(/^[/\\]+/, '');
+    if (
+      !normalizedKey.startsWith('uploads/kyc/') &&
+      !normalizedKey.startsWith('uploads\\kyc\\')
+    ) {
+      return null;
+    }
+    const candidate = path.resolve(process.cwd(), normalizedKey);
+    const rel = path.relative(this.kycUploadsRoot, candidate);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+      return null;
+    }
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  private deletePhysicalFile(fileKey: string | null | undefined): void {
+    const absPath = this.resolveSafeFilePath(fileKey);
+    if (!absPath) return;
+    try {
+      fs.unlinkSync(absPath);
+    } catch {
+      // Ignore cleanup errors for missing or locked files
+    }
+  }
+
+  private getMimeTypeFromPath(filePath: string): string {
+    const ext = path.extname(filePath).toLowerCase();
+    switch (ext) {
+      case '.pdf':
+        return 'application/pdf';
+      case '.png':
+        return 'image/png';
+      case '.jpg':
+      case '.jpeg':
+        return 'image/jpeg';
+      case '.webp':
+        return 'image/webp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  async uploadDocumentFile(
+    sellerId: string,
+    documentType: string,
+    file: UploadedKycFile,
+    documentNumber?: string,
+  ) {
+    const cleanDocType = documentType?.trim();
+    if (!cleanDocType) {
+      throw new BadRequestException('documentType is required');
+    }
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new BadRequestException('Document file is required');
+    }
+
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = (file.mimetype || '').toLowerCase();
+    if (
+      !ALLOWED_KYC_EXTENSIONS.has(ext) &&
+      !ALLOWED_KYC_MIME_TYPES.has(mime)
+    ) {
+      throw new BadRequestException(
+        'Unsupported file format. Allowed formats: PDF, PNG, JPG, JPEG, WEBP.',
+      );
+    }
+
+    const seller = await this.prisma.seller.findUnique({
+      where: { id: BigInt(sellerId) },
+    });
+    if (!seller) {
+      throw new NotFoundException('Seller not found');
+    }
+
+    const safeSellerId = sellerId.replace(/[^a-zA-Z0-9_-]/g, '') || 'seller';
+    const safeDocType = cleanDocType.replace(/[^a-zA-Z0-9_-]/g, '_') || 'doc';
+    const cleanFileName =
+      path.basename(file.originalname || `document${ext || '.pdf'}`).replace(
+        /[^a-zA-Z0-9._-]/g,
+        '_',
+      ) || `document${ext || '.pdf'}`;
+
+    const fileKey = `uploads/kyc/${safeSellerId}/${Date.now()}-${safeDocType}/${cleanFileName}`;
+    const absPath = path.resolve(process.cwd(), fileKey);
+    const rel = path.relative(this.kycUploadsRoot, absPath);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+      throw new BadRequestException('Invalid file path');
+    }
+
+    const existing = await this.prisma.sellerDocument.findFirst({
+      where: {
+        sellerId: BigInt(sellerId),
+        documentType: cleanDocType,
+      },
+    });
+
+    fs.mkdirSync(path.dirname(absPath), { recursive: true });
+    fs.writeFileSync(absPath, file.buffer);
+
+    const saved = await this.saveDocument(sellerId, {
+      documentType: cleanDocType,
+      documentNumber: documentNumber?.trim() || undefined,
+      fileKey,
+    });
+
+    if (existing?.fileKey && existing.fileKey !== fileKey) {
+      this.deletePhysicalFile(existing.fileKey);
+    }
+
+    return saved;
+  }
+
+  async getDocumentFile(sellerId: string, documentType: string) {
+    const doc = await this.prisma.sellerDocument.findFirst({
+      where: {
+        sellerId: BigInt(sellerId),
+        documentType,
+        softDelete: 0,
+      },
+    });
+
+    if (!doc) {
+      throw new NotFoundException('Document not found');
+    }
+
+    const absPath = this.resolveSafeFilePath(doc.fileKey);
+    if (!absPath) {
+      throw new NotFoundException(
+        'Document file is not stored on the server. Please re-upload it to preview.',
+      );
+    }
+
+    return {
+      absPath,
+      fileName: path.basename(absPath),
+      mimeType: this.getMimeTypeFromPath(absPath),
+    };
+  }
 
   async saveProfile(sellerId: string, dto: KycProfileDto) {
     const seller = await this.prisma.seller.findUnique({
@@ -109,6 +290,29 @@ export class SellerKycService {
     };
   }
 
+  async removeDocument(sellerId: string, documentType: string) {
+    const existing = await this.prisma.sellerDocument.findFirst({
+      where: {
+        sellerId: BigInt(sellerId),
+        documentType,
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Document not found');
+    }
+
+    this.deletePhysicalFile(existing.fileKey);
+
+    await this.prisma.sellerDocument.delete({
+      where: { id: existing.id },
+    });
+
+    return {
+      message: `${documentType} removed successfully`,
+    };
+  }
+
   async saveAccount(sellerId: string, dto: KycAccountDto) {
     const seller = await this.prisma.seller.findUnique({
       where: { id: BigInt(sellerId) },
@@ -118,7 +322,23 @@ export class SellerKycService {
       throw new NotFoundException('Seller not found');
     }
 
-    const cleanAcc = dto.accountNumber.trim();
+    const cleanBeneficiary = (dto.beneficiaryName || '').trim();
+    const cleanBankName = (dto.bankName || '').trim();
+    const cleanAcc = (dto.accountNumber || '').trim();
+    const cleanIfsc = (dto.ifscCode || '').trim().toUpperCase();
+
+    if (!cleanBankName && !cleanAcc && !cleanIfsc) {
+      return {
+        message: 'Bank account setup skipped',
+        data: null,
+      };
+    }
+
+    if (!cleanBeneficiary || !cleanBankName || !cleanAcc || !cleanIfsc) {
+      throw new BadRequestException(
+        'Please complete all bank account details (Beneficiary Name, Bank Name, IFSC Code, and Account Number) or leave all bank fields empty to skip.',
+      );
+    }
     const masked =
       cleanAcc.length > 4
         ? `${'X'.repeat(cleanAcc.length - 4)}${cleanAcc.slice(-4)}`
@@ -134,11 +354,11 @@ export class SellerKycService {
       bankAccount = await this.prisma.sellerBankAccount.update({
         where: { id: existing.id },
         data: {
-          beneficiaryName: dto.beneficiaryName,
-          bankName: dto.bankName,
+          beneficiaryName: cleanBeneficiary,
+          bankName: cleanBankName,
           accountNumberMasked: masked,
           accountNumberEncrypted: cleanAcc, // In production encrypt with KMS
-          ifscCode: dto.ifscCode.toUpperCase(),
+          ifscCode: cleanIfsc,
           accountType: dto.accountType || 'CURRENT',
           verificationStatus: 'PENDING',
         },
@@ -147,11 +367,11 @@ export class SellerKycService {
       bankAccount = await this.prisma.sellerBankAccount.create({
         data: {
           sellerId: BigInt(sellerId),
-          beneficiaryName: dto.beneficiaryName,
-          bankName: dto.bankName,
+          beneficiaryName: cleanBeneficiary,
+          bankName: cleanBankName,
           accountNumberMasked: masked,
           accountNumberEncrypted: cleanAcc,
-          ifscCode: dto.ifscCode.toUpperCase(),
+          ifscCode: cleanIfsc,
           accountType: dto.accountType || 'CURRENT',
           verificationStatus: 'PENDING',
           isPrimary: true,
@@ -181,35 +401,74 @@ export class SellerKycService {
       throw new NotFoundException('Seller not found');
     }
 
-    // Save as SellerAddress (PICKUP/WAREHOUSE)
-    const address = await this.prisma.sellerAddress.create({
-      data: {
+    // Save or update SellerAddress (PICKUP/WAREHOUSE)
+    const existingAddress = await this.prisma.sellerAddress.findFirst({
+      where: {
         sellerId: BigInt(sellerId),
         addressType: 'WAREHOUSE',
-        warehouseName: dto.warehouseName || `${seller.displayName} Primary Hub`,
-        contactPerson: dto.contactPerson,
-        contactPhone: dto.contactPhone,
-        addressLine1: dto.addressLine1,
-        addressLine2: dto.addressLine2 || null,
-        city: dto.city,
-        state: dto.state,
-        pincode: dto.pincode,
-        country: dto.country || 'IN',
-        isDefault: dto.isDefault ?? true,
       },
     });
 
-    // Also ensure a Warehouse record exists
-    const code = `WH-${seller.slug.toUpperCase()}-${Date.now().toString().slice(-4)}`;
-    await this.prisma.warehouse.create({
-      data: {
-        sellerId: BigInt(sellerId),
-        name: `${seller.displayName} Primary Warehouse`,
-        code,
-        status: 0,
-        softDelete: 0,
-      },
+    let address;
+    if (existingAddress) {
+      address = await this.prisma.sellerAddress.update({
+        where: { id: existingAddress.id },
+        data: {
+          warehouseName: dto.warehouseName || `${seller.displayName} Primary Hub`,
+          contactPerson: dto.contactPerson,
+          contactPhone: dto.contactPhone,
+          addressLine1: dto.addressLine1,
+          addressLine2: dto.addressLine2 || null,
+          city: dto.city,
+          state: dto.state,
+          pincode: dto.pincode,
+          country: dto.country || 'IN',
+          isDefault: dto.isDefault ?? true,
+        },
+      });
+    } else {
+      address = await this.prisma.sellerAddress.create({
+        data: {
+          sellerId: BigInt(sellerId),
+          addressType: 'WAREHOUSE',
+          warehouseName: dto.warehouseName || `${seller.displayName} Primary Hub`,
+          contactPerson: dto.contactPerson,
+          contactPhone: dto.contactPhone,
+          addressLine1: dto.addressLine1,
+          addressLine2: dto.addressLine2 || null,
+          city: dto.city,
+          state: dto.state,
+          pincode: dto.pincode,
+          country: dto.country || 'IN',
+          isDefault: dto.isDefault ?? true,
+        },
+      });
+    }
+
+    // Also ensure Warehouse record is updated rather than creating duplicate
+    const existingWarehouse = await this.prisma.warehouse.findFirst({
+      where: { sellerId: BigInt(sellerId) },
     });
+
+    if (existingWarehouse) {
+      await this.prisma.warehouse.update({
+        where: { id: existingWarehouse.id },
+        data: {
+          name: `${seller.displayName} Primary Warehouse`,
+        },
+      });
+    } else {
+      const code = `WH-${seller.slug.toUpperCase()}-${Date.now().toString().slice(-4)}`;
+      await this.prisma.warehouse.create({
+        data: {
+          sellerId: BigInt(sellerId),
+          name: `${seller.displayName} Primary Warehouse`,
+          code,
+          status: 0,
+          softDelete: 0,
+        },
+      });
+    }
 
     return {
       message: 'Pickup / Warehouse address saved successfully',
@@ -248,7 +507,7 @@ export class SellerKycService {
     const hasBank = seller.bankAccounts.length > 0;
     const hasWarehouse = seller.addresses.some((a) => a.addressType === 'WAREHOUSE' || a.addressType === 'PICKUP');
 
-    const isComplete = hasProfile && hasDocuments && hasBank && hasWarehouse;
+    const isComplete = hasProfile && hasDocuments && hasWarehouse;
 
     return {
       onboardingStatus: seller.onboardingStatus,
@@ -278,18 +537,20 @@ export class SellerKycService {
         documentType: d.documentType,
         documentNumber: d.documentNumber,
         fileKey: d.fileKey,
+        hasFile: Boolean(this.resolveSafeFilePath(d.fileKey)),
         verificationStatus: d.verificationStatus,
       })),
       bankAccount: seller.bankAccounts[0]
         ? {
-            id: seller.bankAccounts[0].id.toString(),
-            beneficiaryName: seller.bankAccounts[0].beneficiaryName,
-            bankName: seller.bankAccounts[0].bankName,
-            accountNumberMasked: seller.bankAccounts[0].accountNumberMasked,
-            accountType: seller.bankAccounts[0].accountType || 'CURRENT',
-            ifscCode: seller.bankAccounts[0].ifscCode,
-            verificationStatus: seller.bankAccounts[0].verificationStatus,
-          }
+          id: seller.bankAccounts[0].id.toString(),
+          beneficiaryName: seller.bankAccounts[0].beneficiaryName,
+          bankName: seller.bankAccounts[0].bankName,
+          accountNumber: seller.bankAccounts[0].accountNumberEncrypted,
+          accountNumberMasked: seller.bankAccounts[0].accountNumberMasked,
+          accountType: seller.bankAccounts[0].accountType || 'CURRENT',
+          ifscCode: seller.bankAccounts[0].ifscCode,
+          verificationStatus: seller.bankAccounts[0].verificationStatus,
+        }
         : null,
       addresses: seller.addresses.map((a) => ({
         id: a.id.toString(),
@@ -310,11 +571,11 @@ export class SellerKycService {
     };
   }
 
-  async submitKyc(sellerId: string, actorId: string) {
+  async submitKyc(sellerId: string, performedById: string) {
     const status = await this.getStatus(sellerId);
     if (!status.checklist.readyToSubmit) {
       throw new BadRequestException(
-        'Please complete all onboarding steps (Profile, Documents, Bank Account, Warehouse) before submitting.',
+        'Please complete required onboarding steps (Profile, Documents, Warehouse) before submitting.',
       );
     }
 
@@ -334,16 +595,35 @@ export class SellerKycService {
       },
     });
 
-    await this.prisma.sellerOnboardingEvent.create({
-      data: {
-        sellerId: BigInt(sellerId),
-        eventType: 'KYC_SUBMITTED',
-        oldStatus: String(oldStatus),
-        newStatus: 'SUBMITTED',
-        actorId: BigInt(actorId),
-        reason: 'Seller submitted KYC documents for admin verification',
-      },
+    // Update existing onboarding event for this seller instead of creating a second row
+    const existingEvent = await this.prisma.sellerOnboardingEvent.findFirst({
+      where: { sellerId: BigInt(sellerId) },
+      orderBy: { id: 'desc' },
     });
+
+    if (existingEvent) {
+      await this.prisma.sellerOnboardingEvent.update({
+        where: { id: existingEvent.id },
+        data: {
+          eventType: 'KYC_SUBMITTED',
+          oldStatus: String(oldStatus),
+          newStatus: String(SellerOnboardingStatus.SUBMITTED),
+          performedBy: BigInt(performedById),
+          reason: 'Seller submitted KYC documents for admin verification',
+        },
+      });
+    } else {
+      await this.prisma.sellerOnboardingEvent.create({
+        data: {
+          sellerId: BigInt(sellerId),
+          eventType: 'KYC_SUBMITTED',
+          oldStatus: String(oldStatus),
+          newStatus: String(SellerOnboardingStatus.SUBMITTED),
+          performedBy: BigInt(performedById),
+          reason: 'Seller submitted KYC documents for admin verification',
+        },
+      });
+    }
 
     return {
       message: 'KYC submitted successfully. Admin review is pending.',
@@ -354,12 +634,59 @@ export class SellerKycService {
   }
 
   async getPincodeInfo(pincode: string) {
-    // Basic serviceability lookup - extensible to logistics APIs (Delhivery/Shiprocket)
+    const cleanPincode = String(pincode || '').trim();
+    if (!cleanPincode || cleanPincode.length < 6) {
+      return {
+        pincode: cleanPincode,
+        city: '',
+        state: '',
+        serviceable: false,
+        country: 'India',
+      };
+    }
+
+    try {
+      const records: any[] = await this.prisma.$queryRawUnsafe(
+        `SELECT city, state, picker_zone FROM zone_mapping WHERE pincode = $1 AND city IS NOT NULL AND state IS NOT NULL LIMIT 1`,
+        cleanPincode,
+      );
+
+      if (records && records.length > 0 && records[0]) {
+        const toTitleCase = (str: string) => {
+          if (!str) return '';
+          return str
+            .toLowerCase()
+            .split(' ')
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ');
+        };
+
+        return {
+          pincode: cleanPincode,
+          city: toTitleCase(records[0].city),
+          state: toTitleCase(records[0].state),
+          pickerZone: records[0].picker_zone || null,
+          serviceable: true,
+          country: 'India',
+        };
+      }
+    } catch (err: any) {
+      // In case zone_mapping table query fails
+      return {
+        pincode: cleanPincode,
+        city: '',
+        state: '',
+        serviceable: false,
+        country: 'India',
+      };
+    }
+
     return {
-      pincode,
-      serviceable: true,
+      pincode: cleanPincode,
+      city: '',
+      state: '',
+      serviceable: false,
       country: 'India',
     };
   }
 }
-

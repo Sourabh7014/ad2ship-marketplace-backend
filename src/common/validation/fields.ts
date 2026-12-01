@@ -1,0 +1,384 @@
+import { applyDecorators } from '@nestjs/common';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsEmail,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateBy,
+  ValidateNested,
+} from 'class-validator';
+import { lowerFirst } from '@/common/messages/labels';
+import { toUpperEnumInput } from '@/common/utils/ids';
+import {
+  IFSC_REGEX,
+  PAN_REGEX,
+  PINCODE_REGEX,
+  TIME_HHMM_REGEX,
+  isKnownStateCode,
+  normalizeIndianMobile,
+} from '@/common/utils/india';
+
+/**
+ * Field decorators with friendly, consistent validation messages.
+ * DTOs use these instead of raw class-validator decorators, so people see
+ * "Enter a valid 6-digit pincode." — never "pincode must match /^[1-9][0-9]{5}$/ regular expression".
+ * The first argument is the label shown in messages ("Legal business name is required.").
+ */
+
+interface FieldOptions {
+  optional?: boolean;
+}
+
+const ID_REGEX = /^[1-9][0-9]{0,17}$/;
+
+const presence = (label: string, optional?: boolean) =>
+  optional ? IsOptional() : IsNotEmpty({ message: `${label} is required.` });
+
+const trimmed = () =>
+  Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
+
+const numeric = () =>
+  Transform(({ value }) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    return typeof value === 'string' || typeof value === 'number'
+      ? Number(value)
+      : value;
+  });
+
+const compactUpper = () =>
+  Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/\s+/g, '').toUpperCase() : value,
+  );
+
+function rangeMessage(label: string, min?: number, max?: number): string {
+  if (min !== undefined && max !== undefined)
+    return `${label} must be between ${min} and ${max}.`;
+  if (min !== undefined) return `${label} must be at least ${min}.`;
+  return `${label} can be at most ${max}.`;
+}
+
+export function TextField(
+  label: string,
+  max: number,
+  opts: FieldOptions & { min?: number } = {},
+) {
+  return applyDecorators(
+    trimmed(),
+    presence(label, opts.optional),
+    IsString({ message: `${label} must be text.` }),
+    MaxLength(max, { message: `${label} can be at most ${max} characters.` }),
+    ...(opts.min
+      ? [
+          MinLength(opts.min, {
+            message: `${label} must be at least ${opts.min} characters.`,
+          }),
+        ]
+      : []),
+  );
+}
+
+/** Passwords are never trimmed. bcrypt only uses the first 72 bytes, hence the cap. */
+export function PasswordField(label: string, opts: { min?: number } = {}) {
+  return applyDecorators(
+    IsNotEmpty({ message: `${label} is required.` }),
+    IsString({ message: `${label} must be text.` }),
+    ...(opts.min
+      ? [
+          MinLength(opts.min, {
+            message: `${label} must be at least ${opts.min} characters long.`,
+          }),
+        ]
+      : []),
+    MaxLength(72, { message: `${label} can be at most 72 characters long.` }),
+  );
+}
+
+export function EmailField(label = 'Email address', opts: FieldOptions = {}) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      typeof value === 'string' ? value.trim().toLowerCase() : value,
+    ),
+    presence(label, opts.optional),
+    IsEmail({}, { message: 'Enter a valid email address.' }),
+    MaxLength(160, { message: `${label} can be at most 160 characters.` }),
+  );
+}
+
+/** Accepts "+91 98765 43210", "09876543210", 9876543210 — stores the 10 digits. */
+export function MobileField(label = 'Mobile number', opts: FieldOptions = {}) {
+  return applyDecorators(
+    Transform(({ value }) => {
+      const raw = typeof value === 'number' ? String(value) : value;
+      return typeof raw === 'string'
+        ? (normalizeIndianMobile(raw) ?? raw.trim())
+        : raw;
+    }),
+    presence(label, opts.optional),
+    Matches(/^[6-9][0-9]{9}$/, {
+      message: `Enter a valid 10-digit ${lowerFirst(label)}.`,
+    }),
+  );
+}
+
+export function PincodeField(opts: FieldOptions = {}) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      typeof value === 'number'
+        ? String(value)
+        : typeof value === 'string'
+          ? value.trim()
+          : value,
+    ),
+    presence('Pincode', opts.optional),
+    Matches(PINCODE_REGEX, { message: 'Enter a valid 6-digit pincode.' }),
+  );
+}
+
+export function PanField(opts: FieldOptions = {}) {
+  return applyDecorators(
+    compactUpper(),
+    presence('PAN', opts.optional),
+    Matches(PAN_REGEX, {
+      message: 'Enter a valid PAN, for example ABCDE1234F.',
+    }),
+  );
+}
+
+export function IfscField() {
+  return applyDecorators(
+    compactUpper(),
+    IsNotEmpty({ message: 'IFSC code is required.' }),
+    Matches(IFSC_REGEX, {
+      message: 'Enter a valid IFSC code, for example HDFC0001234.',
+    }),
+  );
+}
+
+export function AccountNumberField() {
+  return applyDecorators(
+    Transform(({ value }) =>
+      typeof value === 'number'
+        ? String(value)
+        : typeof value === 'string'
+          ? value.replace(/[\s-]/g, '')
+          : value,
+    ),
+    IsNotEmpty({ message: 'Account number is required.' }),
+    Matches(/^[0-9]{9,18}$/, {
+      message: 'Enter a valid bank account number (9 to 18 digits).',
+    }),
+  );
+}
+
+/** Codes such as GSTIN or enrolment ID: spaces removed and upper-cased; detailed checks run in the service. */
+export function CodeField(label: string, max: number, opts: FieldOptions = {}) {
+  return applyDecorators(
+    compactUpper(),
+    presence(label, opts.optional),
+    IsString({ message: `${label} must be text.` }),
+    MaxLength(max, { message: `${label} can be at most ${max} characters.` }),
+  );
+}
+
+/** Enum input in any case / spacing: "sole proprietorship" → "SOLE_PROPRIETORSHIP". */
+export function EnumField(
+  enumObject: object,
+  label: string,
+  opts: FieldOptions = {},
+) {
+  return applyDecorators(
+    Transform(toUpperEnumInput),
+    presence(label, opts.optional),
+    IsEnum(enumObject, { message: `Select a valid ${lowerFirst(label)}.` }),
+  );
+}
+
+export function ChoiceField(
+  values: readonly string[],
+  label: string,
+  opts: FieldOptions = {},
+) {
+  return applyDecorators(
+    Transform(toUpperEnumInput),
+    presence(label, opts.optional),
+    IsIn([...values], { message: `Select a valid ${lowerFirst(label)}.` }),
+  );
+}
+
+export function IdField(label: string, opts: FieldOptions = {}) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      value === undefined || value === null || value === ''
+        ? undefined
+        : String(value),
+    ),
+    presence(label, opts.optional),
+    Matches(ID_REGEX, {
+      message: `The selected ${lowerFirst(label)} is not valid.`,
+    }),
+  );
+}
+
+export function IdListField(
+  pluralLabel: string,
+  singularLabel: string,
+  max: number,
+) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      Array.isArray(value) ? value.map((v) => String(v)) : value,
+    ),
+    IsArray({ message: `${pluralLabel} must be a list.` }),
+    ArrayNotEmpty({
+      message: `Select at least one ${lowerFirst(singularLabel)}.`,
+    }),
+    ArrayMaxSize(max, {
+      message: `You can select up to ${max} ${lowerFirst(pluralLabel)}.`,
+    }),
+    Matches(ID_REGEX, {
+      each: true,
+      message: `Some of the selected ${lowerFirst(pluralLabel)} are not valid.`,
+    }),
+  );
+}
+
+export function PincodeListField(max: number) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      Array.isArray(value) ? value.map((v) => String(v).trim()) : value,
+    ),
+    IsArray({ message: 'Pincodes must be a list.' }),
+    ArrayNotEmpty({ message: 'Add at least one pincode.' }),
+    ArrayMaxSize(max, {
+      message: `You can add up to ${max} pincodes at a time.`,
+    }),
+    Matches(PINCODE_REGEX, {
+      each: true,
+      message: 'Every pincode must be a valid 6-digit pincode.',
+    }),
+  );
+}
+
+export function TimeField(label: string, opts: FieldOptions = {}) {
+  return applyDecorators(
+    trimmed(),
+    presence(label, opts.optional),
+    Matches(TIME_HHMM_REGEX, {
+      message: `${label} must be a 24-hour time, for example 14:00.`,
+    }),
+  );
+}
+
+export function IntField(
+  label: string,
+  opts: FieldOptions & { min?: number; max?: number } = {},
+) {
+  const range = rangeMessage(label, opts.min, opts.max);
+  return applyDecorators(
+    numeric(),
+    presence(label, opts.optional),
+    IsInt({ message: `${label} must be a whole number.` }),
+    ...(opts.min !== undefined ? [Min(opts.min, { message: range })] : []),
+    ...(opts.max !== undefined ? [Max(opts.max, { message: range })] : []),
+  );
+}
+
+export function CoordinateField(
+  kind: 'Latitude' | 'Longitude',
+  opts: FieldOptions = {},
+) {
+  const limit = kind === 'Latitude' ? 90 : 180;
+  const range = `${kind} must be between -${limit} and ${limit}.`;
+  return applyDecorators(
+    numeric(),
+    presence(kind, opts.optional),
+    IsNumber(
+      { allowNaN: false, allowInfinity: false },
+      { message: `${kind} must be a number.` },
+    ),
+    Min(-limit, { message: range }),
+    Max(limit, { message: range }),
+  );
+}
+
+export function BooleanField(label: string, opts: FieldOptions = {}) {
+  return applyDecorators(
+    presence(label, opts.optional),
+    IsBoolean({ message: `${label} must be true or false.` }),
+  );
+}
+
+export function DateField(label: string, opts: FieldOptions = {}) {
+  return applyDecorators(
+    trimmed(),
+    presence(label, opts.optional),
+    IsDateString(
+      {},
+      { message: `${label} must be a valid date, for example 2027-03-31.` },
+    ),
+  );
+}
+
+/** 2-digit GST state code ("08" = Rajasthan). */
+export function StateCodeField(opts: FieldOptions = {}) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      typeof value === 'number'
+        ? String(value).padStart(2, '0')
+        : typeof value === 'string'
+          ? value.trim()
+          : value,
+    ),
+    presence('State', opts.optional),
+    ValidateBy(
+      {
+        name: 'isGstStateCode',
+        validator: {
+          validate: (v: unknown) =>
+            typeof v === 'string' && isKnownStateCode(v),
+        },
+      },
+      { message: 'Select a valid state.' },
+    ),
+  );
+}
+
+export function WeekdaysField() {
+  const message =
+    'Weekly off days must be numbers from 0 (Sunday) to 6 (Saturday).';
+  return applyDecorators(
+    IsOptional(),
+    IsArray({ message }),
+    ArrayMaxSize(7, { message }),
+    IsInt({ each: true, message }),
+    Min(0, { each: true, message }),
+    Max(6, { each: true, message }),
+  );
+}
+
+export function NestedField(
+  type: () => new () => object,
+  label: string,
+  opts: FieldOptions = {},
+) {
+  return applyDecorators(
+    presence(label, opts.optional),
+    ValidateNested({ message: `${label} is not valid.` }),
+    Type(type),
+  );
+}

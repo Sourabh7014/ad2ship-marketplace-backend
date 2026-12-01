@@ -1,60 +1,67 @@
 import {
+  CallHandler,
+  ExecutionContext,
   Injectable,
   NestInterceptor,
-  ExecutionContext,
-  CallHandler,
+  StreamableFile,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { SUCCESS, StaticSuccessKey } from '@/common/messages/catalog';
+import { SUCCESS_MESSAGE_KEY } from '@/common/messages/app-error';
 
-export interface Response<T> {
-  status: boolean;
-  message: string;
-  data: T;
-  auth_token?: string;
-  meta?: any;
-}
+type Payload = Record<string, unknown>;
 
+/**
+ * Every success leaves the API in one shape: { status: true, message, data, meta?, auth_token? }.
+ * Message priority: the handler's own `message` → the route's @SuccessMessage → a neutral default.
+ */
 @Injectable()
-export class TransformInterceptor<T>
-  implements NestInterceptor<T, Response<T>>
-{
-  intercept(
-    context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<Response<T>> {
+export class TransformInterceptor implements NestInterceptor {
+  constructor(private readonly reflector: Reflector) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const key = this.reflector.get<StaticSuccessKey | undefined>(
+      SUCCESS_MESSAGE_KEY,
+      context.getHandler(),
+    );
+    const routeMessage: string = key ? SUCCESS[key] : SUCCESS.DEFAULT;
+
     return next.handle().pipe(
-      map((res) => {
-        // If the controller already returned our standard shape with boolean status and data, pass it through
-        if (
-          res &&
-          typeof res === 'object' &&
-          typeof (res as any).status === 'boolean' &&
-          'data' in (res as any)
-        ) {
-          return res;
+      map((res: unknown) => {
+        // Files (e.g. KYC documents for admins) are streamed as-is.
+        if (res instanceof StreamableFile) return res;
+
+        if (res && typeof res === 'object' && !Array.isArray(res)) {
+          const body = res as Payload;
+          const message =
+            typeof body.message === 'string' && body.message
+              ? body.message
+              : routeMessage;
+
+          // Already in the final shape (e.g. login / register with auth_token).
+          if (typeof body.status === 'boolean' && 'data' in body)
+            return { ...body, message };
+
+          if ('data' in body || 'message' in body || 'auth_token' in body) {
+            const rest: Payload = { ...body };
+            delete rest.data;
+            delete rest.message;
+            delete rest.auth_token;
+            delete rest.meta;
+            return {
+              status: true,
+              message,
+              data: body.data !== undefined ? body.data : rest,
+              ...(body.auth_token ? { auth_token: body.auth_token } : {}),
+              ...(body.meta ? { meta: body.meta } : {}),
+            };
+          }
         }
 
-        // Handle case where controller returns data + message or auth_token
-        const { data, message, auth_token, meta, ...rest } = (res || {}) as any;
-
-        if (data !== undefined || message !== undefined || auth_token !== undefined) {
-          return {
-            status: true,
-            message: message || 'Success',
-            data: data !== undefined ? data : rest,
-            ...(auth_token ? { auth_token } : {}),
-            ...(meta ? { meta } : {}),
-          };
-        }
-
-        return {
-          status: true,
-          message: 'Success',
-          data: res ?? null,
-        };
+        return { status: true, message: routeMessage, data: res ?? null };
       }),
     );
   }
 }
-

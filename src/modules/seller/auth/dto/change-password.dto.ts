@@ -1,19 +1,14 @@
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { PasswordField } from '@/common/validation/fields';
 
 export class ChangePasswordDto {
-  @IsNotEmpty()
-  @IsString()
+  @PasswordField('Current password')
   oldPassword!: string;
 
-  @IsNotEmpty()
-  @IsString()
-  @MinLength(6)
+  @PasswordField('New password', { min: 8 })
   newPassword!: string;
 }
 
 export class CheckOldPasswordDto {
-  @IsNotEmpty()
-  @IsString()
+  @PasswordField('Current password')
   password!: string;
 }
-

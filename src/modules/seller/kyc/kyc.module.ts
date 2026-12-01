@@ -1,13 +1,15 @@
 import { Module } from '@nestjs/common';
-import { SellerKycController } from './kyc.controller';
-import { SellerKycService } from './kyc.service';
 import { SellerAuthModule } from '../auth/auth.module';
+import {
+  SellerKycController,
+  SellerWarehouseController,
+} from './kyc.controller';
+import { SellerKycService } from './kyc.service';
 
 @Module({
   imports: [SellerAuthModule],
-  controllers: [SellerKycController],
+  controllers: [SellerKycController, SellerWarehouseController],
   providers: [SellerKycService],
   exports: [SellerKycService],
 })
 export class SellerKycModule {}
-

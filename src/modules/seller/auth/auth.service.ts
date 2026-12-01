@@ -1,282 +1,184 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import {
+  AccountType,
+  SellerAccountStatus,
+  SellerOnboardingStatus,
+  UserStatus,
+} from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
+import {
+  ONBOARDING_STATUS_CODE,
+  sellerStatusCode,
+} from '@/common/enums/legacy-status-codes';
+import { AppError } from '@/common/messages/app-error';
+import { successText } from '@/common/messages/catalog';
+import { ONBOARDING_STATUS_LABEL } from '@/common/messages/labels';
 import { SellerRegisterDto } from './dto/register.dto';
 import { SellerLoginDto } from './dto/login.dto';
-import { ChangePasswordDto, CheckOldPasswordDto } from './dto/change-password.dto';
+import {
+  ChangePasswordDto,
+  CheckOldPasswordDto,
+} from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
-import { SellerStatus, SellerOnboardingStatus, SoftDeleteStatus } from '@/common/enums/seller-status.enum';
+import {
+  sellerMemberInclude,
+  SellerMemberWithRelations,
+  toSellerPrincipal,
+} from './seller-principal';
+
+const BCRYPT_ROUNDS = 12;
+export const SELLER_OWNER_ROLE_CODE = 'OWNER';
 
 @Injectable()
 export class SellerAuthService {
+  private readonly logger = new Logger(SellerAuthService.name);
+  /** Compared against when the email is unknown, so response time does not reveal which emails exist. */
+  private readonly dummyHash = bcrypt.hashSync(randomUUID(), BCRYPT_ROUNDS);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
   ) {}
 
   async register(dto: SellerRegisterDto) {
-    // 1. Check existing user
-    const existingUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ email: dto.email.toLowerCase() }, { phone: dto.phone }],
-      },
-    });
-
-    if (existingUser) {
-      throw new ConflictException('A user with this email or phone already exists');
+    // email is lower-cased and phone normalised to 10 digits by the DTO.
+    const { email, phone } = dto;
+    const [existingUser, existingSeller, ownerRole] = await Promise.all([
+      this.prisma.user.findFirst({
+        where: { OR: [{ email }, { phone }] },
+        select: { id: true },
+      }),
+      this.prisma.seller.findUnique({ where: { email }, select: { id: true } }),
+      this.prisma.role.findUnique({ where: { code: SELLER_OWNER_ROLE_CODE } }),
+    ]);
+    if (existingUser || existingSeller) throw new AppError('ACCOUNT_EXISTS');
+    if (!ownerRole) {
+      this.logger.error(
+        'Seller roles are not seeded — run `pnpm prisma db seed`',
+      );
+      throw new AppError('SIGNUP_UNAVAILABLE');
     }
 
-    // 2. Generate slug from display name or user name
-    const displayName = dto.displayName?.trim() || dto.name.trim();
-    const legalName = dto.legalName?.trim() || dto.name.trim();
+    const displayName = dto.displayName || dto.name;
+    const legalName = dto.legalName || dto.name;
+    const slug = await this.uniqueSlug(displayName);
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
 
-    const baseSlug = displayName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'seller';
-    let slug = baseSlug;
-    let counter = 1;
-    while (await this.prisma.seller.findUnique({ where: { slug } })) {
-      slug = `${baseSlug}-${counter++}`;
-    }
-
-    // 3. Hash password
-    const passwordHash = await bcrypt.hash(dto.password, 10);
-
-    // 4. Create user, seller, and linkage in transaction
-    const result = await this.prisma.$transaction(async (tx) => {
+    const member = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
+          accountType: AccountType.SELLER,
           name: dto.name,
-          email: dto.email.toLowerCase(),
-          phone: dto.phone,
+          email,
+          phone,
           passwordHash,
-          role: 'seller',
-          status: 0,
         },
       });
-
       const seller = await tx.seller.create({
-        data: {
-          legalName,
-          displayName,
-          slug,
-          email: dto.email.toLowerCase(),
-          phone: dto.phone,
-          status: SellerStatus.ACTIVE,
-          onboardingStatus: SellerOnboardingStatus.DRAFT,
-          riskStatus: 'NORMAL',
-          softDelete: SoftDeleteStatus.ACTIVE,
-        },
+        data: { legalName, displayName, slug, email, phone },
       });
-
-      await tx.sellerUser.create({
-        data: {
-          sellerId: seller.id,
-          userId: user.id,
-          sellerRole: 'OWNER',
-          status: 0,
-          softDelete: 0,
-        },
-      });
-
       await tx.sellerOnboardingEvent.create({
         data: {
           sellerId: seller.id,
           eventType: 'REGISTERED',
-          newStatus: 'DRAFT',
+          toStatus: SellerOnboardingStatus.DRAFT,
           actorId: user.id,
-          reason: 'Seller account registered',
+          reason: 'Seller account created',
         },
       });
-
-      return { user, seller };
-    });
-
-    const token = this.jwtService.sign({
-      sub: result.user.id.toString(),
-      email: result.user.email,
-      sellerId: result.seller.id.toString(),
-      role: 'OWNER',
+      return tx.sellerUser.create({
+        data: {
+          sellerId: seller.id,
+          userId: user.id,
+          roleId: ownerRole.id,
+          isOwner: true,
+        },
+        include: sellerMemberInclude,
+      });
     });
 
     return {
       status: true,
-      message: 'Seller registered successfully',
-      auth_token: token,
-      data: {
-        user: {
-          id: result.user.id.toString(),
-          name: result.user.name,
-          email: result.user.email,
-          phone: result.user.phone,
-        },
-        seller: {
-          id: result.seller.id.toString(),
-          legalName: result.seller.legalName,
-          displayName: result.seller.displayName,
-          slug: result.seller.slug,
-          onboardingStatus: result.seller.onboardingStatus,
-        },
-      },
+      message: successText('SELLER_REGISTERED'),
+      auth_token: this.signToken(member),
+      data: this.authPayload(member),
     };
   }
 
   async login(dto: SellerLoginDto) {
     const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
-      include: {
-        sellerUsers: {
-          include: {
-            seller: true,
-          },
-        },
-      },
+      where: { email: dto.email },
+      include: { sellerUser: { include: sellerMemberInclude } },
     });
 
-    if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
+    const passwordOk = await bcrypt.compare(
+      dto.password,
+      user?.passwordHash ?? this.dummyHash,
+    );
+    if (!user || !passwordOk || user.deletedAt)
+      throw new AppError('INVALID_CREDENTIALS');
+    if (user.accountType !== AccountType.SELLER || !user.sellerUser)
+      throw new AppError('NOT_A_SELLER_LOGIN');
+    if (user.status !== UserStatus.ACTIVE || !user.sellerUser.isActive)
+      throw new AppError('ACCOUNT_INACTIVE');
 
-    if (user.status === 1) {
-      throw new UnauthorizedException('Your account is inactive. Please contact support.');
-    }
+    const member = user.sellerUser;
+    if (member.seller.deletedAt) throw new AppError('SELLER_CLOSED');
+    if (member.seller.accountStatus !== SellerAccountStatus.ACTIVE)
+      throw new AppError('SELLER_SUSPENDED');
 
-    const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!isMatch) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    const sellerUser = user.sellerUsers[0];
-    if (!sellerUser) {
-      throw new UnauthorizedException('User is not associated with any seller account');
-    }
-
-    const seller = sellerUser.seller;
-    if (seller.status !== SellerStatus.ACTIVE) {
-      throw new UnauthorizedException('Seller account is suspended or inactive');
-    }
-    if (seller.softDelete === SoftDeleteStatus.DELETED) {
-      throw new UnauthorizedException('Seller account has been deleted');
-    }
-
-    const token = this.jwtService.sign({
-      sub: user.id.toString(),
-      email: user.email,
-      sellerId: seller.id.toString(),
-      role: sellerUser.sellerRole,
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
     });
 
     return {
       status: true,
-      message: 'Login successful',
-      auth_token: token,
-      data: {
-        user: {
-          id: user.id.toString(),
-          name: user.name,
-          email: user.email,
-          phone: user.phone,
-          sellerRole: sellerUser.sellerRole,
-        },
-        seller: {
-          id: seller.id.toString(),
-          legalName: seller.legalName,
-          displayName: seller.displayName,
-          slug: seller.slug,
-          onboardingStatus: seller.onboardingStatus,
-        },
-      },
+      message: successText('LOGGED_IN'),
+      auth_token: this.signToken(member),
+      data: this.authPayload(member),
     };
   }
 
   async getMe(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(userId) },
-      include: {
-        sellerUsers: {
-          include: {
-            seller: true,
-          },
-        },
-      },
-    });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found');
-    }
-
-    const sellerUser = user.sellerUsers[0];
-    const seller = sellerUser?.seller;
-
+    const member = await this.loadMember(userId);
+    const principal = toSellerPrincipal(member);
     return {
-      id: user.id.toString(),
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      status: user.status,
-      sellerRole: sellerUser?.sellerRole || 'OWNER',
-      seller: seller
-        ? {
-            id: seller.id.toString(),
-            legalName: seller.legalName,
-            displayName: seller.displayName,
-            slug: seller.slug,
-            email: seller.email,
-            phone: seller.phone,
-            status: seller.status,
-            onboardingStatus: seller.onboardingStatus,
-            riskStatus: seller.riskStatus,
-          }
-        : null,
+      id: principal.id,
+      name: principal.name,
+      email: principal.email,
+      phone: principal.phone,
+      role: 'seller',
+      status: member.user.status === UserStatus.ACTIVE ? 0 : 1,
+      sellerRole: principal.sellerRole,
+      isOwner: principal.isOwner,
+      permissions: principal.permissions,
+      seller: principal.seller,
     };
   }
 
   async updateMe(userId: string, dto: UpdateProfileDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(userId) },
-      include: {
-        sellerUsers: {
-          include: {
-            seller: true,
-          },
-        },
-      },
-    });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found');
-    }
-
-    const sellerUser = user.sellerUsers[0];
-    const seller = sellerUser?.seller;
-
+    const member = await this.loadMember(userId);
     await this.prisma.$transaction(async (tx) => {
       if (dto.name || dto.phone) {
         await tx.user.update({
-          where: { id: user.id },
+          where: { id: member.userId },
           data: {
             ...(dto.name ? { name: dto.name } : {}),
             ...(dto.phone ? { phone: dto.phone } : {}),
           },
         });
       }
-
-      if (dto.displayName && seller) {
+      if (dto.displayName) {
         await tx.seller.update({
-          where: { id: seller.id },
+          where: { id: member.sellerId },
           data: { displayName: dto.displayName },
         });
       }
     });
-
     return this.getMe(userId);
   }
 
@@ -284,36 +186,95 @@ export class SellerAuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
     });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found');
+    if (!user) throw new AppError('SESSION_INVALID');
+    if (!(await bcrypt.compare(dto.oldPassword, user.passwordHash))) {
+      throw new AppError('WRONG_CURRENT_PASSWORD', { field: 'oldPassword' });
     }
-
-    const isMatch = await bcrypt.compare(dto.oldPassword, user.passwordHash);
-    if (!isMatch) {
-      throw new BadRequestException('Current password does not match');
-    }
-
-    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    if (dto.oldPassword === dto.newPassword)
+      throw new AppError('SAME_PASSWORD', { field: 'newPassword' });
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash },
+      data: { passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
     });
-
-    return { message: 'Password changed successfully' };
+    return null;
   }
 
   async checkOldPassword(userId: string, dto: CheckOldPasswordDto) {
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
     });
+    const valid = user
+      ? await bcrypt.compare(dto.password, user.passwordHash)
+      : false;
+    return {
+      message: successText(
+        valid ? 'PASSWORD_MATCHES' : 'PASSWORD_DOES_NOT_MATCH',
+      ),
+      data: { valid },
+    };
+  }
 
-    if (!user) {
-      return { valid: false };
+  // ---------------------------------------------------------------------------
+
+  private async loadMember(userId: string): Promise<SellerMemberWithRelations> {
+    const member = await this.prisma.sellerUser.findUnique({
+      where: { userId: BigInt(userId) },
+      include: sellerMemberInclude,
+    });
+    if (!member) throw new AppError('SESSION_INVALID');
+    return member;
+  }
+
+  private signToken(member: SellerMemberWithRelations): string {
+    return this.jwtService.sign({
+      sub: member.userId.toString(),
+      email: member.user.email,
+      sellerId: member.sellerId.toString(),
+      role: member.role.code,
+    });
+  }
+
+  private authPayload(member: SellerMemberWithRelations) {
+    const { user, seller } = member;
+    return {
+      user: {
+        id: user.id.toString(),
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        sellerRole: member.role.code,
+      },
+      seller: {
+        id: seller.id.toString(),
+        legalName: seller.legalName,
+        displayName: seller.displayName,
+        slug: seller.slug,
+        status: sellerStatusCode(seller.accountStatus),
+        onboardingStatus: ONBOARDING_STATUS_CODE[seller.onboardingStatus],
+        onboardingStatusKey: seller.onboardingStatus,
+        onboardingStatusLabel: ONBOARDING_STATUS_LABEL[seller.onboardingStatus],
+      },
+    };
+  }
+
+  private async uniqueSlug(name: string): Promise<string> {
+    const base =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 120) || 'seller';
+    let slug = base;
+    for (
+      let i = 1;
+      await this.prisma.seller.findUnique({
+        where: { slug },
+        select: { id: true },
+      });
+      i++
+    ) {
+      slug = `${base}-${i}`;
     }
-
-    const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
-    return { valid: isMatch };
+    return slug;
   }
 }
-

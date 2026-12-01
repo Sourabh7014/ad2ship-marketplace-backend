@@ -1,29 +1,27 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  EmailField,
+  MobileField,
+  PasswordField,
+  TextField,
+} from '@/common/validation/fields';
 
 export class SellerRegisterDto {
-  @IsNotEmpty()
-  @IsString()
+  @TextField('Full name', 120)
   name!: string;
 
-  @IsNotEmpty()
-  @IsEmail()
+  @EmailField()
   email!: string;
 
-  @IsNotEmpty()
-  @IsString()
+  /** "+91 98765 43210" and "09876543210" are stored as 10 digits. */
+  @MobileField()
   phone!: string;
 
-  @IsNotEmpty()
-  @IsString()
-  @MinLength(6)
+  @PasswordField('Password', { min: 8 })
   password!: string;
 
-  @IsOptional()
-  @IsString()
+  @TextField('Legal business name', 200, { optional: true })
   legalName?: string;
 
-  @IsOptional()
-  @IsString()
+  @TextField('Display name', 120, { optional: true })
   displayName?: string;
 }
-

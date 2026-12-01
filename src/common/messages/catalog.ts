@@ -1,0 +1,591 @@
+import { HttpStatus } from '@nestjs/common';
+
+/**
+ * ONE place for every message the API sends — errors and successes.
+ *
+ * Writing rules (keep new messages consistent):
+ * - Plain, polite English, Indian spelling (cheque, authorisation, centre).
+ * - Sentence case and a full stop at the end.
+ * - Say what happened, then what the person can do next.
+ * - Never expose internals: enum values (UNDER_REVIEW), table / column / constraint
+ *   names, endpoint paths, stack traces. Use labels from ./labels instead.
+ * - Errors also carry a stable `code` (the key below). Frontends should switch on the
+ *   code, never on the message text — wording may change, codes will not.
+ * - Adding a language later = translate this file; codes stay the same.
+ */
+
+export type MessageParams = Record<string, string | number>;
+type Text = string | ((p: MessageParams) => string);
+
+interface ErrorDef {
+  status: HttpStatus;
+  message: Text;
+}
+
+export const ERRORS = {
+  // ---------------------------------------------------------------- general
+  VALIDATION_FAILED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      String(p.summary || 'Please check the details you entered.'),
+  },
+  INVALID_REQUEST_BODY: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The request could not be read. Please send the details as valid JSON.',
+  },
+  REQUEST_TOO_LARGE: {
+    status: HttpStatus.PAYLOAD_TOO_LARGE,
+    message: 'The request is too large. Please send less data at a time.',
+  },
+  INVALID_ID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This link is not valid. Please go back and try again.',
+  },
+  ROUTE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This API endpoint does not exist.',
+  },
+  NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'The requested record was not found.',
+  },
+  DUPLICATE_VALUE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This ${p.field} is already in use.`,
+  },
+  RELATED_RECORD_MISSING: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'A linked record was not found. Please refresh and try again.',
+  },
+  INVALID_DATA: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Some of the details are not valid. Please check them and try again.',
+  },
+  STATUS_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This was updated by someone else just now. Please refresh and try again.',
+  },
+  REQUEST_FAILED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'This request could not be completed. Please check the details and try again.',
+  },
+  TOO_MANY_REQUESTS: {
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: 'Too many attempts. Please wait a moment and try again.',
+  },
+  SERVICE_UNAVAILABLE: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'This service is temporarily unavailable. Please try again later.',
+  },
+  INTERNAL_ERROR: {
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    message:
+      'Something went wrong on our side. Please try again in a few minutes.',
+  },
+
+  // ----------------------------------------------------------- login & access
+  AUTH_REQUIRED: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'Please log in to continue.',
+  },
+  SESSION_EXPIRED: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'Your session has expired. Please log in again.',
+  },
+  SESSION_INVALID: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'Your session is not valid. Please log in again.',
+  },
+  INVALID_CREDENTIALS: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'The email or password you entered is incorrect.',
+  },
+  ACCOUNT_INACTIVE: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'Your account is inactive. Please contact support.',
+  },
+  NOT_A_SELLER_LOGIN: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'This login is not linked to a seller account.',
+  },
+  SELLER_SUSPENDED: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'Your seller account is suspended. Please contact support.',
+  },
+  SELLER_CLOSED: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'This seller account has been closed. Please contact support.',
+  },
+  FORBIDDEN: {
+    status: HttpStatus.FORBIDDEN,
+    message:
+      "You don't have permission to do this. Please ask your administrator for access.",
+  },
+  ACCOUNT_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'An account with this email or mobile number already exists. Please log in instead.',
+  },
+  WRONG_CURRENT_PASSWORD: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Your current password is incorrect.',
+  },
+  SAME_PASSWORD: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Your new password must be different from your current password.',
+  },
+  SIGNUP_UNAVAILABLE: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message:
+      'Seller sign-up is temporarily unavailable. Please try again later.',
+  },
+
+  // ------------------------------------------------------------- KYC status
+  SELLER_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Seller account not found.',
+  },
+  KYC_UNDER_REVIEW: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Your KYC is under review, so changes are locked for now. You can edit it again if our team asks for corrections.',
+  },
+  KYC_ALREADY_APPROVED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Your KYC is already approved. Please contact support to change these details.',
+  },
+  KYC_REJECTED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Your seller application was not approved. Please contact support for help.',
+  },
+  KYC_ALREADY_SUBMITTED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Your KYC has already been submitted and is waiting for review.',
+  },
+  KYC_INCOMPLETE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Please complete these steps before submitting: ${p.steps}.${p.documents ? ` Documents still needed: ${p.documents}.` : ''}`,
+  },
+  KYC_RULES_NOT_CONFIGURED: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message:
+      'Document requirements are not set up yet. Please contact support.',
+  },
+
+  // ------------------------------------------------------- business details
+  INVALID_MOBILE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid 10-digit mobile number.',
+  },
+  EMAIL_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This email is already used by another seller account.',
+  },
+  PAN_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This PAN is already registered with another seller account.',
+  },
+  PAN_CHANGE_BLOCKED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `GSTIN ${p.gstin} belongs to a different PAN. Remove it before changing your PAN.`,
+  },
+
+  // -------------------------------------------------------------------- GST
+  GSTIN_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter your GSTIN.',
+  },
+  GSTIN_INVALID_FORMAT: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid 15-character GSTIN, for example 08ABCDE1234F1Z5.',
+  },
+  GSTIN_INVALID_STATE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The state code at the start of this GSTIN is not valid.',
+  },
+  GSTIN_CHECKSUM_FAILED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'This GSTIN looks incorrect. Please check each character and try again.',
+  },
+  GSTIN_STATE_MISMATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The selected state does not match the state in the GSTIN.',
+  },
+  GSTIN_PAN_MISMATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This GSTIN does not belong to the PAN in your business details.',
+  },
+  GSTIN_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This GSTIN is already registered on the marketplace.',
+  },
+  GST_STATE_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `You have already added GST details for ${p.state}. Remove them first if you want to add new ones.`,
+  },
+  GST_TYPE_MISMATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `All your GST registrations must be of the same type. Your existing registration is "${p.type}".`,
+  },
+  GST_ENROLLED_ONE_STATE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Sellers without GST can sell from one state only.',
+  },
+  ENROLMENT_ID_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid GST enrolment ID (8 to 20 letters or digits).',
+  },
+  ENROLMENT_STATE_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select the state of your GST enrolment.',
+  },
+  ENROLLED_WAREHOUSES_OUTSIDE_STATE: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Sellers without GST can ship only within their own state. Remove warehouses in other states first.',
+  },
+  GST_REGISTRATION_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'GST details not found.',
+  },
+  GST_REGISTRATION_VERIFIED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Verified GST details cannot be removed. Please contact support.',
+  },
+
+  // ------------------------------------------------------- documents & files
+  FILE_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Please choose a file to upload.',
+  },
+  FILE_TOO_LARGE: {
+    status: HttpStatus.PAYLOAD_TOO_LARGE,
+    message: 'This file is too large. The maximum size is 5 MB.',
+  },
+  FILE_TYPE_NOT_ALLOWED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Only PDF, JPG, PNG or WEBP files can be uploaded.',
+  },
+  FILE_FIELD_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Please send the file in the "file" field.',
+  },
+  FILE_COUNT_EXCEEDED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Please upload one file at a time.',
+  },
+  FILE_NOT_FOUND: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'We could not find this file. Please upload it again.',
+  },
+  DOCUMENT_TYPE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select a valid document type.',
+  },
+  GST_CERTIFICATE_STATE_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'You have GST registrations in more than one state. Choose the state this certificate is for.',
+  },
+  GST_DETAILS_FIRST: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Add your GST details before uploading the GST certificate.',
+  },
+  GST_REGISTRATION_NOT_YOURS: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'These GST details do not belong to your account.',
+  },
+  BRAND_NOT_ALLOWED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'A brand can be selected only for a trademark certificate or a brand authorisation letter.',
+  },
+  BRAND_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Brand not found.',
+  },
+  PAN_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid PAN, for example ABCDE1234F.',
+  },
+  PAN_DOES_NOT_MATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This PAN does not match the PAN in your business details.',
+  },
+  DOCUMENT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Document not found.',
+  },
+
+  // -------------------------------------------------------------- bank
+  ACCOUNT_NUMBER_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid bank account number (9 to 18 digits).',
+  },
+  IFSC_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid IFSC code, for example HDFC0001234.',
+  },
+  BANK_ACCOUNT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Bank account not found.',
+  },
+  BANK_ACCOUNT_REPLACED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This bank account has been replaced by a newer one.',
+  },
+  BANK_ACCOUNT_ALREADY_REVIEWED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This bank account has already been reviewed.',
+  },
+
+  // ---------------------------------------------------------- warehouses
+  WAREHOUSE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Warehouse not found.',
+  },
+  WAREHOUSE_DEFAULT_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'To change your default warehouse, mark another warehouse as the default.',
+  },
+  LOCATION_INCOMPLETE: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The map location is incomplete. Please pin the warehouse on the map again.',
+  },
+  OPENING_AFTER_CLOSING: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Opening time must be earlier than closing time.',
+  },
+  STATE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select a valid state.',
+  },
+  ENROLLED_STATE_ONLY: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Sellers without GST can ship only within ${p.state}. Please add a warehouse in ${p.state}.`,
+  },
+  WAREHOUSE_NOT_VERIFIED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This warehouse has not been verified yet.',
+  },
+  PINCODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid 6-digit pincode.',
+  },
+
+  // ----------------------------------------------------------- same-day
+  SAME_DAY_NEEDS_APPROVAL: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'You can request same-day delivery once your seller account is approved.',
+  },
+  SAME_DAY_ALREADY_REQUESTED: {
+    status: HttpStatus.CONFLICT,
+    message: 'A same-day request for this warehouse is already under review.',
+  },
+  SAME_DAY_ALREADY_ACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message: 'Same-day delivery is already active for this warehouse.',
+  },
+  SAME_DAY_LOCATION_EXISTS: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'This warehouse already has a map location. To change it, edit the warehouse.',
+  },
+  SAME_DAY_LOCATION_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Pin this warehouse on the map. Same-day riders are booked using its exact location.',
+  },
+  SAME_DAY_CUTOFF_OUTSIDE_HOURS: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `The order cutoff time must be between the opening time (${p.open}) and the closing time (${p.close}).`,
+  },
+  SAME_DAY_NOTHING_TO_APPROVE: {
+    status: HttpStatus.CONFLICT,
+    message: 'There is no same-day request to approve for this warehouse.',
+  },
+  SAME_DAY_REJECT_NOT_PENDING: {
+    status: HttpStatus.CONFLICT,
+    message: 'Only a pending same-day request can be rejected.',
+  },
+  SAME_DAY_PAUSE_NOT_ACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message: 'Only active same-day delivery can be paused.',
+  },
+  SAME_DAY_SELLER_NOT_ACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'The seller must be approved and active to offer same-day delivery.',
+  },
+  SAME_DAY_NO_LOCATION: {
+    status: HttpStatus.CONFLICT,
+    message: 'This warehouse does not have a map location yet.',
+  },
+  SAME_DAY_CAPACITY_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Set how many same-day orders this warehouse can handle per day.',
+  },
+  SAME_DAY_NOT_ACTIVE_FOR_AREAS: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Approve same-day delivery for this warehouse before adding same-day pincodes.',
+  },
+
+  // ------------------------------------------------ categories & agreement
+  CATEGORY_NOT_AVAILABLE: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Some of the selected categories are no longer available. Please refresh and select again.',
+  },
+  CATEGORY_REQUEST_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Category request not found.',
+  },
+  AGREEMENT_OUTDATED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Please accept the latest seller agreement (version ${p.version}).`,
+  },
+
+  // ------------------------------------------------------- admin review
+  REASON_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Please add a reason. The seller will see it.',
+  },
+  DOCUMENT_NOT_LATEST: {
+    status: HttpStatus.CONFLICT,
+    message: 'Only the latest version of a document can be reviewed.',
+  },
+  REVIEW_NOT_STARTED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Start the review before approving this seller.',
+  },
+  SELLER_STATUS_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This action is not available while the seller's KYC is "${p.status}".`,
+  },
+  APPROVAL_BLOCKED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This seller cannot be approved yet: ${p.items}.`,
+  },
+} satisfies Record<string, ErrorDef>;
+
+export type ErrorCode = keyof typeof ERRORS;
+
+export const SUCCESS = {
+  DEFAULT: 'Request completed successfully.',
+  API_RUNNING: 'Ad2Ship Marketplace API is running.',
+  HEALTHY: 'Service is healthy.',
+
+  // seller account
+  SELLER_REGISTERED: 'Your seller account has been created.',
+  LOGGED_IN: 'Logged in successfully.',
+  ACCOUNT_LOADED: 'Account details loaded.',
+  ACCOUNT_UPDATED: 'Your account details have been updated.',
+  PASSWORD_CHANGED: 'Your password has been changed.',
+  PASSWORD_MATCHES: 'The current password is correct.',
+  PASSWORD_DOES_NOT_MATCH: 'The current password is incorrect.',
+
+  // seller KYC
+  BUSINESS_DETAILS_SAVED: 'Business details saved.',
+  GST_DETAILS_LOADED: 'GST details loaded.',
+  GST_DETAILS_ADDED: 'GST details added.',
+  GST_ENROLMENT_ADDED: 'GST enrolment details added.',
+  GST_DETAILS_REMOVED: 'GST details removed.',
+  FILE_UPLOADED: 'File uploaded.',
+  DOCUMENT_SAVED: (p: MessageParams) => `${p.document} saved.`,
+  DOCUMENT_ALREADY_SAVED: (p: MessageParams) =>
+    `${p.document} is already saved.`,
+  BANK_ACCOUNT_SAVED: 'Bank account details saved.',
+  BANK_ACCOUNT_ALREADY_SAVED: 'This bank account is already saved.',
+  BANK_ACCOUNT_CHANGE_SAVED: (p: MessageParams) =>
+    `New bank account saved. Payouts will move to it after it is verified and a ${p.hours}-hour safety period has passed.`,
+  WAREHOUSE_SAVED: 'Warehouse address saved.',
+  WAREHOUSE_UPDATED: 'Warehouse updated.',
+  WAREHOUSE_UPDATED_REVERIFY:
+    'Warehouse updated. Because the location changed, it will be verified again.',
+  WAREHOUSE_UPDATED_SAME_DAY_PAUSED:
+    'Warehouse updated. Because the location changed, it will be verified again and same-day delivery is paused until it is re-approved.',
+  WAREHOUSES_LOADED: 'Warehouses loaded.',
+  SAME_DAY_REQUESTED: 'Same-day delivery request submitted for review.',
+  CATEGORY_OPTIONS_LOADED: 'Categories loaded.',
+  CATEGORIES_SAVED: 'Categories saved.',
+  AGREEMENT_LOADED: 'Seller agreement loaded.',
+  AGREEMENT_ACCEPTED: 'Seller agreement accepted.',
+  AGREEMENT_ALREADY_ACCEPTED:
+    'You have already accepted this seller agreement.',
+  REQUIREMENTS_LOADED: 'Required documents loaded.',
+  KYC_STATUS_LOADED: 'KYC status loaded.',
+  KYC_SUBMITTED:
+    'KYC submitted. Our team will review it and update the status here.',
+  PINCODE_LOADED: 'Pincode details loaded.',
+
+  // admin
+  ADMIN_ACCOUNT_LOADED: 'Admin account loaded.',
+  SELLERS_LOADED: 'Sellers loaded.',
+  SELLER_LOADED: 'Seller details loaded.',
+  BANK_NUMBER_SHOWN:
+    'Bank account number shown. This view has been recorded in the audit log.',
+  REVIEW_STARTED: 'Review started.',
+  DOCUMENT_VERIFIED: (p: MessageParams) => `${p.document} verified.`,
+  DOCUMENT_REJECTED: (p: MessageParams) =>
+    `${p.document} rejected. The seller will see your reason.`,
+  BANK_ACCOUNT_VERIFIED: 'Bank account verified.',
+  BANK_ACCOUNT_VERIFIED_COOL_OFF: (p: MessageParams) =>
+    `Bank account verified. Payouts will move to it after the ${p.hours}-hour safety period.`,
+  BANK_ACCOUNT_REJECTED:
+    'Bank account rejected. The seller will see your reason.',
+  GST_VERIFIED: 'GST details verified.',
+  GST_REJECTED: 'GST details rejected. The seller will see your reason.',
+  CATEGORY_APPROVED: (p: MessageParams) => `${p.category} approved.`,
+  CATEGORY_REJECTED: (p: MessageParams) => `${p.category} rejected.`,
+  CORRECTION_REQUESTED:
+    'Correction requested. The seller can now update the KYC.',
+  SELLER_APPROVED: 'Seller approved. Their warehouses are now active.',
+  SELLER_REJECTED: 'Seller application rejected.',
+  SAME_DAY_APPROVED: (p: MessageParams) =>
+    `Same-day delivery approved for warehouse ${p.code}.`,
+  SAME_DAY_REJECTED: (p: MessageParams) =>
+    `Same-day request rejected for warehouse ${p.code}.`,
+  SAME_DAY_PAUSED: (p: MessageParams) =>
+    `Same-day delivery paused for warehouse ${p.code}.`,
+  SERVICE_AREAS_LOADED: 'Service areas loaded.',
+  SERVICE_AREAS_SAVED: (p: MessageParams) =>
+    `${p.count} ${p.type} delivery pincodes saved for warehouse ${p.code}.`,
+} as const;
+
+export type SuccessKey = keyof typeof SUCCESS;
+/** Keys whose message needs no parameters — usable in @SuccessMessage(). */
+export type StaticSuccessKey = {
+  [K in SuccessKey]: (typeof SUCCESS)[K] extends string ? K : never;
+}[SuccessKey];
+
+export function errorText(code: ErrorCode, params: MessageParams = {}): string {
+  const text: Text = ERRORS[code].message;
+  return typeof text === 'function' ? text(params) : text;
+}
+
+export function successText(
+  key: SuccessKey,
+  params: MessageParams = {},
+): string {
+  const text = SUCCESS[key] as Text;
+  return typeof text === 'function' ? text(params) : text;
+}

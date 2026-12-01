@@ -1,12 +1,9 @@
-import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+import { EmailField, PasswordField } from '@/common/validation/fields';
 
 export class SellerLoginDto {
-  @IsNotEmpty()
-  @IsEmail()
+  @EmailField()
   email!: string;
 
-  @IsNotEmpty()
-  @IsString()
+  @PasswordField('Password')
   password!: string;
 }
-

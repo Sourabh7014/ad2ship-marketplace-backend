@@ -1,23 +1,25 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { BankAccountType } from '@prisma/client';
+import {
+  AccountNumberField,
+  EnumField,
+  IfscField,
+  TextField,
+} from '@/common/validation/fields';
 
 export class KycAccountDto {
-  @IsNotEmpty()
-  @IsString()
+  @TextField('Account holder name', 200)
   beneficiaryName!: string;
 
-  @IsNotEmpty()
-  @IsString()
+  @TextField('Bank name', 120)
   bankName!: string;
 
-  @IsNotEmpty()
-  @IsString()
+  /** 9–18 digits; stored encrypted, only the last 4 digits are ever returned. */
+  @AccountNumberField()
   accountNumber!: string;
 
-  @IsNotEmpty()
-  @IsString()
+  @IfscField()
   ifscCode!: string;
 
-  @IsOptional()
-  @IsString()
-  accountType?: string;
+  @EnumField(BankAccountType, 'Account type', { optional: true })
+  accountType?: BankAccountType;
 }

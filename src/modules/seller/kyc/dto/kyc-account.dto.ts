@@ -1,21 +1,21 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 
 export class KycAccountDto {
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  beneficiaryName!: string;
+  beneficiaryName?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  bankName!: string;
+  bankName?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  accountNumber!: string;
+  accountNumber?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  ifscCode!: string;
+  ifscCode?: string;
 
   @IsOptional()
   @IsString()

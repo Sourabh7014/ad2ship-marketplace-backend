@@ -21,37 +21,102 @@ enum RoleEnum {
 }
 
 model User {
-  id              BigInt       @id @default(autoincrement())
-  name            String
-  email           String       @unique
-  phone           String?      @unique
-  passwordHash    String       @map("password_hash")
-  role            RoleEnum     @default(user)
-  status          Int          @default(0) @db.SmallInt // 0: active, 1: inactive
-  emailVerifiedAt DateTime?    @map("email_verified_at")
-  phoneVerifiedAt DateTime?    @map("phone_verified_at")
-  softDelete      Int          @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")
-  deletedAt       DateTime?    @map("deleted_at")
+  id              BigInt    @id @default(autoincrement())
+  name            String?   @default("")
+  email           String?   @unique
+  phone           String?   @unique
+  passwordHash    String?   @map("password_hash")
+  gender          Int?      @db.SmallInt // 1: MALE, 2: FEMALE, 3: OTHER
+  dateOfBirth     DateTime? @map("date_of_birth")
+  alternatePhone  String?   @map("alternate_phone")
+  role            RoleEnum  @default(user)
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  phoneVerifiedAt DateTime? @map("phone_verified_at")
+  status          Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete      Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
 
-  userRoles       UserRole[]
-  sellerUsers     SellerUser[]
-  refreshTokens   RefreshToken[]
+  userRoles            UserRole[]
+  sellerUsers          SellerUser[]
+  refreshTokens        RefreshToken[]
+  addresses            UserAddress[]
+  otps                 OtpVerification[]
+  personalAccessTokens PersonalAccessToken[]
 
   @@map("users")
 }
 
+model UserAddress {
+  id           BigInt    @id @default(autoincrement())
+  userId       BigInt    @map("user_id")
+  name         String    @db.VarChar(150)
+  phone        String    @db.VarChar(20)
+  pincode      String    @db.VarChar(10)
+  addressLine1 String    @map("address_line1") @db.VarChar(255)
+  addressLine2 String?   @map("address_line2") @db.VarChar(255)
+  landmark     String?   @db.VarChar(255)
+  city         String    @db.VarChar(100)
+  state        String    @db.VarChar(100)
+  country      String    @default("IN") @db.VarChar(10)
+  addressType  String    @default("HOME") @map("address_type") @db.VarChar(20) // HOME, WORK, OTHER
+  isDefault    Boolean   @default(false) @map("is_default")
+  status       Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete   Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_addresses")
+}
+
+model OtpVerification {
+  id         BigInt   @id @default(autoincrement())
+  phone      String   @db.VarChar(20)
+  otp        String   @db.VarChar(10)
+  purpose    String   @default("LOGIN_SIGNUP") @db.VarChar(50) // LOGIN_SIGNUP, DELETE_ACCOUNT, etc.
+  expiresAt  DateTime @map("expires_at")
+  isVerified Boolean  @default(false) @map("is_verified")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  userId     BigInt?  @map("user_id")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([phone, purpose])
+  @@map("otp_verifications")
+}
+
+model PersonalAccessToken {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @map("user_id")
+  token     String   @db.Text
+  expiresAt DateTime @map("expires_at")
+  status    Int      @default(0) @db.SmallInt // 0: ACTIVE, 1: EXPIRED/REVOKED
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("personal_access_tokens")
+}
+
 model Role {
-  id         BigInt           @id @default(autoincrement())
-  code       String           @unique // ADMIN, SELLER_ADMIN, CATALOG_ADMIN, etc.
+  id         BigInt    @id @default(autoincrement())
+  code       String    @unique // ADMIN, SELLER_ADMIN, CATALOG_ADMIN, etc.
   name       String
-  scopeType  String           @default("GLOBAL") @map("scope_type") // GLOBAL, SELLER
-  status     Int              @default(0) @db.SmallInt // 0: active, 1: inactive
-  softDelete Int              @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt  DateTime         @default(now()) @map("created_at")
-  updatedAt  DateTime         @default(now()) @updatedAt @map("updated_at")
-  deletedAt  DateTime?        @map("deleted_at")
+  scopeType  String    @default("GLOBAL") @map("scope_type") // GLOBAL, SELLER
+  status     Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
 
   userRoles       UserRole[]
   rolePermissions RolePermission[]
@@ -60,14 +125,14 @@ model Role {
 }
 
 model Permission {
-  id          BigInt           @id @default(autoincrement())
-  code        String           @unique // seller.read, seller.approve, catalog.create, etc.
+  id          BigInt    @id @default(autoincrement())
+  code        String    @unique // seller.read, seller.approve, catalog.create, etc.
   description String?
-  status      Int              @default(0) @db.SmallInt // 0: active, 1: inactive
-  softDelete  Int              @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at")
-  deletedAt   DateTime?        @map("deleted_at")
+  status      Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete  Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
 
   rolePermissions RolePermission[]
 
@@ -139,14 +204,14 @@ model Seller {
   slug             String    @unique
   email            String    @unique
   phone            String
-  status           Int       @default(0) @db.SmallInt // 0: active, 1: inactive
   onboardingStatus Int       @default(1) @map("onboarding_status") @db.SmallInt // 1: DRAFT, 2: SUBMITTED, 3: UNDER_REVIEW, 4: NEEDS_CORRECTION, 5: APPROVED, 6: REJECTED
-  riskStatus       String    @default("NORMAL") @map("risk_status") // NORMAL, MEDIUM, HIGH
+  onboardingFee    Decimal   @default(0.00) @map("onboarding_fee") @db.Decimal(10, 2)
   businessType     String?   @map("business_type") @db.VarChar(50)
   category         String?   @map("category") @db.VarChar(100)
   pan              String?   @map("pan") @db.VarChar(20)
   gstin            String?   @map("gstin") @db.VarChar(20)
-  onboardingFee    Decimal   @default(0.00) @map("onboarding_fee") @db.Decimal(10, 2)
+  riskStatus       String    @default("NORMAL") @map("risk_status") // NORMAL, MEDIUM, HIGH
+  status           Int       @default(0) @db.SmallInt // 0: active, 1: inactive
   softDelete       Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
@@ -164,6 +229,7 @@ model Seller {
   listings         SellerListing[]
   userRoles        UserRole[]
   warehouses       Warehouse[]
+  settings         SellerSetting?
 
   @@map("sellers")
 }
@@ -256,18 +322,18 @@ model SellerBankAccount {
 }
 
 model SellerOnboardingEvent {
-  id         BigInt    @id @default(autoincrement())
-  sellerId   BigInt    @map("seller_id")
-  eventType  String    @map("event_type") // SUBMITTED, REVIEW_STARTED, APPROVED, REJECTED, CORRECTION_REQUESTED
-  oldStatus  String?   @map("old_status")
-  newStatus  String    @map("new_status")
-  actorId    BigInt?   @map("actor_id")
-  reason     String?
-  status     Int       @default(0) @db.SmallInt // 0: active, 1: inactive
-  softDelete Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
+  id          BigInt    @id @default(autoincrement())
+  sellerId    BigInt    @map("seller_id")
+  eventType   String    @map("event_type") // SUBMITTED, REVIEW_STARTED, APPROVED, REJECTED, CORRECTION_REQUESTED
+  oldStatus   String?   @map("old_status")
+  newStatus   String    @map("new_status")
+  performedBy BigInt?   @map("performed_by")
+  reason      String?
+  status      Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete  Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
 
   seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
 
@@ -275,64 +341,164 @@ model SellerOnboardingEvent {
 }
 
 // ==========================================
-// 3. Taxonomy & Brand Governance
+// 3. Taxonomy, Domains, Departments, Categories & Sizes
 // ==========================================
 
-model Department {
-  id         BigInt     @id @default(autoincrement())
-  name       String     @db.VarChar(120)
-  slug       String     @unique @db.VarChar(140)
-  sortOrder  Int        @default(0) @map("sort_order")
-  imageKey   String?    @map("image_key")
-  status     Int        @default(0) @db.SmallInt // 0: active, 1: inactive
-  softDelete Int        @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt  DateTime   @default(now()) @map("created_at")
-  updatedAt  DateTime   @default(now()) @updatedAt @map("updated_at")
-  deletedAt  DateTime?  @map("deleted_at")
+model Domain {
+  id          BigInt    @id @default(autoincrement())
+  name        String    @db.VarChar(120) // Fashion, Beauty, Home & Living, Electronics
+  slug        String    @unique @db.VarChar(140)
+  code        String?   @unique @db.VarChar(50) // FASHION, BEAUTY, HOME_LIVING, ELECTRONICS
+  description String?   @db.Text
+  icon        String?   @db.VarChar(100)
+  imageKey    String?   @map("image_key")
+  sortOrder   Int       @default(0) @map("sort_order")
+  status      Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete  Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
 
+  departments Department[]
+  categories  Category[]
+  sizeGroups  SizeGroup[]
+
+  @@map("domains")
+}
+
+model Department {
+  id         BigInt    @id @default(autoincrement())
+  domainId   BigInt?   @map("domain_id")
+  name       String    @db.VarChar(120) // Men, Women, Kids (for Fashion)
+  slug       String    @unique @db.VarChar(140)
+  code       String?   @db.VarChar(50) // MEN, WOMEN, KIDS
+  sortOrder  Int       @default(0) @map("sort_order")
+  imageKey   String?   @map("image_key")
+  status     Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  domain     Domain?    @relation(fields: [domainId], references: [id])
   categories Category[]
 
+  @@index([domainId])
   @@map("departments")
 }
 
 model Category {
-  id           BigInt     @id @default(autoincrement())
-  departmentId BigInt?    @map("department_id")
-  parentId     BigInt?    @map("parent_id")
-  name         String     @db.VarChar(150)
-  slug         String     @db.VarChar(170)
-  level        Int        @default(1) @db.SmallInt // 1=Domain/Root, 2=Category, 3=Subcategory
-  sortOrder    Int        @default(0) @map("sort_order")
-  status       Int        @default(0) @db.SmallInt // 0: active, 1: inactive
-  softDelete   Int        @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at")
-  deletedAt    DateTime?  @map("deleted_at")
+  id           BigInt    @id @default(autoincrement())
+  domainId     BigInt?   @map("domain_id")
+  departmentId BigInt?   @map("department_id")
+  parentId     BigInt?   @map("parent_id")
+  name         String    @db.VarChar(150)
+  slug         String    @db.VarChar(170)
+  level           Int       @default(1) @db.SmallInt // 1=Category, 2=Subcategory, 3=Leaf
+  sortOrder       Int       @default(0) @map("sort_order")
+  imageKey        String?   @map("image_key")
+  sizeChartConfig Json?     @map("size_chart_config") // Standard measurement columns, defaults (in), & upper/lower set schema
+  status          Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete   Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
 
-  department   Department? @relation(fields: [departmentId], references: [id])
-  parent       Category?   @relation("CategoryHierarchy", fields: [parentId], references: [id])
-  children     Category[]  @relation("CategoryHierarchy")
+  domain     Domain?     @relation(fields: [domainId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+  parent     Category?   @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children   Category[]  @relation("CategoryHierarchy")
 
   catalogProducts  CatalogProduct[]
   sellerCategories SellerCategory[]
   categoryRequests CategoryRequest[]
+  categorySizes    CategorySize[]
 
-  @@unique([departmentId, parentId, slug])
+  @@unique([domainId, departmentId, parentId, slug])
+  @@index([domainId])
+  @@index([departmentId])
+  @@index([parentId])
   @@map("categories")
 }
 
+model SizeGroup {
+  id          BigInt    @id @default(autoincrement())
+  domainId    BigInt?   @map("domain_id")
+  name        String    @db.VarChar(120) // Apparel Standard, Bottomwear (Waist), Footwear UK, Kids Age, Free Size
+  code            String    @unique @db.VarChar(60) // APPAREL_STANDARD, BOTTOMWEAR_WAIST, FOOTWEAR_UK, KIDS_AGE, FREE_SIZE
+  description     String?   @db.Text
+  sizeChartConfig Json?     @map("size_chart_config")
+  sortOrder       Int       @default(0) @map("sort_order")
+  status      Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete  Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  domain        Domain?        @relation(fields: [domainId], references: [id])
+  sizes         Size[]
+  categorySizes CategorySize[]
+
+  @@index([domainId])
+  @@map("size_groups")
+}
+
+model Size {
+  id          BigInt    @id @default(autoincrement())
+  sizeGroupId BigInt    @map("size_group_id")
+  name        String    @db.VarChar(60) // XS, S, M, L, XL, 28, 30, UK 7
+  code        String    @db.VarChar(60) // XS, S, M, L, XL, 28, 30, UK-7
+  description String?   @db.VarChar(150)
+  sortOrder   Int       @default(0) @map("sort_order")
+  status      Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete  Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  sizeGroup       SizeGroup        @relation(fields: [sizeGroupId], references: [id], onDelete: Cascade)
+  categorySizes   CategorySize[]
+  productVariants ProductVariant[]
+
+  @@unique([sizeGroupId, code])
+  @@index([sizeGroupId])
+  @@map("sizes")
+}
+
+model CategorySize {
+  id          BigInt   @id @default(autoincrement())
+  categoryId  BigInt   @map("category_id")
+  sizeGroupId BigInt?  @map("size_group_id")
+  sizeId      BigInt?  @map("size_id")
+  isDefault   Boolean  @default(false) @map("is_default")
+  sortOrder   Int      @default(0) @map("sort_order")
+  status      Int      @default(0) @db.SmallInt // 0: active, 1: inactive
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  category  Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  sizeGroup SizeGroup? @relation(fields: [sizeGroupId], references: [id], onDelete: Cascade)
+  size      Size?      @relation(fields: [sizeId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, sizeGroupId, sizeId])
+  @@index([categoryId])
+  @@index([sizeGroupId])
+  @@index([sizeId])
+  @@map("category_sizes")
+}
+
 model Brand {
-  id                 BigInt     @id @default(autoincrement())
-  name               String     @db.VarChar(150)
-  slug               String     @unique @db.VarChar(170)
-  logoKey            String?    @map("logo_key")
+  id                 BigInt    @id @default(autoincrement())
+  name               String    @db.VarChar(150)
+  slug               String    @unique @db.VarChar(170)
+  logoKey            String?   @map("logo_key")
   description        String?
-  verificationStatus String     @default("VERIFIED") @map("verification_status") @db.VarChar(20) // PENDING, VERIFIED, REJECTED
-  status             Int        @default(0) @db.SmallInt // 0: active, 1: inactive
-  softDelete         Int        @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
-  createdAt          DateTime   @default(now()) @map("created_at")
-  updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at")
-  deletedAt          DateTime?  @map("deleted_at")
+  verificationStatus String    @default("VERIFIED") @map("verification_status") @db.VarChar(20) // PENDING, VERIFIED, REJECTED
+  status             Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete         Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
 
   catalogProducts CatalogProduct[]
   sellerBrands    SellerBrand[]
@@ -450,6 +616,7 @@ model CatalogProduct {
 model ProductVariant {
   id               BigInt    @id @default(autoincrement())
   catalogProductId BigInt    @map("catalog_product_id")
+  sizeId           BigInt?   @map("size_id")
   variantCode      String    @map("variant_code") @db.VarChar(120)
   barcode          String?   @db.VarChar(80)
   attributes       Json      @default("{}") // size, color, shade, pack_size, etc.
@@ -460,9 +627,11 @@ model ProductVariant {
   deletedAt        DateTime? @map("deleted_at")
 
   catalogProduct CatalogProduct  @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
+  size           Size?           @relation(fields: [sizeId], references: [id])
   sellerListings SellerListing[]
 
   @@unique([catalogProductId, variantCode])
+  @@index([sizeId])
   @@map("product_variants")
 }
 
@@ -527,4 +696,39 @@ model InventoryBalance {
 
   @@unique([sellerListingId, warehouseId])
   @@map("inventory_balances")
+}
+
+model ZoneMapping {
+  id             Int     @id @default(autoincrement())
+  partnerId      Int?    @map("partner_id")
+  courierPartner String? @map("courier_partner") @db.VarChar
+  city           String? @db.VarChar
+  state          String? @db.VarChar
+  hasCod         String? @map("has_cod") @db.VarChar
+  hasDg          String? @map("has_dg") @db.VarChar
+  hasPrepaid     String? @map("has_prepaid") @db.VarChar
+  hasReverse     String? @map("has_reverse") @db.VarChar
+  pickerZone     String? @map("picker_zone") @db.VarChar
+  pincode        String? @db.VarChar
+  routingCode    String? @map("routing_code") @db.VarChar
+  codLimit       String? @map("cod_limit") @db.VarChar
+
+  @@map("zone_mapping")
+}
+
+model SellerSetting {
+  id                            BigInt    @id @default(autoincrement())
+  sellerId                      BigInt    @unique @map("seller_id")
+  newOrderAlerts                Int       @default(0) @map("new_order_alerts") @db.SmallInt // 0: active, 1: inactive
+  dispatchSlaReminders          Int       @default(0) @map("dispatch_sla_reminders") @db.SmallInt // 0: active, 1: inactive
+  settlementPayoutConfirmations Int       @default(0) @map("settlement_payout_confirmations") @db.SmallInt // 0: active, 1: inactive
+  status                        Int       @default(0) @db.SmallInt // 0: active, 1: inactive
+  softDelete                    Int       @default(0) @map("soft_delete") @db.SmallInt // 0: false, 1: true
+  createdAt                     DateTime  @default(now()) @map("created_at")
+  updatedAt                     DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt                     DateTime? @map("deleted_at")
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@map("seller_settings")
 }

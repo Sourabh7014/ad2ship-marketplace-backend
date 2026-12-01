@@ -29,7 +29,11 @@ export class SellerAuthService {
     });
 
     if (existingUser) {
-      throw new ConflictException('A user with this email or phone already exists');
+      return {
+        status: false,
+        message: 'A user with this email or phone already exists',
+        data: null,
+      };
     }
 
     // 2. Generate slug from display name or user name
@@ -90,8 +94,9 @@ export class SellerAuthService {
         data: {
           sellerId: seller.id,
           eventType: 'REGISTERED',
-          newStatus: 'DRAFT',
-          actorId: user.id,
+          oldStatus: null,
+          newStatus: String(SellerOnboardingStatus.DRAFT),
+          performedBy: user.id,
           reason: 'Seller account registered',
         },
       });
@@ -141,29 +146,61 @@ export class SellerAuthService {
     });
 
     if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
+      return {
+        status: false,
+        message: 'Invalid email or password',
+        data: null,
+      };
     }
 
     if (user.status === 1) {
-      throw new UnauthorizedException('Your account is inactive. Please contact support.');
+      return {
+        status: false,
+        message: 'Your account is inactive. Please contact support.',
+        data: null,
+      };
+    }
+
+    if (!user.passwordHash) {
+      return {
+        status: false,
+        message: 'Password is not set for this account. Please login with OTP or set a password.',
+        data: null,
+      };
     }
 
     const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
     if (!isMatch) {
-      throw new UnauthorizedException('Invalid email or password');
+      return {
+        status: false,
+        message: 'Invalid email or password',
+        data: null,
+      };
     }
 
     const sellerUser = user.sellerUsers[0];
     if (!sellerUser) {
-      throw new UnauthorizedException('User is not associated with any seller account');
+      return {
+        status: false,
+        message: 'User is not associated with any seller account',
+        data: null,
+      };
     }
 
     const seller = sellerUser.seller;
     if (seller.status !== SellerStatus.ACTIVE) {
-      throw new UnauthorizedException('Seller account is suspended or inactive');
+      return {
+        status: false,
+        message: 'Seller account is suspended or inactive',
+        data: null,
+      };
     }
     if (seller.softDelete === SoftDeleteStatus.DELETED) {
-      throw new UnauthorizedException('Seller account has been deleted');
+      return {
+        status: false,
+        message: 'Seller account has been deleted',
+        data: null,
+      };
     }
 
     const token = this.jwtService.sign({
@@ -233,7 +270,13 @@ export class SellerAuthService {
             phone: seller.phone,
             status: seller.status,
             onboardingStatus: seller.onboardingStatus,
+
+            businessType: seller.businessType,
+            category: seller.category,
+            pan: seller.pan,
+            gstin: seller.gstin,
             riskStatus: seller.riskStatus,
+
           }
         : null,
     };
@@ -258,21 +301,46 @@ export class SellerAuthService {
     const sellerUser = user.sellerUsers[0];
     const seller = sellerUser?.seller;
 
+    const name = dto.name?.trim();
+    const displayName = dto.displayName?.trim();
+    const phone = dto.phone?.trim();
+    const email = dto.email?.trim().toLowerCase();
+
+    if (dto.displayName !== undefined && !displayName) {
+      throw new BadRequestException('Store display name cannot be empty');
+    }
+    if (dto.phone !== undefined && !phone) {
+      throw new BadRequestException('Contact phone cannot be empty');
+    }
+
+    if (email && seller && email !== seller.email.toLowerCase()) {
+      const existingSeller = await this.prisma.seller.findUnique({
+        where: { email },
+      });
+      if (existingSeller && existingSeller.id !== seller.id) {
+        throw new BadRequestException('Store email is already associated with another seller');
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
-      if (dto.name || dto.phone) {
+      if (name || phone) {
         await tx.user.update({
           where: { id: user.id },
           data: {
-            ...(dto.name ? { name: dto.name } : {}),
-            ...(dto.phone ? { phone: dto.phone } : {}),
+            ...(name ? { name } : {}),
+            ...(phone ? { phone } : {}),
           },
         });
       }
 
-      if (dto.displayName && seller) {
+      if (seller && (displayName || phone || email)) {
         await tx.seller.update({
           where: { id: seller.id },
-          data: { displayName: dto.displayName },
+          data: {
+            ...(displayName ? { displayName } : {}),
+            ...(phone ? { phone } : {}),
+            ...(email ? { email } : {}),
+          },
         });
       }
     });
@@ -286,12 +354,25 @@ export class SellerAuthService {
     });
 
     if (!user) {
-      throw new UnauthorizedException('User not found');
+      return {
+        status: false,
+        message: 'User not found',
+      };
+    }
+
+    if (!user.passwordHash) {
+      return {
+        status: false,
+        message: 'No password is set for this account',
+      };
     }
 
     const isMatch = await bcrypt.compare(dto.oldPassword, user.passwordHash);
     if (!isMatch) {
-      throw new BadRequestException('Current password does not match');
+      return {
+        status: false,
+        message: 'Current password does not match',
+      };
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
@@ -300,7 +381,10 @@ export class SellerAuthService {
       data: { passwordHash },
     });
 
-    return { message: 'Password changed successfully' };
+    return {
+      status: true,
+      message: 'Password changed successfully',
+    };
   }
 
   async checkOldPassword(userId: string, dto: CheckOldPasswordDto) {
@@ -308,7 +392,7 @@ export class SellerAuthService {
       where: { id: BigInt(userId) },
     });
 
-    if (!user) {
+    if (!user || !user.passwordHash) {
       return { valid: false };
     }
 

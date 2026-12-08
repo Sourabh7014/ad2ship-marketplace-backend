@@ -56,7 +56,7 @@ export class SameDayOpsService {
 
   async decide(
     admin: AdminContext,
-    warehouseId: bigint,
+    warehouseId: string,
     dto: SameDayDecisionDto,
   ): Promise<MessageResult<Warehouse>> {
     const wh = await this.prisma.warehouse.findFirst({
@@ -157,7 +157,7 @@ export class SameDayOpsService {
     };
   }
 
-  listServiceAreas(warehouseId: bigint) {
+  listServiceAreas(warehouseId: string) {
     return this.prisma.nodeServiceArea.findMany({
       where: { warehouseId },
       orderBy: [{ deliveryType: 'asc' }, { pincode: 'asc' }],
@@ -165,7 +165,7 @@ export class SameDayOpsService {
   }
 
   /** Replaces the pincode list of one delivery type for a warehouse (idempotent). */
-  async replaceServiceAreas(warehouseId: bigint, dto: ServiceAreasDto) {
+  async replaceServiceAreas(warehouseId: string, dto: ServiceAreasDto) {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: warehouseId, deletedAt: null },
     });

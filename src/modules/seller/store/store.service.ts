@@ -11,7 +11,7 @@ const fromFlag = (flag: number | undefined): boolean | undefined =>
 export class SellerStoreService {
   constructor(private readonly prisma: PrismaService) {}
 
-  getSettings(sellerId: bigint) {
+  getSettings(sellerId: string) {
     return this.prisma.sellerSetting.upsert({
       where: { sellerId },
       create: { sellerId },
@@ -19,7 +19,7 @@ export class SellerStoreService {
     });
   }
 
-  updateSettings(sellerId: bigint, dto: UpdateStoreSettingsDto) {
+  updateSettings(sellerId: string, dto: UpdateStoreSettingsDto) {
     const data = {
       newOrderAlerts: fromFlag(dto.new_order_alerts),
       dispatchSlaReminders: fromFlag(dto.dispatch_sla_reminders),

@@ -1,19 +1,3 @@
-// =====================================================================
-// Ad2Ship Marketplace — database schema (PostgreSQL)
-// Myntra-type multi-vendor fashion marketplace, STANDARD + SAME_DAY delivery
-//
-// Conventions
-// - Tables / columns are snake_case (@map); ids are BigInt autoincrement.
-// - Every status is a Postgres enum: no magic ints, no free-text statuses.
-// - Soft delete = deleted_at only, and only where history must survive.
-// - *_by_id / actor_id audit columns hold users.id WITHOUT a foreign key on
-//   purpose (users are never hard-deleted; keeps User readable).
-// - Event / ledger / movement tables are append-only (no updated_at).
-// - Money: Decimal(12,2) INR. Time of day: "HH:MM" strings in IST.
-// - Rules Prisma cannot express (partial unique indexes, CHECK constraints)
-//   live at the end of prisma/migrations/*_baseline/migration.sql.
-// =====================================================================
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -23,24 +7,27 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// =====================================================================
-// 1. Identity & access
-//    users     = ad2ship staff + seller team members (email + password)
-//    customers = shoppers (phone OTP) — separate table, see section 7
-// =====================================================================
-
 enum AccountType {
-  PLATFORM // ad2ship staff → admin panel
-  SELLER // seller team member → seller panel
+  PLATFORM
+  SELLER
 
   @@map("account_type")
 }
 
 enum UserStatus {
   ACTIVE
-  SUSPENDED
+  INACTIVE
+  PENDING
 
   @@map("user_status")
+}
+
+enum UserGender {
+  MALE
+  FEMALE
+  OTHER
+
+  @@map("user_gender")
 }
 
 enum RoleScope {
@@ -51,19 +38,26 @@ enum RoleScope {
 }
 
 model User {
-  id              BigInt      @id @default(autoincrement())
-  accountType     AccountType @map("account_type")
-  name            String      @db.VarChar(120)
-  email           String      @unique @db.VarChar(160)
-  phone           String?     @unique @db.VarChar(15)
-  passwordHash    String      @map("password_hash")
-  status          UserStatus  @default(ACTIVE)
-  emailVerifiedAt DateTime?   @map("email_verified_at")
-  phoneVerifiedAt DateTime?   @map("phone_verified_at")
-  lastLoginAt     DateTime?   @map("last_login_at")
-  createdAt       DateTime    @default(now()) @map("created_at")
-  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at")
-  deletedAt       DateTime?   @map("deleted_at")
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  name               String      @db.VarChar(120)
+  email              String      @unique @db.VarChar(160)
+  mobile             String?     @unique @db.VarChar(15)
+  countryCode        String      @default("+91") @map("country_code") @db.VarChar(5)
+  gender             UserGender?
+  altMobile          String?     @map("alt_mobile") @db.VarChar(15)
+  dob                DateTime?   @db.Date
+  status             UserStatus  @default(ACTIVE)
+  softDelete         Boolean     @default(false) @map("soft_delete")
+  isEmailVerified    Boolean     @default(false) @map("is_email_verified")
+  isEmailVerifiedAt  DateTime?   @map("is_email_verified_at")
+  isMobileVerified   Boolean     @default(false) @map("is_mobile_verified")
+  isMobileVerifiedAt DateTime?   @map("is_mobile_verified_at")
+  lastLogin          DateTime?   @map("last_login")
+  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  deletedAt          DateTime?   @map("deleted_at")
+  password           String
+  platform           AccountType
 
   platformRoles UserRole[]
   sellerUser    SellerUser?
@@ -73,12 +67,12 @@ model User {
 }
 
 model Role {
-  id          BigInt    @id @default(autoincrement())
-  code        String    @unique @db.VarChar(60) // SUPER_ADMIN, KYC_REVIEWER, SELLER_OWNER …
+  id          String    @id @default(uuid(7)) @db.Uuid
+  code        String    @unique @db.VarChar(60)
   name        String    @db.VarChar(120)
   scope       RoleScope
   description String?
-  isSystem    Boolean   @default(false) @map("is_system") // seeded; not editable from UI
+  isSystem    Boolean   @default(false) @map("is_system")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
 
@@ -90,8 +84,8 @@ model Role {
 }
 
 model Permission {
-  id          BigInt    @id @default(autoincrement())
-  code        String    @unique @db.VarChar(80) // seller.kyc.review, catalog.manage …
+  id          String    @id @default(uuid(7)) @db.Uuid
+  code        String    @unique @db.VarChar(80)
   scope       RoleScope
   description String?
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -102,8 +96,8 @@ model Permission {
 }
 
 model RolePermission {
-  roleId       BigInt @map("role_id")
-  permissionId BigInt @map("permission_id")
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
@@ -113,10 +107,9 @@ model RolePermission {
   @@map("role_permissions")
 }
 
-/// Platform (admin panel) roles. Seller-team roles live on SellerUser.roleId.
 model UserRole {
-  userId    BigInt   @map("user_id")
-  roleId    BigInt   @map("role_id")
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -127,11 +120,10 @@ model UserRole {
   @@map("user_roles")
 }
 
-/// Exactly one of user_id / customer_id is set (CHECK in migration).
 model RefreshToken {
-  id         BigInt    @id @default(autoincrement())
-  userId     BigInt?   @map("user_id")
-  customerId BigInt?   @map("customer_id")
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String?   @map("user_id") @db.Uuid
+  customerId String?   @map("customer_id") @db.Uuid
   tokenHash  String    @unique @map("token_hash")
   userAgent  String?   @map("user_agent")
   ipAddress  String?   @map("ip_address") @db.VarChar(45)
@@ -167,7 +159,7 @@ enum OtpPurpose {
 
 /// OTPs are stored hashed. Rate-limit on (destination, purpose, created_at).
 model OtpCode {
-  id          BigInt     @id @default(autoincrement())
+  id          String     @id @default(uuid(7)) @db.Uuid
   channel     OtpChannel
   destination String     @db.VarChar(160) // phone or email
   purpose     OtpPurpose
@@ -206,8 +198,6 @@ enum SellerAccountStatus {
   @@map("seller_account_status")
 }
 
-/// DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED | REJECTED | NEEDS_CORRECTION
-/// NEEDS_CORRECTION → (seller fixes) → SUBMITTED. Seller can edit only in DRAFT / NEEDS_CORRECTION.
 enum SellerOnboardingStatus {
   DRAFT
   SUBMITTED
@@ -244,7 +234,7 @@ enum ApprovalStatus {
 }
 
 model Seller {
-  id               BigInt                 @id @default(autoincrement())
+  id               String                 @id @default(uuid(7)) @db.Uuid
   legalName        String                 @map("legal_name") @db.VarChar(200)
   displayName      String                 @map("display_name") @db.VarChar(120)
   slug             String                 @unique @db.VarChar(140)
@@ -259,7 +249,7 @@ model Seller {
   submittedAt      DateTime?              @map("submitted_at")
   approvedAt       DateTime?              @map("approved_at") // first approval
   decidedAt        DateTime?              @map("decided_at") // last admin decision
-  decidedById      BigInt?                @map("decided_by_id")
+  decidedById      String?                @map("decided_by_id") @db.Uuid
   decisionReason   String?                @map("decision_reason")
   createdAt        DateTime               @default(now()) @map("created_at")
   updatedAt        DateTime               @default(now()) @updatedAt @map("updated_at")
@@ -296,8 +286,8 @@ model Seller {
 
 /// Store-level preferences (one row per seller, created on first read).
 model SellerSetting {
-  id                            BigInt   @id @default(autoincrement())
-  sellerId                      BigInt   @unique @map("seller_id")
+  id                            String   @id @default(uuid(7)) @db.Uuid
+  sellerId                      String   @unique @map("seller_id") @db.Uuid
   newOrderAlerts                Boolean  @default(true) @map("new_order_alerts")
   dispatchSlaReminders          Boolean  @default(true) @map("dispatch_sla_reminders")
   settlementPayoutConfirmations Boolean  @default(true) @map("settlement_payout_confirmations")
@@ -311,10 +301,10 @@ model SellerSetting {
 
 /// Seller team membership. A login belongs to exactly one seller.
 model SellerUser {
-  id        BigInt   @id @default(autoincrement())
-  sellerId  BigInt   @map("seller_id")
-  userId    BigInt   @unique @map("user_id")
-  roleId    BigInt   @map("role_id") // Role with scope = SELLER
+  id        String   @id @default(uuid(7)) @db.Uuid
+  sellerId  String   @map("seller_id") @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid // Role with scope = SELLER
   isOwner   Boolean  @default(false) @map("is_owner")
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
@@ -340,8 +330,8 @@ enum GstRegistrationType {
 /// GST is state-wise: one row per state the seller ships from.
 /// CHECK (migration): UNREGISTERED_ENROLLED ⇒ enrolment_id set and gstin null; otherwise gstin set.
 model SellerGstRegistration {
-  id                 BigInt              @id @default(autoincrement())
-  sellerId           BigInt              @map("seller_id")
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  sellerId           String              @map("seller_id") @db.Uuid
   type               GstRegistrationType
   gstin              String?             @unique @db.VarChar(15)
   enrolmentId        String?             @unique @map("enrolment_id") @db.VarChar(20)
@@ -351,7 +341,7 @@ model SellerGstRegistration {
   verificationStatus VerificationStatus  @default(PENDING) @map("verification_status")
   rejectionReason    String?             @map("rejection_reason")
   verifiedAt         DateTime?           @map("verified_at")
-  verifiedById       BigInt?             @map("verified_by_id")
+  verifiedById       String?             @map("verified_by_id") @db.Uuid
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
 
@@ -387,22 +377,22 @@ enum DocumentType {
 /// Versioned: a re-upload inserts a new row and flips the previous one to is_current = false.
 /// Partial unique (migration): one current document per (seller, type, gst registration, brand).
 model SellerDocument {
-  id                 BigInt             @id @default(autoincrement())
-  sellerId           BigInt             @map("seller_id")
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  sellerId           String             @map("seller_id") @db.Uuid
   documentType       DocumentType       @map("document_type")
   documentNumber     String?            @map("document_number") @db.VarChar(40)
   fileKey            String             @map("file_key")
   fileMime           String?            @map("file_mime") @db.VarChar(80)
   fileSizeBytes      Int?               @map("file_size_bytes")
-  gstRegistrationId  BigInt?            @map("gst_registration_id") // GST certificate is per state
-  brandId            BigInt?            @map("brand_id") // trademark / authorization is per brand
+  gstRegistrationId  String?            @map("gst_registration_id") @db.Uuid // GST certificate is per state
+  brandId            String?            @map("brand_id") @db.Uuid // trademark / authorization is per brand
   version            Int                @default(1)
   isCurrent          Boolean            @default(true) @map("is_current")
   verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
   rejectionReason    String?            @map("rejection_reason")
   expiryDate         DateTime?          @map("expiry_date") @db.Date
-  uploadedById       BigInt?            @map("uploaded_by_id")
-  reviewedById       BigInt?            @map("reviewed_by_id")
+  uploadedById       String?            @map("uploaded_by_id") @db.Uuid
+  reviewedById       String?            @map("reviewed_by_id") @db.Uuid
   reviewedAt         DateTime?          @map("reviewed_at")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at")
@@ -428,8 +418,8 @@ enum BankAccountType {
 /// Payouts only to is_primary AND verification_status = VERIFIED AND payouts_enabled_from <= now().
 /// Partial unique (migration): one primary account per seller.
 model SellerBankAccount {
-  id                     BigInt             @id @default(autoincrement())
-  sellerId               BigInt             @map("seller_id")
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  sellerId               String             @map("seller_id") @db.Uuid
   beneficiaryName        String             @map("beneficiary_name") @db.VarChar(200)
   bankName               String             @map("bank_name") @db.VarChar(120)
   ifscCode               String             @map("ifsc_code") @db.Char(11)
@@ -442,11 +432,11 @@ model SellerBankAccount {
   verificationStatus     VerificationStatus @default(PENDING) @map("verification_status")
   rejectionReason        String?            @map("rejection_reason")
   verifiedAt             DateTime?          @map("verified_at")
-  verifiedById           BigInt?            @map("verified_by_id")
+  verifiedById           String?            @map("verified_by_id") @db.Uuid
   isPrimary              Boolean            @default(false) @map("is_primary")
   payoutsEnabledFrom     DateTime?          @map("payouts_enabled_from") // cool-off after a bank change
   supersededAt           DateTime?          @map("superseded_at")
-  createdById            BigInt?            @map("created_by_id")
+  createdById            String?            @map("created_by_id") @db.Uuid
   createdAt              DateTime           @default(now()) @map("created_at")
   updatedAt              DateTime           @default(now()) @updatedAt @map("updated_at")
 
@@ -467,8 +457,8 @@ enum SellerAddressType {
 
 /// Registered / billing address of the business. Pickup and return locations are Warehouses.
 model SellerAddress {
-  id           BigInt            @id @default(autoincrement())
-  sellerId     BigInt            @map("seller_id")
+  id           String            @id @default(uuid(7)) @db.Uuid
+  sellerId     String            @map("seller_id") @db.Uuid
   addressType  SellerAddressType @map("address_type")
   addressLine1 String            @map("address_line1") @db.VarChar(200)
   addressLine2 String?           @map("address_line2") @db.VarChar(200)
@@ -487,10 +477,10 @@ model SellerAddress {
 
 /// Seller agreement / T&C acceptance — legal record (version, who, when, from where).
 model SellerAgreement {
-  id               BigInt   @id @default(autoincrement())
-  sellerId         BigInt   @map("seller_id")
+  id               String   @id @default(uuid(7)) @db.Uuid
+  sellerId         String   @map("seller_id") @db.Uuid
   agreementVersion String   @map("agreement_version") @db.VarChar(20)
-  acceptedById     BigInt   @map("accepted_by_id")
+  acceptedById     String   @map("accepted_by_id") @db.Uuid
   acceptedAt       DateTime @default(now()) @map("accepted_at")
   ipAddress        String?  @map("ip_address") @db.VarChar(45)
   userAgent        String?  @map("user_agent")
@@ -521,15 +511,15 @@ enum KycCheckStatus {
 
 /// Result of every verification (PAN / GST API, penny-drop, manual review).
 model KycVerification {
-  id          BigInt         @id @default(autoincrement())
-  sellerId    BigInt         @map("seller_id")
+  id          String         @id @default(uuid(7)) @db.Uuid
+  sellerId    String         @map("seller_id") @db.Uuid
   checkType   KycCheckType   @map("check_type")
-  subjectId   BigInt?        @map("subject_id") // document / bank account / gst registration id
+  subjectId   String?        @map("subject_id") @db.Uuid // document / bank account / gst registration id
   provider    String         @db.VarChar(40) // MANUAL, or the API vendor
   status      KycCheckStatus
   requestRef  String?        @map("request_ref") @db.VarChar(120)
   response    Json?
-  createdById BigInt?        @map("created_by_id")
+  createdById String?        @map("created_by_id") @db.Uuid
   createdAt   DateTime       @default(now()) @map("created_at")
 
   seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
@@ -540,7 +530,7 @@ model KycVerification {
 
 /// Config matrix: which documents a seller must upload for its business type + GST type.
 model KycDocumentRequirement {
-  id                 BigInt              @id @default(autoincrement())
+  id                 String              @id @default(uuid(7)) @db.Uuid
   businessType       BusinessType        @map("business_type")
   gstType            GstRegistrationType @map("gst_type")
   documentType       DocumentType        @map("document_type")
@@ -584,12 +574,12 @@ enum OnboardingEventType {
 
 /// Append-only audit trail of onboarding.
 model SellerOnboardingEvent {
-  id         BigInt                  @id @default(autoincrement())
-  sellerId   BigInt                  @map("seller_id")
+  id         String                  @id @default(uuid(7)) @db.Uuid
+  sellerId   String                  @map("seller_id") @db.Uuid
   eventType  OnboardingEventType     @map("event_type")
   fromStatus SellerOnboardingStatus? @map("from_status")
   toStatus   SellerOnboardingStatus? @map("to_status")
-  actorId    BigInt?                 @map("actor_id")
+  actorId    String?                 @map("actor_id") @db.Uuid
   reason     String?
   metadata   Json?
   createdAt  DateTime                @default(now()) @map("created_at")
@@ -615,8 +605,8 @@ enum CategoryLevel {
 /// Gender is NOT a level of this tree (it is a product attribute). Men / Women / Kids
 /// menus are a navigation layer built from (gender, article type) filters.
 model Category {
-  id               BigInt        @id @default(autoincrement())
-  parentId         BigInt?       @map("parent_id")
+  id               String        @id @default(uuid(7)) @db.Uuid
+  parentId         String?       @map("parent_id") @db.Uuid
   level            CategoryLevel
   name             String        @db.VarChar(120)
   slug             String        @unique @db.VarChar(140)
@@ -648,7 +638,7 @@ model Category {
 /// Standard size lists (S/M/L…, waist 28–42, UK 5–12, kids by age). Sellers pick variant sizes
 /// from the groups mapped to the article type instead of typing them.
 model SizeGroup {
-  id              BigInt   @id @default(autoincrement())
+  id              String   @id @default(uuid(7)) @db.Uuid
   code            String   @unique @db.VarChar(60) // APPAREL_STANDARD, BOTTOMWEAR_WAIST, FOOTWEAR_UK …
   name            String   @db.VarChar(120)
   description     String?
@@ -666,8 +656,8 @@ model SizeGroup {
 }
 
 model Size {
-  id          BigInt  @id @default(autoincrement())
-  sizeGroupId BigInt  @map("size_group_id")
+  id          String  @id @default(uuid(7)) @db.Uuid
+  sizeGroupId String  @map("size_group_id") @db.Uuid
   code        String  @db.VarChar(20) // XS, 32, UK-7, 3-4Y
   name        String  @db.VarChar(20) // label, matches product_variants.size
   sortOrder   Int     @default(0) @map("sort_order") @db.SmallInt
@@ -683,9 +673,9 @@ model Size {
 /// applies only to products of that gender (Kurtas: APPAREL_STANDARD for MEN / WOMEN, KIDS_AGE for BOYS / GIRLS).
 /// size_chart_config overrides the group's template for this article type × gender.
 model CategorySizeGroup {
-  id              BigInt  @id @default(autoincrement())
-  categoryId      BigInt  @map("category_id")
-  sizeGroupId     BigInt  @map("size_group_id")
+  id              String  @id @default(uuid(7)) @db.Uuid
+  categoryId      String  @map("category_id") @db.Uuid
+  sizeGroupId     String  @map("size_group_id") @db.Uuid
   gender          Gender?
   isDefault       Boolean @default(false) @map("is_default")
   sizeChartConfig Json?   @map("size_chart_config")
@@ -711,8 +701,8 @@ enum AttributeInputType {
 
 /// Per article type: what the seller form asks for and which attributes are listing-page filters.
 model CategoryAttribute {
-  id            BigInt             @id @default(autoincrement())
-  categoryId    BigInt             @map("category_id")
+  id            String             @id @default(uuid(7)) @db.Uuid
+  categoryId    String             @map("category_id") @db.Uuid
   code          String             @db.VarChar(60) // fabric, fit, sleeve_length, occasion
   label         String             @db.VarChar(80)
   inputType     AttributeInputType @map("input_type")
@@ -728,12 +718,12 @@ model CategoryAttribute {
 }
 
 model Brand {
-  id                 BigInt             @id @default(autoincrement())
+  id                 String             @id @default(uuid(7)) @db.Uuid
   name               String             @db.VarChar(150)
   slug               String             @unique @db.VarChar(170)
   logoKey            String?            @map("logo_key")
   description        String?
-  ownerSellerId      BigInt?            @map("owner_seller_id") // private label owned by a seller
+  ownerSellerId      String?            @map("owner_seller_id") @db.Uuid // private label owned by a seller
   verificationStatus VerificationStatus @default(VERIFIED) @map("verification_status")
   isActive           Boolean            @default(true) @map("is_active")
   createdAt          DateTime           @default(now()) @map("created_at")
@@ -753,12 +743,12 @@ model Brand {
 /// A seller may list a brand only after approval (trademark certificate or authorization letter,
 /// uploaded as SellerDocument with brand_id).
 model SellerBrand {
-  id             BigInt         @id @default(autoincrement())
-  sellerId       BigInt         @map("seller_id")
-  brandId        BigInt         @map("brand_id")
+  id             String         @id @default(uuid(7)) @db.Uuid
+  sellerId       String         @map("seller_id") @db.Uuid
+  brandId        String         @map("brand_id") @db.Uuid
   approvalStatus ApprovalStatus @default(PENDING) @map("approval_status")
   validUntil     DateTime?      @map("valid_until") @db.Date
-  decidedById    BigInt?        @map("decided_by_id")
+  decidedById    String?        @map("decided_by_id") @db.Uuid
   decidedAt      DateTime?      @map("decided_at")
   decisionReason String?        @map("decision_reason")
   createdAt      DateTime       @default(now()) @map("created_at")
@@ -774,11 +764,11 @@ model SellerBrand {
 
 /// Categories a seller may sell in — requested during onboarding, approved by admin.
 model SellerCategory {
-  id             BigInt         @id @default(autoincrement())
-  sellerId       BigInt         @map("seller_id")
-  categoryId     BigInt         @map("category_id") // MASTER or SUB level
+  id             String         @id @default(uuid(7)) @db.Uuid
+  sellerId       String         @map("seller_id") @db.Uuid
+  categoryId     String         @map("category_id") @db.Uuid // MASTER or SUB level
   approvalStatus ApprovalStatus @default(PENDING) @map("approval_status")
-  decidedById    BigInt?        @map("decided_by_id")
+  decidedById    String?        @map("decided_by_id") @db.Uuid
   decidedAt      DateTime?      @map("decided_at")
   decisionReason String?        @map("decision_reason")
   createdAt      DateTime       @default(now()) @map("created_at")
@@ -793,13 +783,13 @@ model SellerCategory {
 }
 
 model BrandRequest {
-  id                BigInt         @id @default(autoincrement())
-  sellerId          BigInt         @map("seller_id")
+  id                String         @id @default(uuid(7)) @db.Uuid
+  sellerId          String         @map("seller_id") @db.Uuid
   proposedBrandName String         @map("proposed_brand_name") @db.VarChar(150)
   evidenceKey       String?        @map("evidence_key")
   requestStatus     ApprovalStatus @default(PENDING) @map("request_status")
-  createdBrandId    BigInt?        @map("created_brand_id") // set when approved
-  decidedById       BigInt?        @map("decided_by_id")
+  createdBrandId    String?        @map("created_brand_id") @db.Uuid // set when approved
+  decidedById       String?        @map("decided_by_id") @db.Uuid
   decidedAt         DateTime?      @map("decided_at")
   decisionReason    String?        @map("decision_reason")
   createdAt         DateTime       @default(now()) @map("created_at")
@@ -812,13 +802,13 @@ model BrandRequest {
 }
 
 model CategoryRequest {
-  id               BigInt         @id @default(autoincrement())
-  sellerId         BigInt         @map("seller_id")
-  parentCategoryId BigInt?        @map("parent_category_id")
+  id               String         @id @default(uuid(7)) @db.Uuid
+  sellerId         String         @map("seller_id") @db.Uuid
+  parentCategoryId String?        @map("parent_category_id") @db.Uuid
   proposedName     String         @map("proposed_name") @db.VarChar(120)
   rationale        String?
   requestStatus    ApprovalStatus @default(PENDING) @map("request_status")
-  decidedById      BigInt?        @map("decided_by_id")
+  decidedById      String?        @map("decided_by_id") @db.Uuid
   decidedAt        DateTime?      @map("decided_at")
   decisionReason   String?        @map("decision_reason")
   createdAt        DateTime       @default(now()) @map("created_at")
@@ -859,10 +849,10 @@ enum CatalogStatus {
 /// A STYLE = one design in ONE colour (Myntra model). Its sizes are ProductVariants.
 /// Other colours of the same design share style_group_code ("More colours").
 model CatalogProduct {
-  id                  BigInt        @id @default(autoincrement())
-  brandId             BigInt        @map("brand_id")
-  categoryId          BigInt        @map("category_id") // ARTICLE_TYPE level
-  createdBySellerId   BigInt?       @map("created_by_seller_id")
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  brandId             String        @map("brand_id") @db.Uuid
+  categoryId          String        @map("category_id") @db.Uuid // ARTICLE_TYPE level
+  createdBySellerId   String?       @map("created_by_seller_id") @db.Uuid
   styleGroupCode      String?       @map("style_group_code") @db.VarChar(60)
   brandStyleCode      String?       @map("brand_style_code") @db.VarChar(100) // brand's own article number
   title               String        @db.VarChar(250)
@@ -875,7 +865,7 @@ model CatalogProduct {
   packerDetails       String?       @map("packer_details")
   importerDetails     String?       @map("importer_details")
   attributes          Json          @default("{}") // validated against CategoryAttribute
-  sizeChartId         BigInt?       @map("size_chart_id")
+  sizeChartId         String?       @map("size_chart_id") @db.Uuid
   isReturnable        Boolean?      @map("is_returnable") // null → category default
   isExchangeable      Boolean?      @map("is_exchangeable")
   returnWindowDays    Int?          @map("return_window_days") @db.SmallInt
@@ -885,7 +875,7 @@ model CatalogProduct {
   packageHeightCm     Decimal?      @map("package_height_cm") @db.Decimal(6, 1)
   catalogStatus       CatalogStatus @default(DRAFT) @map("catalog_status")
   qcRejectionReason   String?       @map("qc_rejection_reason")
-  qcReviewedById      BigInt?       @map("qc_reviewed_by_id")
+  qcReviewedById      String?       @map("qc_reviewed_by_id") @db.Uuid
   qcReviewedAt        DateTime?     @map("qc_reviewed_at")
   createdAt           DateTime      @default(now()) @map("created_at")
   updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at")
@@ -916,8 +906,8 @@ enum MediaType {
 
 /// Images belong to the style (colour), not to a size.
 model ProductMedia {
-  id               BigInt    @id @default(autoincrement())
-  catalogProductId BigInt    @map("catalog_product_id")
+  id               String    @id @default(uuid(7)) @db.Uuid
+  catalogProductId String    @map("catalog_product_id") @db.Uuid
   mediaType        MediaType @default(IMAGE) @map("media_type")
   fileKey          String    @map("file_key")
   altText          String?   @map("alt_text") @db.VarChar(200)
@@ -939,10 +929,10 @@ enum MeasurementUnit {
 
 /// Brand × article-type size chart. measurements = [{ "size": "M", "chest": 40, "length": 28 }]
 model SizeChart {
-  id                BigInt          @id @default(autoincrement())
-  categoryId        BigInt          @map("category_id")
-  brandId           BigInt?         @map("brand_id")
-  createdBySellerId BigInt?         @map("created_by_seller_id")
+  id                String          @id @default(uuid(7)) @db.Uuid
+  categoryId        String          @map("category_id") @db.Uuid
+  brandId           String?         @map("brand_id") @db.Uuid
+  createdBySellerId String?         @map("created_by_seller_id") @db.Uuid
   name              String          @db.VarChar(120)
   unit              MeasurementUnit @default(INCH)
   measurements      Json
@@ -960,8 +950,8 @@ model SizeChart {
 
 /// One SIZE of a style. variant_code is the platform SKU (e.g. "AD2-000123-M").
 model ProductVariant {
-  id               BigInt   @id @default(autoincrement())
-  catalogProductId BigInt   @map("catalog_product_id")
+  id               String   @id @default(uuid(7)) @db.Uuid
+  catalogProductId String   @map("catalog_product_id") @db.Uuid
   variantCode      String   @unique @map("variant_code") @db.VarChar(60)
   size             String   @db.VarChar(20) // S, M, 32, UK 8, Free Size
   sizeSortOrder    Int      @default(0) @map("size_sort_order") @db.SmallInt
@@ -993,9 +983,9 @@ enum ListingStatus {
 /// A seller's offer on one variant (price is per seller; stock is in inventory_balances).
 /// CHECK (migration): 0 < selling_price <= mrp.
 model SellerListing {
-  id               BigInt        @id @default(autoincrement())
-  sellerId         BigInt        @map("seller_id")
-  productVariantId BigInt        @map("product_variant_id")
+  id               String        @id @default(uuid(7)) @db.Uuid
+  sellerId         String        @map("seller_id") @db.Uuid
+  productVariantId String        @map("product_variant_id") @db.Uuid
   sellerSku        String        @map("seller_sku") @db.VarChar(120)
   mrp              Decimal       @db.Decimal(12, 2)
   sellingPrice     Decimal       @map("selling_price") @db.Decimal(12, 2)
@@ -1019,7 +1009,7 @@ model SellerListing {
 
 /// GST rate by HSN prefix + unit-price slab, with effective dates. Rates change — never hardcode.
 model TaxRule {
-  id             BigInt    @id @default(autoincrement())
+  id             String    @id @default(uuid(7)) @db.Uuid
   hsnPrefix      String    @map("hsn_prefix") @db.VarChar(8)
   minUnitPrice   Decimal?  @map("min_unit_price") @db.Decimal(12, 2)
   maxUnitPrice   Decimal?  @map("max_unit_price") @db.Decimal(12, 2)
@@ -1076,9 +1066,9 @@ enum DeliveryType {
 /// Times are IST "HH:MM"; weekly_off_days uses 0 = Sunday … 6 = Saturday.
 /// CHECK (migration): same_day_status = APPROVED ⇒ latitude, longitude, same_day_cutoff are set.
 model Warehouse {
-  id                     BigInt        @id @default(autoincrement())
-  sellerId               BigInt?       @map("seller_id")
-  gstRegistrationId      BigInt?       @map("gst_registration_id") // invoice uses this state's GSTIN
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  sellerId               String?       @map("seller_id") @db.Uuid
+  gstRegistrationId      String?       @map("gst_registration_id") @db.Uuid // invoice uses this state's GSTIN
   type                   NodeType      @default(SELLER_WAREHOUSE)
   status                 NodeStatus    @default(PENDING_VERIFICATION)
   name                   String        @db.VarChar(120)
@@ -1106,10 +1096,10 @@ model Warehouse {
   sameDayCutoff          String?       @map("same_day_cutoff") @db.VarChar(5) // orders after this → next day
   sameDayHandlingMinutes Int           @default(60) @map("same_day_handling_minutes") @db.SmallInt
   sameDayDailyCapacity   Int?          @map("same_day_daily_capacity")
-  sameDayDecidedById     BigInt?       @map("same_day_decided_by_id")
+  sameDayDecidedById     String?       @map("same_day_decided_by_id") @db.Uuid
   sameDayDecidedAt       DateTime?     @map("same_day_decided_at")
   sameDayDecisionReason  String?       @map("same_day_decision_reason")
-  verifiedById           BigInt?       @map("verified_by_id")
+  verifiedById           String?       @map("verified_by_id") @db.Uuid
   verifiedAt             DateTime?     @map("verified_at")
   createdAt              DateTime      @default(now()) @map("created_at")
   updatedAt              DateTime      @default(now()) @updatedAt @map("updated_at")
@@ -1132,8 +1122,8 @@ model Warehouse {
 /// Which pincodes a node serves, how fast and with which partner.
 /// Delivery promise lookup = (pincode, delivery_type) → nodes.
 model NodeServiceArea {
-  id           BigInt       @id @default(autoincrement())
-  warehouseId  BigInt       @map("warehouse_id")
+  id           String       @id @default(uuid(7)) @db.Uuid
+  warehouseId  String       @map("warehouse_id") @db.Uuid
   pincode      String       @db.Char(6)
   deliveryType DeliveryType @map("delivery_type")
   tatHours     Int          @map("tat_hours") @db.SmallInt
@@ -1153,8 +1143,8 @@ model NodeServiceArea {
 /// Daily order capacity of a node. Book atomically:
 ///   UPDATE node_capacity SET booked_orders = booked_orders + 1 WHERE id = $1 AND booked_orders < max_orders
 model NodeCapacity {
-  id           BigInt       @id @default(autoincrement())
-  warehouseId  BigInt       @map("warehouse_id")
+  id           String       @id @default(uuid(7)) @db.Uuid
+  warehouseId  String       @map("warehouse_id") @db.Uuid
   date         DateTime     @db.Date
   deliveryType DeliveryType @map("delivery_type")
   maxOrders    Int          @map("max_orders")
@@ -1176,9 +1166,9 @@ model NodeCapacity {
 ///   UPDATE inventory_balances SET reserved = reserved + $n
 ///   WHERE id = $id AND on_hand - reserved - safety_stock >= $n   -- 0 rows ⇒ out of stock
 model InventoryBalance {
-  id              BigInt   @id @default(autoincrement())
-  sellerListingId BigInt   @map("seller_listing_id")
-  warehouseId     BigInt   @map("warehouse_id")
+  id              String   @id @default(uuid(7)) @db.Uuid
+  sellerListingId String   @map("seller_listing_id") @db.Uuid
+  warehouseId     String   @map("warehouse_id") @db.Uuid
   onHand          Int      @default(0) @map("on_hand")
   reserved        Int      @default(0)
   damaged         Int      @default(0)
@@ -1210,15 +1200,15 @@ enum InventoryMovementType {
 
 /// Append-only: every change to inventory_balances writes exactly one row here.
 model InventoryMovement {
-  id                 BigInt                @id @default(autoincrement())
-  inventoryBalanceId BigInt                @map("inventory_balance_id")
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  inventoryBalanceId String                @map("inventory_balance_id") @db.Uuid
   movementType       InventoryMovementType @map("movement_type")
   onHandDelta        Int                   @default(0) @map("on_hand_delta")
   reservedDelta      Int                   @default(0) @map("reserved_delta")
   damagedDelta       Int                   @default(0) @map("damaged_delta")
-  orderItemId        BigInt?               @map("order_item_id")
-  returnRequestId    BigInt?               @map("return_request_id")
-  actorId            BigInt?               @map("actor_id")
+  orderItemId        String?               @map("order_item_id") @db.Uuid
+  returnRequestId    String?               @map("return_request_id") @db.Uuid
+  actorId            String?               @map("actor_id") @db.Uuid
   note               String?
   createdAt          DateTime              @default(now()) @map("created_at")
 
@@ -1250,7 +1240,7 @@ enum CustomerGender {
 }
 
 model Customer {
-  id              BigInt          @id @default(autoincrement())
+  id              String          @id @default(uuid(7)) @db.Uuid
   phone           String          @unique @db.VarChar(15)
   email           String?         @unique @db.VarChar(160)
   name            String?         @db.VarChar(120)
@@ -1285,8 +1275,8 @@ enum AddressLabel {
 
 /// Partial unique (migration): one default address per customer.
 model CustomerAddress {
-  id           BigInt       @id @default(autoincrement())
-  customerId   BigInt       @map("customer_id")
+  id           String       @id @default(uuid(7)) @db.Uuid
+  customerId   String       @map("customer_id") @db.Uuid
   label        AddressLabel @default(HOME)
   name         String       @db.VarChar(120)
   phone        String       @db.VarChar(15)
@@ -1312,8 +1302,8 @@ model CustomerAddress {
 }
 
 model Cart {
-  id         BigInt   @id @default(autoincrement())
-  customerId BigInt   @unique @map("customer_id")
+  id         String   @id @default(uuid(7)) @db.Uuid
+  customerId String   @unique @map("customer_id") @db.Uuid
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
 
   customer Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -1323,9 +1313,9 @@ model Cart {
 }
 
 model CartItem {
-  id              BigInt   @id @default(autoincrement())
-  cartId          BigInt   @map("cart_id")
-  sellerListingId BigInt   @map("seller_listing_id")
+  id              String   @id @default(uuid(7)) @db.Uuid
+  cartId          String   @map("cart_id") @db.Uuid
+  sellerListingId String   @map("seller_listing_id") @db.Uuid
   quantity        Int      @default(1) @db.SmallInt
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
@@ -1339,9 +1329,9 @@ model CartItem {
 }
 
 model WishlistItem {
-  id               BigInt   @id @default(autoincrement())
-  customerId       BigInt   @map("customer_id")
-  catalogProductId BigInt   @map("catalog_product_id")
+  id               String   @id @default(uuid(7)) @db.Uuid
+  customerId       String   @map("customer_id") @db.Uuid
+  catalogProductId String   @map("catalog_product_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at")
 
   customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -1387,9 +1377,9 @@ enum PaymentStatus {
 /// Customer-facing order: one checkout = one order = one payment.
 /// Split into FulfillmentOrders — one per (seller × warehouse × delivery type).
 model Order {
-  id              BigInt        @id @default(autoincrement())
+  id              String        @id @default(uuid(7)) @db.Uuid
   orderNumber     String        @unique @map("order_number") @db.VarChar(30)
-  customerId      BigInt        @map("customer_id")
+  customerId      String        @map("customer_id") @db.Uuid
   status          OrderStatus   @default(PENDING_PAYMENT)
   paymentMethod   PaymentMethod @map("payment_method")
   paymentStatus   PaymentStatus @default(PENDING) @map("payment_status")
@@ -1446,11 +1436,11 @@ enum ActorType {
 /// What a seller sees and ships: one seller × one warehouse × one delivery type.
 /// SLA: accept_by / pack_by come from the node's handling time; promised_by is what the customer saw.
 model FulfillmentOrder {
-  id                BigInt            @id @default(autoincrement())
+  id                String            @id @default(uuid(7)) @db.Uuid
   fulfillmentNumber String            @unique @map("fulfillment_number") @db.VarChar(34)
-  orderId           BigInt            @map("order_id")
-  sellerId          BigInt            @map("seller_id")
-  warehouseId       BigInt            @map("warehouse_id")
+  orderId           String            @map("order_id") @db.Uuid
+  sellerId          String            @map("seller_id") @db.Uuid
+  warehouseId       String            @map("warehouse_id") @db.Uuid
   deliveryType      DeliveryType      @map("delivery_type")
   status            FulfillmentStatus @default(CREATED)
   promisedBy        DateTime          @map("promised_by")
@@ -1497,12 +1487,12 @@ enum OrderItemStatus {
 
 /// One line = one variant from one seller. Product, price and tax fields are a snapshot at order time.
 model OrderItem {
-  id                 BigInt          @id @default(autoincrement())
-  orderId            BigInt          @map("order_id")
-  fulfillmentOrderId BigInt          @map("fulfillment_order_id")
-  sellerId           BigInt          @map("seller_id")
-  sellerListingId    BigInt          @map("seller_listing_id")
-  productVariantId   BigInt          @map("product_variant_id")
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  orderId            String          @map("order_id") @db.Uuid
+  fulfillmentOrderId String          @map("fulfillment_order_id") @db.Uuid
+  sellerId           String          @map("seller_id") @db.Uuid
+  sellerListingId    String          @map("seller_listing_id") @db.Uuid
+  productVariantId   String          @map("product_variant_id") @db.Uuid
   productTitle       String          @map("product_title") @db.VarChar(250)
   brandName          String          @map("brand_name") @db.VarChar(150)
   size               String          @db.VarChar(20)
@@ -1566,9 +1556,9 @@ enum ShipmentStatus {
 
 /// A physical movement: courier booking through the ad2ship platform, or a same-day rider task.
 model Shipment {
-  id                 BigInt            @id @default(autoincrement())
-  fulfillmentOrderId BigInt?           @map("fulfillment_order_id")
-  returnRequestId    BigInt?           @map("return_request_id")
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  fulfillmentOrderId String?           @map("fulfillment_order_id") @db.Uuid
+  returnRequestId    String?           @map("return_request_id") @db.Uuid
   direction          ShipmentDirection @default(FORWARD)
   partnerCode        String            @map("partner_code") @db.VarChar(40)
   ad2shipReference   String?           @map("ad2ship_reference") @db.VarChar(60) // order id in the ad2ship platform
@@ -1595,8 +1585,8 @@ model Shipment {
 }
 
 model ShipmentEvent {
-  id         BigInt         @id @default(autoincrement())
-  shipmentId BigInt         @map("shipment_id")
+  id         String         @id @default(uuid(7)) @db.Uuid
+  shipmentId String         @map("shipment_id") @db.Uuid
   status     ShipmentStatus
   rawStatus  String?        @map("raw_status") @db.VarChar(120)
   location   String?        @db.VarChar(120)
@@ -1612,14 +1602,14 @@ model ShipmentEvent {
 
 /// Append-only order timeline (status changes, cancellations, notes).
 model OrderEvent {
-  id                 BigInt    @id @default(autoincrement())
-  orderId            BigInt    @map("order_id")
-  fulfillmentOrderId BigInt?   @map("fulfillment_order_id")
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  orderId            String    @map("order_id") @db.Uuid
+  fulfillmentOrderId String?   @map("fulfillment_order_id") @db.Uuid
   eventType          String    @map("event_type") @db.VarChar(40)
   fromStatus         String?   @map("from_status") @db.VarChar(30)
   toStatus           String?   @map("to_status") @db.VarChar(30)
   actorType          ActorType @map("actor_type")
-  actorId            BigInt?   @map("actor_id")
+  actorId            String?   @map("actor_id") @db.Uuid
   note               String?
   createdAt          DateTime  @default(now()) @map("created_at")
 
@@ -1653,8 +1643,8 @@ enum PaymentAttemptStatus {
 
 /// Gateway attempts for a prepaid order. COD orders have no row here.
 model Payment {
-  id               BigInt               @id @default(autoincrement())
-  orderId          BigInt               @map("order_id")
+  id               String               @id @default(uuid(7)) @db.Uuid
+  orderId          String               @map("order_id") @db.Uuid
   gateway          PaymentGateway
   gatewayOrderId   String               @map("gateway_order_id") @db.VarChar(80)
   gatewayPaymentId String?              @unique @map("gateway_payment_id") @db.VarChar(80)
@@ -1693,11 +1683,11 @@ enum RefundStatus {
 }
 
 model Refund {
-  id              BigInt       @id @default(autoincrement())
-  orderId         BigInt       @map("order_id")
-  paymentId       BigInt?      @map("payment_id")
-  orderItemId     BigInt?      @map("order_item_id")
-  returnRequestId BigInt?      @map("return_request_id")
+  id              String       @id @default(uuid(7)) @db.Uuid
+  orderId         String       @map("order_id") @db.Uuid
+  paymentId       String?      @map("payment_id") @db.Uuid
+  orderItemId     String?      @map("order_item_id") @db.Uuid
+  returnRequestId String?      @map("return_request_id") @db.Uuid
   amount          Decimal      @db.Decimal(12, 2)
   mode            RefundMode   @default(SOURCE)
   status          RefundStatus @default(PENDING)
@@ -1748,17 +1738,17 @@ enum ReturnStatus {
 }
 
 model ReturnRequest {
-  id                BigInt       @id @default(autoincrement())
+  id                String       @id @default(uuid(7)) @db.Uuid
   returnNumber      String       @unique @map("return_number") @db.VarChar(34)
-  orderItemId       BigInt       @map("order_item_id")
-  customerId        BigInt       @map("customer_id")
-  sellerId          BigInt       @map("seller_id")
+  orderItemId       String       @map("order_item_id") @db.Uuid
+  customerId        String       @map("customer_id") @db.Uuid
+  sellerId          String       @map("seller_id") @db.Uuid
   type              ReturnType
   quantity          Int          @default(1) @db.SmallInt
   reasonCode        String       @map("reason_code") @db.VarChar(40) // SIZE_TOO_SMALL, DAMAGED, NOT_AS_SHOWN …
   reasonText        String?      @map("reason_text")
   imageKeys         String[]     @default([]) @map("image_keys")
-  exchangeVariantId BigInt?      @map("exchange_variant_id") // the new size, for EXCHANGE
+  exchangeVariantId String?      @map("exchange_variant_id") @db.Uuid // the new size, for EXCHANGE
   status            ReturnStatus @default(REQUESTED)
   qcNotes           String?      @map("qc_notes")
   decidedAt         DateTime?    @map("decided_at")
@@ -1797,11 +1787,11 @@ enum CommissionScope {
 /// Most specific active rule wins: SELLER > BRAND > CATEGORY > DEFAULT, then highest priority.
 /// CHECK (migration): scope matches the id column that is set.
 model CommissionRule {
-  id                BigInt          @id @default(autoincrement())
+  id                String          @id @default(uuid(7)) @db.Uuid
   scope             CommissionScope
-  categoryId        BigInt?         @map("category_id")
-  brandId           BigInt?         @map("brand_id")
-  sellerId          BigInt?         @map("seller_id")
+  categoryId        String?         @map("category_id") @db.Uuid
+  brandId           String?         @map("brand_id") @db.Uuid
+  sellerId          String?         @map("seller_id") @db.Uuid
   minSellingPrice   Decimal?        @map("min_selling_price") @db.Decimal(12, 2)
   maxSellingPrice   Decimal?        @map("max_selling_price") @db.Decimal(12, 2)
   commissionPercent Decimal         @map("commission_percent") @db.Decimal(5, 2)
@@ -1809,7 +1799,7 @@ model CommissionRule {
   priority          Int             @default(0)
   effectiveFrom     DateTime        @map("effective_from")
   effectiveTo       DateTime?       @map("effective_to")
-  createdById       BigInt?         @map("created_by_id")
+  createdById       String?         @map("created_by_id") @db.Uuid
   createdAt         DateTime        @default(now()) @map("created_at")
 
   category Category? @relation(fields: [categoryId], references: [id])
@@ -1832,7 +1822,7 @@ enum StatutoryRateCode {
 
 /// Statutory rates change — keep history with effective dates, never hardcode.
 model StatutoryRate {
-  id            BigInt            @id @default(autoincrement())
+  id            String            @id @default(uuid(7)) @db.Uuid
   code          StatutoryRateCode
   ratePercent   Decimal           @map("rate_percent") @db.Decimal(6, 3)
   effectiveFrom DateTime          @map("effective_from") @db.Date
@@ -1872,17 +1862,17 @@ enum LedgerDirection {
 /// Append-only seller account: balance = Σ credit − Σ debit. CHECK (migration): amount > 0.
 /// eligible_at = when the amount may be paid out (after the return window closes).
 model SellerLedgerEntry {
-  id              BigInt          @id @default(autoincrement())
-  sellerId        BigInt          @map("seller_id")
+  id              String          @id @default(uuid(7)) @db.Uuid
+  sellerId        String          @map("seller_id") @db.Uuid
   entryType       LedgerEntryType @map("entry_type")
   direction       LedgerDirection
   amount          Decimal         @db.Decimal(12, 2)
-  orderItemId     BigInt?         @map("order_item_id")
-  returnRequestId BigInt?         @map("return_request_id")
-  payoutId        BigInt?         @map("payout_id")
+  orderItemId     String?         @map("order_item_id") @db.Uuid
+  returnRequestId String?         @map("return_request_id") @db.Uuid
+  payoutId        String?         @map("payout_id") @db.Uuid
   eligibleAt      DateTime?       @map("eligible_at")
   note            String?
-  createdById     BigInt?         @map("created_by_id")
+  createdById     String?         @map("created_by_id") @db.Uuid
   createdAt       DateTime        @default(now()) @map("created_at")
 
   seller        Seller         @relation(fields: [sellerId], references: [id])
@@ -1908,9 +1898,9 @@ enum PayoutStatus {
 }
 
 model Payout {
-  id            BigInt       @id @default(autoincrement())
-  sellerId      BigInt       @map("seller_id")
-  bankAccountId BigInt       @map("bank_account_id")
+  id            String       @id @default(uuid(7)) @db.Uuid
+  sellerId      String       @map("seller_id") @db.Uuid
+  bankAccountId String       @map("bank_account_id") @db.Uuid
   amount        Decimal      @db.Decimal(12, 2)
   status        PayoutStatus @default(PENDING)
   periodFrom    DateTime     @map("period_from")

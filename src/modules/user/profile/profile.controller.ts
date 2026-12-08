@@ -25,7 +25,7 @@ import {
 } from './profile.resource';
 import { UserProfileService } from './profile.service';
 
-const customerId = (c: AuthenticatedCustomer) => BigInt(c.id);
+const customerId = (c: AuthenticatedCustomer) => c.id;
 
 @UseGuards(UserJwtAuthGuard)
 @Controller()

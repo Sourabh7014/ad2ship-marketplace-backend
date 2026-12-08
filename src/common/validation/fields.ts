@@ -23,7 +23,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { lowerFirst } from '@/common/messages/labels';
-import { toUpperEnumInput } from '@/common/utils/ids';
+import { UUID_REGEX, toUpperEnumInput } from '@/common/utils/ids';
 import {
   IFSC_REGEX,
   PAN_REGEX,
@@ -44,7 +44,8 @@ interface FieldOptions {
   optional?: boolean;
 }
 
-const ID_REGEX = /^[1-9][0-9]{0,17}$/;
+/** Ids are UUIDs, normalised to lower case so they compare equal to the ones Postgres returns. */
+const toIdString = (v: unknown) => String(v).trim().toLowerCase();
 
 const presence = (label: string, optional?: boolean) =>
   optional ? IsOptional() : IsNotEmpty({ message: `${label} is required.` });
@@ -225,10 +226,10 @@ export function IdField(label: string, opts: FieldOptions = {}) {
     Transform(({ value }) =>
       value === undefined || value === null || value === ''
         ? undefined
-        : String(value),
+        : toIdString(value),
     ),
     presence(label, opts.optional),
-    Matches(ID_REGEX, {
+    Matches(UUID_REGEX, {
       message: `The selected ${lowerFirst(label)} is not valid.`,
     }),
   );
@@ -241,7 +242,7 @@ export function IdListField(
 ) {
   return applyDecorators(
     Transform(({ value }) =>
-      Array.isArray(value) ? value.map((v) => String(v)) : value,
+      Array.isArray(value) ? value.map(toIdString) : value,
     ),
     IsArray({ message: `${pluralLabel} must be a list.` }),
     ArrayNotEmpty({
@@ -250,7 +251,7 @@ export function IdListField(
     ArrayMaxSize(max, {
       message: `You can select up to ${max} ${lowerFirst(pluralLabel)}.`,
     }),
-    Matches(ID_REGEX, {
+    Matches(UUID_REGEX, {
       each: true,
       message: `Some of the selected ${lowerFirst(pluralLabel)} are not valid.`,
     }),

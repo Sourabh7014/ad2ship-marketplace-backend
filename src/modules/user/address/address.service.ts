@@ -17,18 +17,18 @@ type Tx = Prisma.TransactionClient;
 export class UserAddressService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list(customerId: bigint) {
+  list(customerId: string) {
     return this.prisma.customerAddress.findMany({
       where: { customerId, deletedAt: null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
-  get(customerId: bigint, id: bigint) {
+  get(customerId: string, id: string) {
     return this.findOwn(this.prisma, customerId, id);
   }
 
-  create(customerId: bigint, dto: CreateAddressDto) {
+  create(customerId: string, dto: CreateAddressDto) {
     assertGeoPair(dto.latitude, dto.longitude);
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.customerAddress.count({
@@ -58,7 +58,7 @@ export class UserAddressService {
     });
   }
 
-  update(customerId: bigint, id: bigint, dto: UpdateAddressDto) {
+  update(customerId: string, id: string, dto: UpdateAddressDto) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.findOwn(tx, customerId, id);
       const latitude =
@@ -97,7 +97,7 @@ export class UserAddressService {
   }
 
   /** Soft delete. If it was the default, the most recent remaining address becomes the default. */
-  async remove(customerId: bigint, id: bigint) {
+  async remove(customerId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.findOwn(tx, customerId, id);
       await tx.customerAddress.update({
@@ -119,7 +119,7 @@ export class UserAddressService {
     });
   }
 
-  setDefault(customerId: bigint, id: bigint) {
+  setDefault(customerId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.findOwn(tx, customerId, id);
       if (current.isDefault) return current;
@@ -135,8 +135,8 @@ export class UserAddressService {
 
   private async findOwn(
     db: Tx | PrismaService,
-    customerId: bigint,
-    id: bigint,
+    customerId: string,
+    id: string,
   ): Promise<CustomerAddress> {
     const row = await db.customerAddress.findFirst({
       where: { id, customerId, deletedAt: null },
@@ -145,7 +145,7 @@ export class UserAddressService {
     return row;
   }
 
-  private clearDefault(tx: Tx, customerId: bigint) {
+  private clearDefault(tx: Tx, customerId: string) {
     return tx.customerAddress.updateMany({
       where: { customerId, isDefault: true },
       data: { isDefault: false },

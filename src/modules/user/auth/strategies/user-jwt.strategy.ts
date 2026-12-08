@@ -61,7 +61,7 @@ export class UserJwtStrategy extends PassportStrategy(
     if (
       !session ||
       !customer ||
-      session.customerId !== BigInt(payload.sub) ||
+      session.customerId !== payload.sub ||
       session.revokedAt ||
       session.expiresAt <= new Date()
     )

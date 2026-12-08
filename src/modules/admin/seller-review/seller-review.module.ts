@@ -60,7 +60,7 @@ const AdminAccess = (...permissions: string[]) =>
   );
 
 const adminContext = (admin: AuthenticatedAdminUser): AdminContext => ({
-  userId: BigInt(admin.id),
+  userId: admin.id,
 });
 
 /**

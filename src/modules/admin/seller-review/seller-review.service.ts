@@ -40,7 +40,7 @@ import {
 } from './dto';
 
 export interface AdminContext {
-  userId: bigint;
+  userId: string;
 }
 
 type SellerCategoryWithCategory = Prisma.SellerCategoryGetPayload<{
@@ -111,7 +111,7 @@ export class SellerReviewService {
     );
   }
 
-  async getSellerDetail(sellerId: bigint) {
+  async getSellerDetail(sellerId: string) {
     const s = await loadOnboardingSnapshot(this.prisma, sellerId);
     if (!s) throw new AppError('SELLER_NOT_FOUND');
     const { seller } = s;
@@ -170,8 +170,8 @@ export class SellerReviewService {
   }
 
   async documentFile(
-    sellerId: bigint,
-    documentId: bigint,
+    sellerId: string,
+    documentId: string,
   ): Promise<StreamableFile> {
     const doc = await this.prisma.sellerDocument.findFirst({
       where: { id: documentId, sellerId },
@@ -188,8 +188,8 @@ export class SellerReviewService {
   /** Full account number for manual verification — every reveal is written to the audit trail. */
   async revealBankAccountNumber(
     admin: AdminContext,
-    sellerId: bigint,
-    bankAccountId: bigint,
+    sellerId: string,
+    bankAccountId: string,
   ) {
     const account = await this.prisma.sellerBankAccount.findFirst({
       where: { id: bankAccountId, sellerId },
@@ -215,8 +215,8 @@ export class SellerReviewService {
 
   async verifyDocument(
     admin: AdminContext,
-    sellerId: bigint,
-    documentId: bigint,
+    sellerId: string,
+    documentId: string,
     dto: VerificationDecisionDto,
   ): Promise<MessageResult<SellerDocument>> {
     await this.sellerIn(sellerId, IN_REVIEW);
@@ -278,8 +278,8 @@ export class SellerReviewService {
 
   async verifyBankAccount(
     admin: AdminContext,
-    sellerId: bigint,
-    bankAccountId: bigint,
+    sellerId: string,
+    bankAccountId: string,
     dto: VerificationDecisionDto,
   ): Promise<MessageResult<SellerBankAccount>> {
     // Bank changes after approval are verified here too.
@@ -307,7 +307,7 @@ export class SellerReviewService {
 
     const { updated, previousPrimaryId } = await this.prisma.$transaction(
       async (tx) => {
-        let previousPrimaryId: bigint | null = null;
+        let previousPrimaryId: string | null = null;
         let row;
         if (dto.status === 'VERIFIED') {
           const previous = await tx.sellerBankAccount.findFirst({
@@ -389,8 +389,8 @@ export class SellerReviewService {
 
   async verifyGstRegistration(
     admin: AdminContext,
-    sellerId: bigint,
-    gstId: bigint,
+    sellerId: string,
+    gstId: string,
     dto: VerificationDecisionDto,
   ): Promise<MessageResult<SellerGstRegistration>> {
     await this.sellerIn(sellerId, IN_REVIEW);
@@ -443,8 +443,8 @@ export class SellerReviewService {
 
   async decideCategory(
     admin: AdminContext,
-    sellerId: bigint,
-    sellerCategoryId: bigint,
+    sellerId: string,
+    sellerCategoryId: string,
     dto: CategoryDecisionDto,
   ): Promise<MessageResult<SellerCategoryWithCategory>> {
     await this.sellerIn(sellerId, [
@@ -492,7 +492,7 @@ export class SellerReviewService {
 
   // ---------------------------------------------------- status transitions
 
-  startReview(admin: AdminContext, sellerId: bigint) {
+  startReview(admin: AdminContext, sellerId: string) {
     return this.transition(
       admin,
       sellerId,
@@ -503,7 +503,7 @@ export class SellerReviewService {
     );
   }
 
-  requestCorrection(admin: AdminContext, sellerId: bigint, dto: ReasonDto) {
+  requestCorrection(admin: AdminContext, sellerId: string, dto: ReasonDto) {
     return this.transition(
       admin,
       sellerId,
@@ -516,7 +516,7 @@ export class SellerReviewService {
     );
   }
 
-  reject(admin: AdminContext, sellerId: bigint, dto: ReasonDto) {
+  reject(admin: AdminContext, sellerId: string, dto: ReasonDto) {
     return this.transition(
       admin,
       sellerId,
@@ -527,7 +527,7 @@ export class SellerReviewService {
     );
   }
 
-  async approve(admin: AdminContext, sellerId: bigint, dto: OptionalReasonDto) {
+  async approve(admin: AdminContext, sellerId: string, dto: OptionalReasonDto) {
     const s = await loadOnboardingSnapshot(this.prisma, sellerId);
     if (!s) throw new AppError('SELLER_NOT_FOUND');
     if (s.seller.onboardingStatus === SellerOnboardingStatus.SUBMITTED)
@@ -575,7 +575,7 @@ export class SellerReviewService {
 
   private async transition(
     admin: AdminContext,
-    sellerId: bigint,
+    sellerId: string,
     from: SellerOnboardingStatus[],
     to: SellerOnboardingStatus,
     eventType: OnboardingEventType,
@@ -609,7 +609,7 @@ export class SellerReviewService {
     return { sellerId, onboardingStatus: to };
   }
 
-  private async sellerIn(sellerId: bigint, allowed: SellerOnboardingStatus[]) {
+  private async sellerIn(sellerId: string, allowed: SellerOnboardingStatus[]) {
     const seller = await this.prisma.seller.findFirst({
       where: { id: sellerId, deletedAt: null },
     });
@@ -634,9 +634,9 @@ export class SellerReviewService {
   private recordCheck(
     tx: Prisma.TransactionClient,
     admin: AdminContext,
-    sellerId: bigint,
+    sellerId: string,
     checkType: 'DOCUMENT_REVIEW' | 'BANK_PENNY_DROP' | 'GSTIN',
-    subjectId: bigint,
+    subjectId: string,
     status: 'VERIFIED' | 'REJECTED',
     response: Prisma.InputJsonObject,
   ) {
@@ -659,7 +659,7 @@ export class SellerReviewService {
   private logEvent(
     tx: Prisma.TransactionClient,
     admin: AdminContext,
-    sellerId: bigint,
+    sellerId: string,
     eventType: OnboardingEventType,
     extra: {
       fromStatus?: SellerOnboardingStatus;

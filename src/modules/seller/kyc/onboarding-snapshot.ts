@@ -64,7 +64,7 @@ export interface OnboardingSnapshot {
 
 export async function loadOnboardingSnapshot(
   db: Db,
-  sellerId: bigint,
+  sellerId: string,
 ): Promise<OnboardingSnapshot | null> {
   const seller = await db.seller.findFirst({
     where: { id: sellerId, deletedAt: null },
@@ -86,7 +86,7 @@ export async function loadOnboardingSnapshot(
 export interface DocumentSlot {
   documentType: DocumentType;
   isMandatory: boolean;
-  gstRegistrationId: bigint | null;
+  gstRegistrationId: string | null;
   stateCode: string | null;
   document: SnapshotSeller['documents'][number] | null;
 }

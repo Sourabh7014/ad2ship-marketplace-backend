@@ -70,8 +70,8 @@ import {
 } from './dto/kyc-misc.dto';
 
 export interface SellerContext {
-  sellerId: bigint;
-  userId: bigint;
+  sellerId: string;
+  userId: string;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -326,7 +326,7 @@ export class SellerKycService {
     };
   }
 
-  async removeGstRegistration(ctx: SellerContext, id: bigint) {
+  async removeGstRegistration(ctx: SellerContext, id: string) {
     await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
     const reg = await this.prisma.sellerGstRegistration.findFirst({
       where: { id, sellerId: ctx.sellerId },
@@ -375,7 +375,7 @@ export class SellerKycService {
       dto.fileKey,
     );
 
-    let gstRegistrationId: bigint | null = null;
+    let gstRegistrationId: string | null = null;
     let gstStateCode: string | null = null;
     if (documentType === DocumentType.GST_CERTIFICATE) {
       const regs = await this.prisma.sellerGstRegistration.findMany({
@@ -385,7 +385,7 @@ export class SellerKycService {
         },
       });
       const reg = dto.gstRegistrationId
-        ? regs.find((r) => r.id === BigInt(dto.gstRegistrationId as string))
+        ? regs.find((r) => r.id === dto.gstRegistrationId as string)
         : regs.length === 1
           ? regs[0]
           : undefined;
@@ -404,12 +404,12 @@ export class SellerKycService {
       gstStateCode = reg.stateCode;
     }
 
-    let brandId: bigint | null = null;
+    let brandId: string | null = null;
     if (dto.brandId) {
       if (!BRAND_DOCUMENT_TYPES.includes(documentType))
         throw new AppError('BRAND_NOT_ALLOWED', { field: 'brandId' });
       const brand = await this.prisma.brand.findUnique({
-        where: { id: BigInt(dto.brandId) },
+        where: { id: dto.brandId },
         select: { id: true },
       });
       if (!brand) throw new AppError('BRAND_NOT_FOUND', { field: 'brandId' });
@@ -638,7 +638,7 @@ export class SellerKycService {
 
   async updateWarehouse(
     ctx: SellerContext,
-    id: bigint,
+    id: string,
     dto: UpdateWarehouseDto,
   ): Promise<MessageResult<Warehouse>> {
     const seller = await this.sellerForEdit(
@@ -750,7 +750,7 @@ export class SellerKycService {
   }
 
   /** Same-day program request for one verified warehouse; an admin approves it. */
-  async requestSameDay(ctx: SellerContext, id: bigint, dto: SameDayRequestDto) {
+  async requestSameDay(ctx: SellerContext, id: string, dto: SameDayRequestDto) {
     const seller = await this.getSeller(ctx);
     if (seller.onboardingStatus !== SellerOnboardingStatus.APPROVED)
       throw new AppError('SAME_DAY_NEEDS_APPROVAL');
@@ -829,7 +829,7 @@ export class SellerKycService {
 
   async requestCategories(ctx: SellerContext, dto: KycCategoriesDto) {
     const seller = await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
-    const ids = [...new Set(dto.categoryIds)].map((v) => BigInt(v));
+    const ids = [...new Set(dto.categoryIds)].map((v) => v);
     const found = await this.prisma.category.findMany({
       where: {
         id: { in: ids },
@@ -1097,7 +1097,7 @@ export class SellerKycService {
     const raw = (ref ?? '').trim();
     if (/^[1-9][0-9]{0,17}$/.test(raw)) {
       const doc = await this.prisma.sellerDocument.findFirst({
-        where: { id: BigInt(raw), sellerId: ctx.sellerId, isCurrent: true },
+        where: { id: raw, sellerId: ctx.sellerId, isCurrent: true },
       });
       if (!doc) throw new AppError('DOCUMENT_NOT_FOUND');
       return doc;
@@ -1148,7 +1148,7 @@ export class SellerKycService {
     return seller;
   }
 
-  private async snapshotOrThrow(sellerId: bigint): Promise<OnboardingSnapshot> {
+  private async snapshotOrThrow(sellerId: string): Promise<OnboardingSnapshot> {
     const s = await loadOnboardingSnapshot(this.prisma, sellerId);
     if (!s) throw new AppError('SELLER_NOT_FOUND');
     return s;
@@ -1187,9 +1187,9 @@ export class SellerKycService {
 
   /** Links a warehouse to the GST registration of its state; sellers without GST stay inside their one state. */
   private async gstRegistrationForState(
-    sellerId: bigint,
+    sellerId: string,
     stateCode: string | null,
-  ): Promise<bigint | null> {
+  ): Promise<string | null> {
     const regs = await this.prisma.sellerGstRegistration.findMany({
       where: { sellerId },
       select: { id: true, type: true, stateCode: true },
@@ -1220,7 +1220,7 @@ export class SellerKycService {
       throw new AppError('OPENING_AFTER_CLOSING', { field: 'openTime' });
   }
 
-  private warehouseCode(sellerId: bigint): string {
+  private warehouseCode(sellerId: string): string {
     return `WH${sellerId}-${randomBytes(3).toString('hex').toUpperCase()}`;
   }
 }

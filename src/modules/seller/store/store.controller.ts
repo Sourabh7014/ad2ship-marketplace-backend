@@ -21,7 +21,7 @@ export class SellerStoreController {
   @Get('settings')
   @SuccessMessage('STORE_SETTINGS_LOADED')
   async getSettings(@CurrentUser() user: AuthenticatedSellerUser) {
-    const row = await this.store.getSettings(BigInt(user.seller.id));
+    const row = await this.store.getSettings(user.seller.id);
     return ResponseBuilder.success({
       settings: StoreSettingsResource.transform(row),
     });
@@ -34,7 +34,7 @@ export class SellerStoreController {
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: UpdateStoreSettingsDto,
   ) {
-    const row = await this.store.updateSettings(BigInt(user.seller.id), dto);
+    const row = await this.store.updateSettings(user.seller.id, dto);
     return ResponseBuilder.success({
       settings: StoreSettingsResource.transform(row),
     });

@@ -33,7 +33,7 @@ export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
     if (!payload?.sub || !/^[0-9]+$/.test(payload.sub))
       throw new AppError('SESSION_INVALID');
     const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(payload.sub) },
+      where: { id: payload.sub },
       include: adminUserInclude,
     });
     if (

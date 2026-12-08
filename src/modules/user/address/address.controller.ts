@@ -28,9 +28,9 @@ import {
   UpdateAddressDto,
 } from './dto/create-address.dto';
 
-const customerId = (c: AuthenticatedCustomer) => BigInt(c.id);
+const customerId = (c: AuthenticatedCustomer) => c.id;
 
-function refId(dto: AddressRefDto): bigint {
+function refId(dto: AddressRefDto): string {
   const raw = dto.id ?? dto.addressId;
   if (!raw) throw new AppError('ADDRESS_ID_REQUIRED', { field: 'id' });
   return parseId(raw);
@@ -149,19 +149,19 @@ export class UserAddressController {
 
   private async saveAddress(
     customer: AuthenticatedCustomer,
-    id: bigint,
+    id: string,
     dto: UpdateAddressDto,
   ) {
     const row = await this.addresses.update(customerId(customer), id, dto);
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 
-  private async removeAddress(customer: AuthenticatedCustomer, id: bigint) {
+  private async removeAddress(customer: AuthenticatedCustomer, id: string) {
     const row = await this.addresses.remove(customerId(customer), id);
     return ResponseBuilder.success(IdResource.transform(row));
   }
 
-  private async makeDefault(customer: AuthenticatedCustomer, id: bigint) {
+  private async makeDefault(customer: AuthenticatedCustomer, id: string) {
     const row = await this.addresses.setDefault(customerId(customer), id);
     return ResponseBuilder.success(AddressResource.transform(row));
   }

@@ -198,13 +198,13 @@ export class UserAuthService {
 
   me(customer: AuthenticatedCustomer) {
     return this.prisma.customer.findUniqueOrThrow({
-      where: { id: BigInt(customer.id) },
+      where: { id: customer.id },
     });
   }
 
   async logout(customer: AuthenticatedCustomer): Promise<void> {
     await this.prisma.refreshToken.updateMany({
-      where: { id: BigInt(customer.sessionId), revokedAt: null },
+      where: { id: customer.sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
   }

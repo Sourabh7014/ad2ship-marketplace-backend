@@ -44,7 +44,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'seller-jwt') {
       throw new AppError('SESSION_INVALID');
 
     const member = await this.prisma.sellerUser.findUnique({
-      where: { userId: BigInt(payload.sub) },
+      where: { userId: payload.sub },
       include: sellerMemberInclude,
     });
     if (!member) throw new AppError('NOT_A_SELLER_LOGIN');

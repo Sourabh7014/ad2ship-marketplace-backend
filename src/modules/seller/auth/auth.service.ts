@@ -216,7 +216,7 @@ export class SellerAuthService {
 
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
     const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(userId) },
+      where: { id: userId },
     });
     if (!user) throw new AppError('SESSION_INVALID');
     if (!(await bcrypt.compare(dto.oldPassword, user.passwordHash))) {
@@ -235,7 +235,7 @@ export class SellerAuthService {
     dto: CheckOldPasswordDto,
   ): Promise<MessageResult<{ valid: boolean }>> {
     const user = await this.prisma.user.findUnique({
-      where: { id: BigInt(userId) },
+      where: { id: userId },
     });
     const valid = user
       ? await bcrypt.compare(dto.password, user.passwordHash)
@@ -252,7 +252,7 @@ export class SellerAuthService {
 
   private async loadMember(userId: string): Promise<SellerMemberWithRelations> {
     const member = await this.prisma.sellerUser.findUnique({
-      where: { userId: BigInt(userId) },
+      where: { userId: userId },
       include: sellerMemberInclude,
     });
     if (!member) throw new AppError('SESSION_INVALID');

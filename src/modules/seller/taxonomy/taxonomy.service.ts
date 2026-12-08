@@ -127,7 +127,7 @@ export class TaxonomyService {
    * are used (so a new article type inherits from its sub-category).
    */
   async getCategorySizes(
-    categoryId: bigint,
+    categoryId: string,
     gender?: Gender,
   ): Promise<MappingRow[]> {
     let current = await this.prisma.category.findFirst({

@@ -67,8 +67,8 @@ const KycAccess = () =>
   );
 
 const sellerContext = (user: AuthenticatedSellerUser): SellerContext => ({
-  sellerId: BigInt(user.seller.id),
-  userId: BigInt(user.id),
+  sellerId: user.seller.id,
+  userId: user.id,
 });
 
 /**

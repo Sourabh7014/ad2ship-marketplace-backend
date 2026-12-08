@@ -11,7 +11,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 export class UserProfileService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getProfile(customerId: bigint) {
+  async getProfile(customerId: string) {
     const customer = await this.prisma.customer.findFirst({
       where: { id: customerId, deletedAt: null },
       include: {
@@ -22,7 +22,7 @@ export class UserProfileService {
     return customer;
   }
 
-  async updateProfile(customerId: bigint, dto: UpdateProfileDto) {
+  async updateProfile(customerId: string, dto: UpdateProfileDto) {
     const data: Prisma.CustomerUpdateInput = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.gender !== undefined) data.gender = dto.gender;
@@ -61,7 +61,7 @@ export class UserProfileService {
    * Closes the account: hides it and its addresses and ends every login.
    * Logging in again with the same number re-opens it.
    */
-  async deleteAccount(customerId: bigint, dto: DeleteAccountDto) {
+  async deleteAccount(customerId: string, dto: DeleteAccountDto) {
     const now = new Date();
     await this.prisma.$transaction([
       this.prisma.customer.update({

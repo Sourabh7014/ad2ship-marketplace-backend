@@ -8,6 +8,8 @@ import { UserAuthService, hashToken } from './auth/auth.service';
 import { OtpSender } from './auth/otp-sender.service';
 import { UserProfileService } from './profile/profile.service';
 import { UserAddressService } from './address/address.service';
+import { AddressResource } from './address/address.resource';
+import { CustomerProfileResource } from './profile/profile.resource';
 import { parseDateOfBirth, parseGenderInput } from './customer.mapper';
 
 // @nestjs/jwt v12 ships ES modules only, which ts-jest (CommonJS) cannot load. Unit tests only
@@ -112,7 +114,7 @@ function mockPrisma() {
   return prisma;
 }
 
-describe('Customer app (user-api)', () => {
+describe('Customer app (/user)', () => {
   let prisma: ReturnType<typeof mockPrisma>;
   let jwt: JwtService;
 
@@ -175,10 +177,10 @@ describe('Customer app (user-api)', () => {
       );
 
       expect(res.data.isNewUser).toBe(true);
-      expect(res.auth_token).toBe(res.data.token);
+      expect(res.data.user.id).toBe(7n);
       const session = prisma.refreshToken.create.mock.calls[0][0].data;
       expect(session.customerId).toBe(7n);
-      expect(session.tokenHash).toBe(hashToken(res.auth_token));
+      expect(session.tokenHash).toBe(hashToken(res.data.token));
     });
 
     it('logs in an existing customer and re-opens a deleted account', async () => {
@@ -245,8 +247,11 @@ describe('Customer app (user-api)', () => {
         }),
         _count: { addresses: 2 },
       });
-      const res = await service().getProfile(7n);
+      const res = CustomerProfileResource.transform(
+        await service().getProfile(7n),
+      );
       expect(res).toMatchObject({
+        id: '7',
         gender: 2,
         genderKey: 'FEMALE',
         dateOfBirth: '15-05-1998',
@@ -302,7 +307,7 @@ describe('Customer app (user-api)', () => {
       const data = prisma.customerAddress.create.mock.calls[0][0].data;
       expect(data.isDefault).toBe(true);
       expect(data.stateCode).toBe('08');
-      expect(res.data.addressType).toBe('HOME');
+      expect(AddressResource.transform(res).addressType).toBe('HOME');
     });
 
     it('clears the old default before setting a new one', async () => {

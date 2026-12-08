@@ -8,7 +8,7 @@ export const SELLER_JWT_AUDIENCE = 'ad2ship-seller';
 export const ADMIN_JWT_AUDIENCE = 'ad2ship-admin';
 export const CUSTOMER_JWT_AUDIENCE = 'ad2ship-customer';
 
-/** Shopper (customer app, /user-api) attached to request.user. */
+/** Shopper (customer app, /user) attached to request.user. */
 export interface AuthenticatedCustomer {
   id: string;
   phone: string;

@@ -1,13 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { CustomerStatus, OtpChannel, OtpPurpose } from '@prisma/client';
+import {
+  Customer,
+  CustomerStatus,
+  OtpChannel,
+  OtpPurpose,
+} from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
 import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
-import { toCustomerResponse } from '../customer.mapper';
+import { MessageResult } from '@/common/utils/response-builder';
+import { CUSTOMER_COUNTRY_CODE } from '../customer.resource';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { OtpSender } from './otp-sender.service';
@@ -16,11 +22,19 @@ export const OTP_TTL_SECONDS = 10 * 60;
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_SEND_WINDOW_MINUTES = 15;
 export const OTP_SEND_LIMIT = 5;
-const COUNTRY_CODE = '+91';
+const COUNTRY_CODE = CUSTOMER_COUNTRY_CODE;
 
 export interface ClientMeta {
   ip?: string;
   userAgent?: string;
+}
+
+/** A customer login (shaped by OtpLoginResource; `token` is also sent as `auth_token`). */
+export interface CustomerSession {
+  countryCode: string;
+  isNewUser: boolean;
+  token: string;
+  user: Customer;
 }
 
 /** SHA-256 of a bearer token — sessions are looked up by hash, the token itself is never stored. */
@@ -31,7 +45,7 @@ export const hashToken = (token: string) =>
  * Customer app login: one OTP flow for both sign-up and login (phone is the identity).
  * OTPs are stored as HMACs, expire after 10 minutes, allow 5 wrong tries, and at most
  * 5 can be requested per phone per 15 minutes. Each login is a session row (refresh_tokens)
- * that logout revokes.
+ * that logout revokes. Returns rows; the controller shapes them with resources.
  */
 @Injectable()
 export class UserAuthService {
@@ -106,7 +120,10 @@ export class UserAuthService {
     return this.sendOtp(dto);
   }
 
-  async verifyOtp(dto: VerifyOtpDto, meta: ClientMeta) {
+  async verifyOtp(
+    dto: VerifyOtpDto,
+    meta: ClientMeta,
+  ): Promise<MessageResult<CustomerSession>> {
     const phone = dto.phone;
     const row = await this.prisma.otpCode.findFirst({
       where: {
@@ -174,31 +191,22 @@ export class UserAuthService {
     });
 
     return {
-      status: true,
       message: successText(isNewUser ? 'CUSTOMER_REGISTERED' : 'LOGGED_IN'),
-      auth_token: token,
-      data: {
-        countryCode: COUNTRY_CODE,
-        isNewUser,
-        token,
-        user: toCustomerResponse(customer),
-      },
+      data: { countryCode: COUNTRY_CODE, isNewUser, token, user: customer },
     };
   }
 
-  async me(customer: AuthenticatedCustomer) {
-    const row = await this.prisma.customer.findUniqueOrThrow({
+  me(customer: AuthenticatedCustomer) {
+    return this.prisma.customer.findUniqueOrThrow({
       where: { id: BigInt(customer.id) },
     });
-    return toCustomerResponse(row);
   }
 
-  async logout(customer: AuthenticatedCustomer) {
+  async logout(customer: AuthenticatedCustomer): Promise<void> {
     await this.prisma.refreshToken.updateMany({
       where: { id: BigInt(customer.sessionId), revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    return { message: successText('LOGGED_OUT'), data: null };
   }
 
   // -------------------------------------------------------------------------

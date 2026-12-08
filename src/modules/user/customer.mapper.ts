@@ -1,4 +1,8 @@
-import { Customer, CustomerGender } from '@prisma/client';
+import { CustomerGender } from '@prisma/client';
+
+/**
+ * Customer input parsing, and the codes / formats CustomerResource sends back.
+ */
 
 /** Numeric gender codes kept for the customer app: 1 male, 2 female, 3 other. */
 export const GENDER_CODE: Record<CustomerGender, number> = {
@@ -85,23 +89,4 @@ export function formatDateOfBirth(dob: Date | null): string | null {
   const d = String(dob.getUTCDate()).padStart(2, '0');
   const m = String(dob.getUTCMonth() + 1).padStart(2, '0');
   return `${d}-${m}-${dob.getUTCFullYear()}`;
-}
-
-export function toCustomerResponse(c: Customer) {
-  return {
-    id: c.id.toString(),
-    name: c.name ?? '',
-    email: c.email,
-    phone: c.phone,
-    countryCode: '+91',
-    gender: c.gender ? GENDER_CODE[c.gender] : null,
-    genderKey: c.gender,
-    genderLabel: c.gender ? GENDER_LABEL[c.gender] : null,
-    dateOfBirth: formatDateOfBirth(c.dateOfBirth),
-    alternatePhone: c.alternatePhone,
-    phoneVerifiedAt: c.phoneVerifiedAt,
-    emailVerifiedAt: c.emailVerifiedAt,
-    createdAt: c.createdAt,
-    updatedAt: c.updatedAt,
-  };
 }

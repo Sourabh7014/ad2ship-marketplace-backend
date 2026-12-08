@@ -1,5 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { SuccessMessage } from './common/messages/app-error';
+import { ResponseBuilder } from './common/utils/response-builder';
+import { HealthResource } from './app.resource';
 import { AppService } from './app.service';
 
 @Controller()
@@ -8,13 +10,15 @@ export class AppController {
 
   @Get()
   @SuccessMessage('API_RUNNING')
-  getHello(): string {
-    return this.appService.getHello();
+  getHello() {
+    return ResponseBuilder.success(this.appService.getHello());
   }
 
   @Get('health')
   @SuccessMessage('HEALTHY')
   health() {
-    return { status: 'ok', timestamp: new Date() };
+    return ResponseBuilder.success(
+      HealthResource.transform({ status: 'ok', timestamp: new Date() }),
+    );
   }
 }

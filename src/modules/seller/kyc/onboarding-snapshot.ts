@@ -8,16 +8,8 @@ import {
 } from '@prisma/client';
 import { stateName } from '@/common/utils/india';
 import {
-  APPROVAL_STATUS_LABEL,
-  BANK_ACCOUNT_TYPE_LABEL,
   CHECKLIST_STEP_LABEL,
   ChecklistStep,
-  GST_TYPE_LABEL,
-  NODE_STATUS_LABEL,
-  NODE_TYPE_LABEL,
-  SAME_DAY_STATUS_LABEL,
-  VERIFICATION_STATUS_LABEL,
-  DOCUMENT_TYPE_LABEL,
   documentLabel,
   lowerFirst,
 } from '@/common/messages/labels';
@@ -25,6 +17,7 @@ import {
 /**
  * Onboarding rules shared by the seller KYC API and the admin review API:
  * which states allow edits, what "complete" means, and what blocks approval.
+ * Response shapes live in ./kyc.resource.ts.
  */
 
 export const DEFAULT_AGREEMENT_VERSION = '2026-12';
@@ -288,129 +281,3 @@ export function approvalBlockers(
   }
   return blockers;
 }
-
-// ---------------------------------------------------------------------------
-// Response mappers: BigInt → string, Decimal → number, sensitive data masked,
-// and a readable *Label next to every enum value.
-// ---------------------------------------------------------------------------
-
-type GstRow = SnapshotSeller['gstRegistrations'][number];
-type DocRow = SnapshotSeller['documents'][number];
-type BankRow = SnapshotSeller['bankAccounts'][number];
-type WarehouseRow = SnapshotSeller['warehouses'][number];
-type SellerCategoryRow = SnapshotSeller['sellerCategories'][number];
-type AgreementRow = SnapshotSeller['agreements'][number];
-
-export const mapGstRegistration = (g: GstRow) => ({
-  id: g.id.toString(),
-  type: g.type,
-  typeLabel: GST_TYPE_LABEL[g.type],
-  gstin: g.gstin,
-  enrolmentId: g.enrolmentId,
-  stateCode: g.stateCode,
-  stateName: stateName(g.stateCode),
-  legalNameAsPerGst: g.legalNameAsPerGst,
-  tradeName: g.tradeName,
-  verificationStatus: g.verificationStatus,
-  verificationStatusLabel: VERIFICATION_STATUS_LABEL[g.verificationStatus],
-  rejectionReason: g.rejectionReason,
-  verifiedAt: g.verifiedAt,
-});
-
-export const mapDocument = (d: DocRow) => ({
-  id: d.id.toString(),
-  documentType: d.documentType,
-  documentTypeLabel: DOCUMENT_TYPE_LABEL[d.documentType],
-  documentNumber: d.documentNumber,
-  fileKey: d.fileKey,
-  fileMime: d.fileMime,
-  fileSizeBytes: d.fileSizeBytes,
-  gstRegistrationId: d.gstRegistrationId?.toString() ?? null,
-  brandId: d.brandId?.toString() ?? null,
-  version: d.version,
-  isCurrent: d.isCurrent,
-  verificationStatus: d.verificationStatus,
-  verificationStatusLabel: VERIFICATION_STATUS_LABEL[d.verificationStatus],
-  rejectionReason: d.rejectionReason,
-  expiryDate: d.expiryDate,
-  reviewedAt: d.reviewedAt,
-  createdAt: d.createdAt,
-});
-
-export const mapSellerCategory = (c: SellerCategoryRow) => ({
-  id: c.id.toString(),
-  categoryId: c.categoryId.toString(),
-  name: c.category.name,
-  slug: c.category.slug,
-  level: c.category.level,
-  approvalStatus: c.approvalStatus,
-  approvalStatusLabel: APPROVAL_STATUS_LABEL[c.approvalStatus],
-  decisionReason: c.decisionReason,
-});
-
-export const mapAgreement = (a: AgreementRow) => ({
-  id: a.id.toString(),
-  agreementVersion: a.agreementVersion,
-  acceptedAt: a.acceptedAt,
-  acceptedById: a.acceptedById.toString(),
-});
-
-export const maskAccountNumber = (last4: string) => `XXXXXX${last4}`;
-
-export const mapBankAccount = (b: BankRow) => ({
-  id: b.id.toString(),
-  beneficiaryName: b.beneficiaryName,
-  bankName: b.bankName,
-  accountNumberMasked: maskAccountNumber(b.accountNumberLast4),
-  accountType: b.accountType,
-  accountTypeLabel: BANK_ACCOUNT_TYPE_LABEL[b.accountType],
-  ifscCode: b.ifscCode,
-  verificationStatus: b.verificationStatus,
-  verificationStatusLabel: VERIFICATION_STATUS_LABEL[b.verificationStatus],
-  rejectionReason: b.rejectionReason,
-  isPrimary: b.isPrimary,
-  payoutsEnabledFrom: b.payoutsEnabledFrom,
-  nameAtBank: b.nameAtBank,
-  nameMatchScore: b.nameMatchScore,
-  verifiedAt: b.verifiedAt,
-  supersededAt: b.supersededAt,
-  createdAt: b.createdAt,
-});
-
-export const mapWarehouse = (w: WarehouseRow) => ({
-  id: w.id.toString(),
-  code: w.code,
-  warehouseName: w.name,
-  type: w.type,
-  typeLabel: NODE_TYPE_LABEL[w.type],
-  status: w.status,
-  statusLabel: NODE_STATUS_LABEL[w.status],
-  contactPerson: w.contactName,
-  contactPhone: w.contactPhone,
-  addressLine1: w.addressLine1,
-  addressLine2: w.addressLine2,
-  landmark: w.landmark,
-  city: w.city,
-  state: w.state,
-  stateCode: w.stateCode,
-  pincode: w.pincode,
-  country: w.country,
-  latitude: w.latitude?.toNumber() ?? null,
-  longitude: w.longitude?.toNumber() ?? null,
-  isDefault: w.isDefault,
-  isPickupEnabled: w.isPickupEnabled,
-  isReturnEnabled: w.isReturnEnabled,
-  openTime: w.openTime,
-  closeTime: w.closeTime,
-  weeklyOffDays: w.weeklyOffDays,
-  handlingDays: w.handlingDays,
-  gstRegistrationId: w.gstRegistrationId?.toString() ?? null,
-  sameDay: {
-    status: w.sameDayStatus,
-    statusLabel: SAME_DAY_STATUS_LABEL[w.sameDayStatus],
-    cutoff: w.sameDayCutoff,
-    handlingMinutes: w.sameDayHandlingMinutes,
-    dailyCapacity: w.sameDayDailyCapacity,
-    decisionReason: w.sameDayDecisionReason,
-  },
-});

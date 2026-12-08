@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
-import { successText } from '@/common/messages/catalog';
-import { parseDateOfBirth, toCustomerResponse } from '../customer.mapper';
+import { parseDateOfBirth } from '../customer.mapper';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
+/** Returns rows; the controller shapes them with ./profile.resource.ts. */
 @Injectable()
 export class UserProfileService {
   constructor(private readonly prisma: PrismaService) {}
@@ -19,10 +19,7 @@ export class UserProfileService {
       },
     });
     if (!customer) throw new AppError('SESSION_INVALID');
-    return {
-      ...toCustomerResponse(customer),
-      savedAddressesCount: customer._count.addresses,
-    };
+    return customer;
   }
 
   async updateProfile(customerId: bigint, dto: UpdateProfileDto) {
@@ -57,8 +54,7 @@ export class UserProfileService {
     }
 
     await this.prisma.customer.update({ where: { id: customerId }, data });
-    const profile = await this.getProfile(customerId);
-    return { message: successText('PROFILE_UPDATED'), data: profile };
+    return this.getProfile(customerId);
   }
 
   /**
@@ -81,9 +77,6 @@ export class UserProfileService {
         data: { revokedAt: now },
       }),
     ]);
-    return {
-      message: successText('CUSTOMER_ACCOUNT_DELETED'),
-      data: { deletedAt: now, reason: dto.reason ?? null },
-    };
+    return { deletedAt: now, reason: dto.reason ?? null };
   }
 }

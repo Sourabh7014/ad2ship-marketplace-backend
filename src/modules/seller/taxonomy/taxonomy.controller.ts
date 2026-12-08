@@ -1,7 +1,13 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { parseId } from '@/common/utils/ids';
+import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CategoryQueryDto, CategorySizesQueryDto } from './taxonomy.dto';
+import {
+  CategoryResource,
+  CategorySizeResource,
+  SizeGroupResource,
+} from './taxonomy.resource';
 import { TaxonomyService } from './taxonomy.service';
 
 /**
@@ -9,36 +15,43 @@ import { TaxonomyService } from './taxonomy.service';
  * The tree is master → sub → article type; gender is a product attribute, so there are
  * no domain / department levels.
  */
-@Controller('seller-api/taxonomy')
+@Controller('taxonomy')
 export class TaxonomyController {
   constructor(private readonly taxonomy: TaxonomyService) {}
 
   @Get('hierarchy')
   @SuccessMessage('CATEGORY_OPTIONS_LOADED')
-  hierarchy() {
-    return this.taxonomy.getHierarchy();
+  async hierarchy() {
+    const roots = await this.taxonomy.getHierarchy();
+    return ResponseBuilder.success(CategoryResource.collection(roots));
   }
 
   /** ?parentId=<id>|root &level=1|2|3|MASTER|SUB|ARTICLE_TYPE */
   @Get('categories')
   @SuccessMessage('CATEGORY_OPTIONS_LOADED')
-  categories(@Query() query: CategoryQueryDto) {
-    return this.taxonomy.getCategories(query);
+  async categories(@Query() query: CategoryQueryDto) {
+    const rows = await this.taxonomy.getCategories(query);
+    return ResponseBuilder.success(CategoryResource.collection(rows));
   }
 
   @Get('size-groups')
   @SuccessMessage('SIZE_GROUPS_LOADED')
-  sizeGroups() {
-    return this.taxonomy.getSizeGroups();
+  async sizeGroups() {
+    const groups = await this.taxonomy.getSizeGroups();
+    return ResponseBuilder.success(SizeGroupResource.collection(groups));
   }
 
   /** ?gender=MEN|WOMEN|BOYS|GIRLS|UNISEX narrows to the groups for that product gender. */
   @Get('categories/:id/sizes')
   @SuccessMessage('CATEGORY_SIZES_LOADED')
-  categorySizes(
+  async categorySizes(
     @Param('id') id: string,
     @Query() query: CategorySizesQueryDto,
   ) {
-    return this.taxonomy.getCategorySizes(parseId(id), query.gender);
+    const rows = await this.taxonomy.getCategorySizes(
+      parseId(id),
+      query.gender,
+    );
+    return ResponseBuilder.success(CategorySizeResource.collection(rows));
   }
 }

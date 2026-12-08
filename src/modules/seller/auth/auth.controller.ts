@@ -11,7 +11,13 @@ import {
 import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
-import { SellerAuthService } from './auth.service';
+import { ResponseBuilder } from '@/common/utils/response-builder';
+import { SellerAuthService, SellerSession } from './auth.service';
+import {
+  PasswordCheckResource,
+  SellerAuthResource,
+  SellerMeResource,
+} from './auth.resource';
 import { SellerRegisterDto } from './dto/register.dto';
 import { SellerLoginDto } from './dto/login.dto';
 import {
@@ -21,59 +27,76 @@ import {
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { SellerJwtAuthGuard } from './jwt-auth.guard';
 
-@Controller('seller-api/auth')
+/** Login / register answer: the member in `data`, the JWT in `auth_token`. */
+const sessionResponse = ({ token, member }: SellerSession) =>
+  ResponseBuilder.asSuccess()
+    .withData(SellerAuthResource.transform(member))
+    .with('auth_token', token)
+    .build();
+
+@Controller('auth')
 export class SellerAuthController {
   constructor(private readonly authService: SellerAuthService) {}
 
   @Post('register')
   @SuccessMessage('SELLER_REGISTERED')
-  register(@Body() dto: SellerRegisterDto) {
-    return this.authService.register(dto);
+  async register(@Body() dto: SellerRegisterDto) {
+    return sessionResponse(await this.authService.register(dto));
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('LOGGED_IN')
-  login(@Body() dto: SellerLoginDto) {
-    return this.authService.login(dto);
+  async login(@Body() dto: SellerLoginDto) {
+    return sessionResponse(await this.authService.login(dto));
   }
 
   @UseGuards(SellerJwtAuthGuard)
   @Get('me')
   @SuccessMessage('ACCOUNT_LOADED')
-  getMe(@CurrentUser() user: AuthenticatedSellerUser) {
-    return this.authService.getMe(user.id);
+  async getMe(@CurrentUser() user: AuthenticatedSellerUser) {
+    const me = await this.authService.getMe(user.id);
+    return ResponseBuilder.success(SellerMeResource.transform(me));
   }
 
   @UseGuards(SellerJwtAuthGuard)
   @Patch('me')
   @SuccessMessage('ACCOUNT_UPDATED')
-  updateMe(
+  async updateMe(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: UpdateProfileDto,
   ) {
-    return this.authService.updateMe(user.id, dto);
+    const me = await this.authService.updateMe(user.id, dto);
+    return ResponseBuilder.success(SellerMeResource.transform(me));
   }
 
   @UseGuards(SellerJwtAuthGuard)
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('PASSWORD_CHANGED')
-  changePassword(
+  async changePassword(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: ChangePasswordDto,
   ) {
-    return this.authService.changePassword(user.id, dto);
+    await this.authService.changePassword(user.id, dto);
+    return ResponseBuilder.success(null);
   }
 
   /** Answers 200 either way; data.valid tells whether the password matched. */
   @UseGuards(SellerJwtAuthGuard)
   @Post('check-old-password')
   @HttpCode(HttpStatus.OK)
-  checkOldPassword(
+  async checkOldPassword(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: CheckOldPasswordDto,
   ) {
-    return this.authService.checkOldPassword(user.id, dto);
+    const { message, data } = await this.authService.checkOldPassword(
+      user.id,
+      dto,
+    );
+    return ResponseBuilder.success(
+      PasswordCheckResource.transform(data),
+      message,
+    );
   }
 }

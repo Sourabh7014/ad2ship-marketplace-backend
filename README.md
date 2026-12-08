@@ -48,13 +48,13 @@ Pehla admin: `SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD='12+ chars' pnpm prisma d
 
 ## Seller onboarding flow (API)
 
-Seller (`/seller-api`, seller JWT):
+Seller (`/seller`, seller JWT):
 `auth/register` → `kyc/profile` → `kyc/gst-registrations` (har state ka GSTIN, ya non-GST enrolment ID)
 → `kyc/documents/upload` + `kyc/documents` → `kyc/account` → `kyc/warehouse` (map pin ke saath)
 → `kyc/categories` → `kyc/agreement` → `kyc/status` (checklist) → `kyc/submit`.
 Approval ke baad: `warehouses/:id/same-day-request`.
 
-Admin (`/admin-api`, admin JWT, permissions se):
+Admin (`/admin`, admin JWT, permissions se):
 `sellers?onboardingStatus=SUBMITTED` → `sellers/:id/start-review` → documents / gst-registrations /
 bank-accounts / categories verify → `approve` | `reject` | `request-correction`.
 Same-day: `warehouses/:id/same-day-decision` + `warehouses/:id/service-areas`.

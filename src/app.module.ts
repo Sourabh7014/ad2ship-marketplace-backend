@@ -1,29 +1,24 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { RouterModule } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { CommonModule } from './common/common.module';
 import { DatabaseModule } from './database/database.module';
-import { SellerAuthModule } from './modules/seller/auth/auth.module';
-import { SellerKycModule } from './modules/seller/kyc/kyc.module';
-import { SellerStoreModule } from './modules/seller/store/store.module';
-import { TaxonomyModule } from './modules/seller/taxonomy/taxonomy.module';
+import { SellerModule } from './modules/seller/seller.module';
 import { UserModule } from './modules/user/user.module';
-import { AdminAuthModule } from './modules/admin/auth/admin-auth.module';
-import { AdminSellerReviewModule } from './modules/admin/seller-review/seller-review.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { appRoutes } from './app.routes';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     DatabaseModule,
     CommonModule,
-    SellerAuthModule,
-    SellerKycModule,
-    SellerStoreModule,
-    TaxonomyModule,
+    SellerModule,
     UserModule,
-    AdminAuthModule,
-    AdminSellerReviewModule,
+    AdminModule,
+    RouterModule.register(appRoutes),
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -22,8 +22,10 @@ import {
   RequirePermissions,
 } from '@/common/auth/permissions.guard';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { IdResource } from '@/common/resources/id.resource';
 import { UploadedFileLike } from '@/common/storage/kyc-file-storage.service';
 import { parseId } from '@/common/utils/ids';
+import { ResponseBuilder } from '@/common/utils/response-builder';
 import { SellerJwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SellerContext, SellerKycService } from './kyc.service';
 import { KycProfileDto } from './dto/kyc-profile.dto';
@@ -40,6 +42,23 @@ import {
   KycCategoriesDto,
   KycRequirementsQueryDto,
 } from './dto/kyc-misc.dto';
+import {
+  AgreementResource,
+  AgreementVersionResource,
+  BankAccountResource,
+  CategoryOptionResource,
+  DocumentRefResource,
+  DocumentResource,
+  GstRegistrationResource,
+  KycProfileResource,
+  KycRequirementsResource,
+  KycStatusResource,
+  OnboardingStatusResource,
+  PincodeResource,
+  SellerCategoryResource,
+  StoredFileResource,
+  WarehouseResource,
+} from './kyc.resource';
 
 const KycAccess = () =>
   applyDecorators(
@@ -57,45 +76,57 @@ const sellerContext = (user: AuthenticatedSellerUser): SellerContext => ({
  * profile → gst-registrations → documents/upload + documents → account → warehouse
  * → categories → agreement → status (checklist) → submit
  */
-@Controller('seller-api/kyc')
+@Controller('kyc')
 export class SellerKycController {
   constructor(private readonly kyc: SellerKycService) {}
 
   @KycAccess()
   @Post('profile')
   @SuccessMessage('BUSINESS_DETAILS_SAVED')
-  saveProfile(
+  async saveProfile(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycProfileDto,
   ) {
-    return this.kyc.saveProfile(sellerContext(user), dto);
+    const seller = await this.kyc.saveProfile(sellerContext(user), dto);
+    return ResponseBuilder.success(KycProfileResource.transform(seller));
   }
 
   @KycAccess()
   @Get('gst-registrations')
   @SuccessMessage('GST_DETAILS_LOADED')
-  listGst(@CurrentUser() user: AuthenticatedSellerUser) {
-    return this.kyc.listGstRegistrations(sellerContext(user));
+  async listGst(@CurrentUser() user: AuthenticatedSellerUser) {
+    const rows = await this.kyc.listGstRegistrations(sellerContext(user));
+    return ResponseBuilder.success(GstRegistrationResource.collection(rows));
   }
 
   @KycAccess()
   @Post('gst-registrations')
-  @SuccessMessage('GST_DETAILS_ADDED')
-  addGst(
+  async addGst(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycGstRegistrationDto,
   ) {
-    return this.kyc.addGstRegistration(sellerContext(user), dto);
+    const { message, data } = await this.kyc.addGstRegistration(
+      sellerContext(user),
+      dto,
+    );
+    return ResponseBuilder.success(
+      GstRegistrationResource.transform(data),
+      message,
+    );
   }
 
   @KycAccess()
   @Delete('gst-registrations/:id')
   @SuccessMessage('GST_DETAILS_REMOVED')
-  removeGst(
+  async removeGst(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Param('id') id: string,
   ) {
-    return this.kyc.removeGstRegistration(sellerContext(user), parseId(id));
+    const reg = await this.kyc.removeGstRegistration(
+      sellerContext(user),
+      parseId(id),
+    );
+    return ResponseBuilder.success(IdResource.transform(reg));
   }
 
   /** multipart/form-data, field "file" — PDF / JPG / PNG / WEBP, max 5 MB. Returns the fileKey. */
@@ -107,21 +138,26 @@ export class SellerKycController {
       limits: { fileSize: 5 * 1024 * 1024, files: 1 },
     }),
   )
-  uploadDocument(
+  async uploadDocument(
     @CurrentUser() user: AuthenticatedSellerUser,
     @UploadedFile() file: UploadedFileLike | undefined,
   ) {
-    return this.kyc.uploadDocumentFile(sellerContext(user), file);
+    const stored = await this.kyc.uploadDocumentFile(sellerContext(user), file);
+    return ResponseBuilder.success(StoredFileResource.transform(stored));
   }
 
   /** The message names the document, e.g. "PAN card saved." */
   @KycAccess()
   @Post('documents')
-  saveDocument(
+  async saveDocument(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycDocumentDto,
   ) {
-    return this.kyc.saveDocument(sellerContext(user), dto);
+    const { message, data } = await this.kyc.saveDocument(
+      sellerContext(user),
+      dto,
+    );
+    return ResponseBuilder.success(DocumentResource.transform(data), message);
   }
 
   /** Preview your own current document. :ref = document id, or a type such as PAN_CARD. */
@@ -137,104 +173,129 @@ export class SellerKycController {
   /** Withdraw a not-yet-verified document (history is kept). :ref = document id or type. */
   @KycAccess()
   @Delete('documents/:ref')
-  removeDocument(
+  async removeDocument(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Param('ref') ref: string,
   ) {
-    return this.kyc.removeDocument(sellerContext(user), ref);
+    const { message, data } = await this.kyc.removeDocument(
+      sellerContext(user),
+      ref,
+    );
+    return ResponseBuilder.success(
+      DocumentRefResource.transform(data),
+      message,
+    );
   }
 
   @KycAccess()
   @Post('account')
-  @SuccessMessage('BANK_ACCOUNT_SAVED')
-  saveAccount(
+  async saveAccount(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycAccountDto,
   ) {
-    return this.kyc.saveAccount(sellerContext(user), dto);
+    const { message, data } = await this.kyc.saveAccount(
+      sellerContext(user),
+      dto,
+    );
+    return ResponseBuilder.success(
+      BankAccountResource.transform(data),
+      message,
+    );
   }
 
   @KycAccess()
   @Post('warehouse')
-  @SuccessMessage('WAREHOUSE_SAVED')
-  saveWarehouse(
+  async saveWarehouse(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycWarehouseDto,
   ) {
-    return this.kyc.saveWarehouse(sellerContext(user), dto);
+    const { message, data } = await this.kyc.saveWarehouse(
+      sellerContext(user),
+      dto,
+    );
+    return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
   @KycAccess()
   @Get('categories/options')
   @SuccessMessage('CATEGORY_OPTIONS_LOADED')
-  categoryOptions() {
-    return this.kyc.categoryOptions();
+  async categoryOptions() {
+    const masters = await this.kyc.categoryOptions();
+    return ResponseBuilder.success(CategoryOptionResource.collection(masters));
   }
 
   @KycAccess()
   @Post('categories')
   @SuccessMessage('CATEGORIES_SAVED')
-  requestCategories(
+  async requestCategories(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycCategoriesDto,
   ) {
-    return this.kyc.requestCategories(sellerContext(user), dto);
+    const rows = await this.kyc.requestCategories(sellerContext(user), dto);
+    return ResponseBuilder.success(SellerCategoryResource.collection(rows));
   }
 
   @KycAccess()
   @Get('agreement')
   @SuccessMessage('AGREEMENT_LOADED')
   currentAgreement() {
-    return this.kyc.currentAgreement();
+    return ResponseBuilder.success(
+      AgreementVersionResource.transform(this.kyc.currentAgreement()),
+    );
   }
 
   @KycAccess()
   @Post('agreement')
-  @SuccessMessage('AGREEMENT_ACCEPTED')
-  acceptAgreement(
+  async acceptAgreement(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycAgreementDto,
     @Req() req: Request,
   ) {
-    return this.kyc.acceptAgreement(sellerContext(user), dto, {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    const { message, data } = await this.kyc.acceptAgreement(
+      sellerContext(user),
+      dto,
+      { ip: req.ip, userAgent: req.headers['user-agent'] },
+    );
+    return ResponseBuilder.success(AgreementResource.transform(data), message);
   }
 
   @KycAccess()
   @Get('requirements')
   @SuccessMessage('REQUIREMENTS_LOADED')
-  requirements(
+  async requirements(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Query() query: KycRequirementsQueryDto,
   ) {
-    return this.kyc.getRequirements(sellerContext(user), query);
+    const result = await this.kyc.getRequirements(sellerContext(user), query);
+    return ResponseBuilder.success(KycRequirementsResource.transform(result));
   }
 
   @KycAccess()
   @Get('status')
   @SuccessMessage('KYC_STATUS_LOADED')
-  getStatus(@CurrentUser() user: AuthenticatedSellerUser) {
-    return this.kyc.getStatus(sellerContext(user));
+  async getStatus(@CurrentUser() user: AuthenticatedSellerUser) {
+    const status = await this.kyc.getStatus(sellerContext(user));
+    return ResponseBuilder.success(KycStatusResource.transform(status));
   }
 
   @KycAccess()
   @Post('submit')
   @SuccessMessage('KYC_SUBMITTED')
-  submitKyc(@CurrentUser() user: AuthenticatedSellerUser) {
-    return this.kyc.submitKyc(sellerContext(user));
+  async submitKyc(@CurrentUser() user: AuthenticatedSellerUser) {
+    const status = await this.kyc.submitKyc(sellerContext(user));
+    return ResponseBuilder.success(OnboardingStatusResource.transform(status));
   }
 
   @Get('pincode/:pincode')
   @SuccessMessage('PINCODE_LOADED')
-  getPincodeInfo(@Param('pincode') pincode: string) {
-    return this.kyc.getPincodeInfo(pincode);
+  async getPincodeInfo(@Param('pincode') pincode: string) {
+    const info = await this.kyc.getPincodeInfo(pincode);
+    return ResponseBuilder.success(PincodeResource.transform(info));
   }
 }
 
 /** Pickup / return locations after onboarding, and the same-day program request. */
-@Controller('seller-api/warehouses')
+@Controller('warehouses')
 @UseGuards(SellerJwtAuthGuard, PermissionsGuard)
 @RequirePermissions('warehouse.manage')
 export class SellerWarehouseController {
@@ -242,36 +303,49 @@ export class SellerWarehouseController {
 
   @Get()
   @SuccessMessage('WAREHOUSES_LOADED')
-  list(@CurrentUser() user: AuthenticatedSellerUser) {
-    return this.kyc.listWarehouses(sellerContext(user));
+  async list(@CurrentUser() user: AuthenticatedSellerUser) {
+    const rows = await this.kyc.listWarehouses(sellerContext(user));
+    return ResponseBuilder.success(WarehouseResource.collection(rows));
   }
 
   @Post()
-  @SuccessMessage('WAREHOUSE_SAVED')
-  create(
+  async create(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: KycWarehouseDto,
   ) {
-    return this.kyc.saveWarehouse(sellerContext(user), dto);
+    const { message, data } = await this.kyc.saveWarehouse(
+      sellerContext(user),
+      dto,
+    );
+    return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
   @Patch(':id')
-  @SuccessMessage('WAREHOUSE_UPDATED')
-  update(
+  async update(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Param('id') id: string,
     @Body() dto: UpdateWarehouseDto,
   ) {
-    return this.kyc.updateWarehouse(sellerContext(user), parseId(id), dto);
+    const { message, data } = await this.kyc.updateWarehouse(
+      sellerContext(user),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
   @Post(':id/same-day-request')
   @SuccessMessage('SAME_DAY_REQUESTED')
-  requestSameDay(
+  async requestSameDay(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Param('id') id: string,
     @Body() dto: SameDayRequestDto,
   ) {
-    return this.kyc.requestSameDay(sellerContext(user), parseId(id), dto);
+    const warehouse = await this.kyc.requestSameDay(
+      sellerContext(user),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(WarehouseResource.transform(warehouse));
   }
 }

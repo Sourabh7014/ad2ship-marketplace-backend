@@ -47,7 +47,7 @@ export class KycProfileDto {
   @PanField({ optional: true })
   panNumber?: string;
 
-  /** Legacy single-GSTIN field: creates a REGULAR GST registration. Prefer POST /seller-api/kyc/gst-registrations. */
+  /** Legacy single-GSTIN field: creates a REGULAR GST registration. Prefer POST /seller/kyc/gst-registrations. */
   @CodeField('GSTIN', 20, { optional: true })
   gstin?: string;
 

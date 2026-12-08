@@ -9,16 +9,9 @@ import {
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
-import {
-  ONBOARDING_STATUS_CODE,
-  sellerStatusCode,
-} from '@/common/enums/legacy-status-codes';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
-import {
-  BUSINESS_TYPE_LABEL,
-  ONBOARDING_STATUS_LABEL,
-} from '@/common/messages/labels';
+import { MessageResult } from '@/common/utils/response-builder';
 import { SellerRegisterDto } from './dto/register.dto';
 import { SellerLoginDto } from './dto/login.dto';
 import {
@@ -29,12 +22,18 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import {
   sellerMemberInclude,
   SellerMemberWithRelations,
-  toSellerPrincipal,
 } from './seller-principal';
 
 const BCRYPT_ROUNDS = 12;
 export const SELLER_OWNER_ROLE_CODE = 'OWNER';
 
+/** A seller-panel login: the JWT and the member it was signed for (shaped by SellerAuthResource). */
+export interface SellerSession {
+  token: string;
+  member: SellerMemberWithRelations;
+}
+
+/** Returns rows; the controller shapes them with ./auth.resource.ts. */
 @Injectable()
 export class SellerAuthService {
   private readonly logger = new Logger(SellerAuthService.name);
@@ -46,7 +45,7 @@ export class SellerAuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async register(dto: SellerRegisterDto) {
+  async register(dto: SellerRegisterDto): Promise<SellerSession> {
     // email is lower-cased and phone normalised to 10 digits by the DTO.
     const { email, phone } = dto;
     const [existingUser, existingSeller, ownerRole] = await Promise.all([
@@ -103,15 +102,10 @@ export class SellerAuthService {
       });
     });
 
-    return {
-      status: true,
-      message: successText('SELLER_REGISTERED'),
-      auth_token: this.signToken(member),
-      data: this.authPayload(member),
-    };
+    return { token: this.signToken(member), member };
   }
 
-  async login(dto: SellerLoginDto) {
+  async login(dto: SellerLoginDto): Promise<SellerSession> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
       include: { sellerUser: { include: sellerMemberInclude } },
@@ -138,17 +132,12 @@ export class SellerAuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    return {
-      status: true,
-      message: successText('LOGGED_IN'),
-      auth_token: this.signToken(member),
-      data: this.authPayload(member),
-    };
+    return { token: this.signToken(member), member };
   }
 
+  /** The member row, plus the first GSTIN and category (shaped by SellerMeResource). */
   async getMe(userId: string) {
     const member = await this.loadMember(userId);
-    const principal = toSellerPrincipal(member);
     const [gst, category] = await Promise.all([
       this.prisma.sellerGstRegistration.findFirst({
         where: { sellerId: member.sellerId, gstin: { not: null } },
@@ -162,25 +151,9 @@ export class SellerAuthService {
       }),
     ]);
     return {
-      id: principal.id,
-      name: principal.name,
-      email: principal.email,
-      phone: principal.phone,
-      role: 'seller',
-      status: member.user.status === UserStatus.ACTIVE ? 0 : 1,
-      sellerRole: principal.sellerRole,
-      isOwner: principal.isOwner,
-      permissions: principal.permissions,
-      seller: {
-        ...principal.seller,
-        businessType: member.seller.businessType,
-        businessTypeLabel: member.seller.businessType
-          ? BUSINESS_TYPE_LABEL[member.seller.businessType]
-          : null,
-        pan: member.seller.pan,
-        gstin: gst?.gstin ?? null,
-        category: category?.category.name ?? null,
-      },
+      ...member,
+      gstin: gst?.gstin ?? null,
+      category: category?.category.name ?? null,
     };
   }
 
@@ -241,7 +214,7 @@ export class SellerAuthService {
     return this.getMe(userId);
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto) {
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
     });
@@ -255,10 +228,12 @@ export class SellerAuthService {
       where: { id: user.id },
       data: { passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
     });
-    return null;
   }
 
-  async checkOldPassword(userId: string, dto: CheckOldPasswordDto) {
+  async checkOldPassword(
+    userId: string,
+    dto: CheckOldPasswordDto,
+  ): Promise<MessageResult<{ valid: boolean }>> {
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
     });
@@ -291,29 +266,6 @@ export class SellerAuthService {
       sellerId: member.sellerId.toString(),
       role: member.role.code,
     });
-  }
-
-  private authPayload(member: SellerMemberWithRelations) {
-    const { user, seller } = member;
-    return {
-      user: {
-        id: user.id.toString(),
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        sellerRole: member.role.code,
-      },
-      seller: {
-        id: seller.id.toString(),
-        legalName: seller.legalName,
-        displayName: seller.displayName,
-        slug: seller.slug,
-        status: sellerStatusCode(seller.accountStatus),
-        onboardingStatus: ONBOARDING_STATUS_CODE[seller.onboardingStatus],
-        onboardingStatusKey: seller.onboardingStatus,
-        onboardingStatusLabel: ONBOARDING_STATUS_LABEL[seller.onboardingStatus],
-      },
-    };
   }
 
   private async uniqueSlug(name: string): Promise<string> {

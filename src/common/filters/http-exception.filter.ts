@@ -8,7 +8,38 @@ import {
 import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { AppError } from '@/common/messages/app-error';
+import { AppError, FieldError } from '@/common/messages/app-error';
+
+/** What the response is built from: an AppError, or an error thrown by ResponseBuilder.error(). */
+interface ApiError {
+  code: string;
+  message: string;
+  errors?: FieldError[];
+  details?: Record<string, unknown>;
+  getStatus(): number;
+}
+
+/** Codes for ResponseBuilder errors, which carry only an HTTP status. */
+const STATUS_ERROR_CODE: Record<number, string> = {
+  400: 'REQUEST_FAILED',
+  401: 'AUTH_REQUIRED',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  409: 'CONFLICT',
+  422: 'VALIDATION_FAILED',
+  429: 'TOO_MANY_REQUESTS',
+};
+
+/** ResponseBuilder.validationError() sends { field: message }; the API sends [{ field, message }]. */
+function toFieldErrors(errors: unknown): FieldError[] | undefined {
+  if (Array.isArray(errors)) return errors as FieldError[];
+  if (!errors || typeof errors !== 'object') return undefined;
+  const list = Object.entries(errors).map(([field, value]) => ({
+    field,
+    message: Array.isArray(value) ? value.join(' ') : String(value),
+  }));
+  return list.length ? list : undefined;
+}
 
 /** Column names that can collide on a unique index → words a person understands. */
 const DUPLICATE_FIELD_LABEL: Record<string, string> = {
@@ -63,7 +94,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
-    const error = this.toAppError(exception, request);
+    const error: ApiError =
+      this.fromResponseBuilder(exception) ??
+      this.toAppError(exception, request);
     const statusCode = error.getStatus();
 
     let requestId: string | undefined;
@@ -85,6 +118,32 @@ export class HttpExceptionFilter implements ExceptionFilter {
       data: null,
       timestamp: new Date().toISOString(),
     });
+  }
+
+  /**
+   * ResponseBuilder.error() throws HttpException({ status: false, message, …appends }).
+   * Its message and status are kept; 5xx still answer with the generic text (internals stay hidden).
+   */
+  private fromResponseBuilder(exception: unknown): ApiError | null {
+    if (!(exception instanceof HttpException) || exception instanceof AppError)
+      return null;
+    const body = exception.getResponse();
+    if (!body || typeof body !== 'object') return null;
+    const { status, message, errors, ...details } = body as Record<
+      string,
+      unknown
+    >;
+    if (status !== false || typeof message !== 'string') return null;
+
+    const statusCode = exception.getStatus();
+    if (statusCode >= 500) return new AppError('INTERNAL_ERROR');
+    return {
+      code: STATUS_ERROR_CODE[statusCode] ?? 'REQUEST_FAILED',
+      message,
+      errors: toFieldErrors(errors),
+      details: Object.keys(details).length ? details : undefined,
+      getStatus: () => statusCode,
+    };
   }
 
   private toAppError(exception: unknown, request: Request): AppError {

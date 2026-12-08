@@ -23,8 +23,9 @@ import {
 } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { AppError, SuccessMessage } from '@/common/messages/app-error';
-import { successText } from '@/common/messages/catalog';
+import { ResponseBuilder } from '@/common/utils/response-builder';
 import { EmailField, PasswordField } from '@/common/validation/fields';
+import { AdminProfileResource } from './admin-auth.resource';
 import { AdminJwtAuthGuard, AdminJwtStrategy } from './admin-jwt.strategy';
 import { adminUserInclude, toAdminPrincipal } from './admin-principal';
 
@@ -70,30 +71,33 @@ export class AdminAuthService {
       data: { lastLoginAt: new Date() },
     });
     return {
-      status: true,
-      message: successText('LOGGED_IN'),
-      auth_token: this.jwt.sign({ sub: user.id.toString(), email: user.email }),
-      data: toAdminPrincipal(user),
+      token: this.jwt.sign({ sub: user.id.toString(), email: user.email }),
+      admin: toAdminPrincipal(user),
     };
   }
 }
 
-@Controller('admin-api/auth')
+@Controller('auth')
 export class AdminAuthController {
   constructor(private readonly auth: AdminAuthService) {}
 
+  /** The admin in `data`, the JWT in `auth_token`. */
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('LOGGED_IN')
-  login(@Body() dto: AdminLoginDto) {
-    return this.auth.login(dto);
+  async login(@Body() dto: AdminLoginDto) {
+    const { token, admin } = await this.auth.login(dto);
+    return ResponseBuilder.asSuccess()
+      .withData(AdminProfileResource.transform(admin))
+      .with('auth_token', token)
+      .build();
   }
 
   @UseGuards(AdminJwtAuthGuard)
   @Get('me')
   @SuccessMessage('ADMIN_ACCOUNT_LOADED')
   me(@CurrentUser() admin: AuthenticatedAdminUser) {
-    return admin;
+    return ResponseBuilder.success(AdminProfileResource.transform(admin));
   }
 }
 

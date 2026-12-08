@@ -31,7 +31,7 @@ export class KycDocumentDto {
   @TextField('Document number', 40, { optional: true })
   documentNumber?: string;
 
-  /** Key returned by POST /seller-api/kyc/documents/upload. */
+  /** Key returned by POST /seller/kyc/documents/upload. */
   @TextField('File', 255)
   fileKey!: string;
 

@@ -14,9 +14,13 @@ import { SUCCESS_MESSAGE_KEY } from '@/common/messages/app-error';
 type Payload = Record<string, unknown>;
 
 /**
- * Every success leaves the API in one shape: { status: true, statusCode, message, data, meta?, auth_token? }.
- * statusCode mirrors the HTTP status (errors carry it too), so clients can read it from the body.
- * Message priority: the handler's own `message` → the route's @SuccessMessage → a neutral default.
+ * Every success leaves the API in one shape:
+ *   { status: true, statusCode, message, data, meta?, link?, auth_token? }
+ *
+ * Controllers return ResponseBuilder output ({ status, message?, data?, meta?, link?, …extra }).
+ * This adds `statusCode` (the HTTP status, so clients can read it from the body) and the message:
+ * the builder's own `message` → the route's @SuccessMessage → a neutral default.
+ * Anything that is not builder output becomes `data`.
  */
 @Injectable()
 export class TransformInterceptor implements NestInterceptor {
@@ -31,39 +35,32 @@ export class TransformInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       map((res: unknown) => {
-        // Files (e.g. KYC documents for admins) are streamed as-is.
+        // Files (e.g. KYC documents) are streamed as-is.
         if (res instanceof StreamableFile) return res;
 
         const statusCode: number =
           context.switchToHttp().getResponse<{ statusCode?: number }>()
             ?.statusCode ?? 200;
 
-        if (res && typeof res === 'object' && !Array.isArray(res)) {
-          const body = res as Payload;
-          const message =
-            typeof body.message === 'string' && body.message
-              ? body.message
-              : routeMessage;
-
-          // Already in the final shape (e.g. login / register with auth_token).
-          if (typeof body.status === 'boolean' && 'data' in body)
-            return { ...body, statusCode, message };
-
-          if ('data' in body || 'message' in body || 'auth_token' in body) {
-            const rest: Payload = { ...body };
-            delete rest.data;
-            delete rest.message;
-            delete rest.auth_token;
-            delete rest.meta;
-            return {
-              status: true,
-              statusCode,
-              message,
-              data: body.data !== undefined ? body.data : rest,
-              ...(body.auth_token ? { auth_token: body.auth_token } : {}),
-              ...(body.meta ? { meta: body.meta } : {}),
-            };
-          }
+        if (
+          res &&
+          typeof res === 'object' &&
+          !Array.isArray(res) &&
+          typeof (res as Payload).status === 'boolean'
+        ) {
+          const extra: Payload = { ...(res as Payload) };
+          const { status, message, data } = extra;
+          delete extra.status;
+          delete extra.message;
+          delete extra.data;
+          return {
+            status,
+            statusCode,
+            message:
+              typeof message === 'string' && message ? message : routeMessage,
+            data: data ?? null,
+            ...extra,
+          };
         }
 
         return {

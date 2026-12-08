@@ -6,17 +6,23 @@ import {
   SameDayStatus,
   SellerAccountStatus,
   SellerOnboardingStatus,
+  Warehouse,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
-import {
-  DELIVERY_TYPE_LABEL,
-  ONBOARDING_STATUS_LABEL,
-  lowerFirst,
-} from '@/common/messages/labels';
-import { mapWarehouse } from '@/modules/seller/kyc/onboarding-snapshot';
+import { DELIVERY_TYPE_LABEL, lowerFirst } from '@/common/messages/labels';
+import { paginate } from '@/common/utils/paginate';
+import { MessageResult } from '@/common/utils/response-builder';
 import { AdminContext } from './seller-review.service';
+
+const warehouseSellerInclude = {
+  seller: { select: { id: true, displayName: true, onboardingStatus: true } },
+} satisfies Prisma.WarehouseInclude;
+
+type WarehouseWithSeller = Prisma.WarehouseGetPayload<{
+  include: typeof warehouseSellerInclude;
+}>;
 import {
   ListWarehousesQueryDto,
   SameDayDecisionDto,
@@ -26,52 +32,33 @@ import {
 /**
  * Same-day program operations: approve / reject / pause a warehouse for SAME_DAY,
  * and maintain the pincodes each warehouse serves (node_service_areas) — the input of the delivery promise.
+ * Returns rows; the controller shapes them with ./seller-review.resource.ts.
  */
 @Injectable()
 export class SameDayOpsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listWarehouses(query: ListWarehousesQueryDto) {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+  listWarehouses(query: ListWarehousesQueryDto) {
     const where: Prisma.WarehouseWhereInput = {
       deletedAt: null,
       ...(query.sameDayStatus ? { sameDayStatus: query.sameDayStatus } : {}),
     };
-    const [total, rows] = await Promise.all([
-      this.prisma.warehouse.count({ where }),
-      this.prisma.warehouse.findMany({
+    return paginate<WarehouseWithSeller>(
+      this.prisma.warehouse,
+      {
         where,
-        include: {
-          seller: {
-            select: { id: true, displayName: true, onboardingStatus: true },
-          },
-        },
+        include: warehouseSellerInclude,
         orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-    ]);
-    return {
-      data: rows.map((w) => ({
-        ...mapWarehouse(w),
-        seller: w.seller && {
-          id: w.seller.id.toString(),
-          displayName: w.seller.displayName,
-          onboardingStatus: w.seller.onboardingStatus,
-          onboardingStatusLabel:
-            ONBOARDING_STATUS_LABEL[w.seller.onboardingStatus],
-        },
-      })),
-      meta: { page, limit, total },
-    };
+      },
+      { page: query.page, per_page: query.limit ?? 20 },
+    );
   }
 
   async decide(
     admin: AdminContext,
     warehouseId: bigint,
     dto: SameDayDecisionDto,
-  ) {
+  ): Promise<MessageResult<Warehouse>> {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: warehouseId, deletedAt: null },
       include: { seller: true },
@@ -166,25 +153,15 @@ export class SameDayOpsService {
           : 'SAME_DAY_PAUSED';
     return {
       message: successText(key, { code: wh.code }),
-      data: mapWarehouse(updated),
+      data: updated,
     };
   }
 
-  async listServiceAreas(warehouseId: bigint) {
-    const rows = await this.prisma.nodeServiceArea.findMany({
+  listServiceAreas(warehouseId: bigint) {
+    return this.prisma.nodeServiceArea.findMany({
       where: { warehouseId },
       orderBy: [{ deliveryType: 'asc' }, { pincode: 'asc' }],
     });
-    return rows.map((r) => ({
-      id: r.id.toString(),
-      pincode: r.pincode,
-      deliveryType: r.deliveryType,
-      deliveryTypeLabel: DELIVERY_TYPE_LABEL[r.deliveryType],
-      tatHours: r.tatHours,
-      partnerCode: r.partnerCode,
-      codAllowed: r.codAllowed,
-      isActive: r.isActive,
-    }));
   }
 
   /** Replaces the pincode list of one delivery type for a warehouse (idempotent). */
@@ -240,7 +217,7 @@ export class SameDayOpsService {
         code: wh.code,
       }),
       data: {
-        warehouseId: warehouseId.toString(),
+        warehouseId,
         deliveryType: dto.deliveryType,
         pincodes: pincodes.length,
       },

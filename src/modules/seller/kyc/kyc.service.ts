@@ -11,8 +11,13 @@ import {
   OnboardingEventType,
   Prisma,
   SameDayStatus,
+  SellerAgreement,
+  SellerBankAccount,
+  SellerDocument,
+  SellerGstRegistration,
   SellerOnboardingStatus,
   VerificationStatus,
+  Warehouse,
 } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
@@ -21,21 +26,16 @@ import {
   KycFileStorageService,
   UploadedFileLike,
 } from '@/common/storage/kyc-file-storage.service';
-import {
-  ONBOARDING_STATUS_CODE,
-  sellerStatusCode,
-} from '@/common/enums/legacy-status-codes';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
 import {
-  BUSINESS_TYPE_LABEL,
   DOCUMENT_TYPE_LABEL,
   GST_TYPE_LABEL,
-  ONBOARDING_STATUS_LABEL,
   documentLabel,
   listToText,
   lowerFirst,
 } from '@/common/messages/labels';
+import { MessageResult } from '@/common/utils/response-builder';
 import {
   PAN_REGEX,
   PINCODE_REGEX,
@@ -53,12 +53,6 @@ import {
   SELLER_OPERATIONAL_EDIT_STATUSES,
   computeChecklist,
   loadOnboardingSnapshot,
-  mapAgreement,
-  mapBankAccount,
-  mapDocument,
-  mapGstRegistration,
-  mapSellerCategory,
-  mapWarehouse,
 } from './onboarding-snapshot';
 import { KycProfileDto } from './dto/kyc-profile.dto';
 import { KycGstRegistrationDto } from './dto/kyc-gst-registration.dto';
@@ -107,12 +101,10 @@ function titleCase(text: string | null | undefined): string {
     .replace(/\b([a-z])/g, (c) => c.toUpperCase());
 }
 
-const statusFields = (status: SellerOnboardingStatus) => ({
-  onboardingStatus: ONBOARDING_STATUS_CODE[status],
-  onboardingStatusKey: status,
-  onboardingStatusLabel: ONBOARDING_STATUS_LABEL[status],
-});
-
+/**
+ * Returns rows / plain objects; the controller shapes them with ./kyc.resource.ts.
+ * Methods whose success message depends on what happened return `{ message, data }`.
+ */
 @Injectable()
 export class SellerKycService {
   private readonly agreementVersion: string;
@@ -222,37 +214,22 @@ export class SellerKycService {
         });
     }
 
-    return {
-      message: successText('BUSINESS_DETAILS_SAVED'),
-      data: {
-        id: updated.id.toString(),
-        legalName: updated.legalName,
-        displayName: updated.displayName,
-        email: updated.email,
-        phone: updated.phone,
-        businessType: updated.businessType,
-        businessTypeLabel: updated.businessType
-          ? BUSINESS_TYPE_LABEL[updated.businessType]
-          : null,
-        panNumber: updated.pan,
-        gstin: dto.gstin ?? null,
-        ...statusFields(updated.onboardingStatus),
-        onboardingFee: Number(updated.onboardingFee),
-      },
-    };
+    return { ...updated, gstin: dto.gstin ?? null };
   }
 
   // ------------------------------------------------------- GST registrations
 
-  async listGstRegistrations(ctx: SellerContext) {
-    const rows = await this.prisma.sellerGstRegistration.findMany({
+  listGstRegistrations(ctx: SellerContext) {
+    return this.prisma.sellerGstRegistration.findMany({
       where: { sellerId: ctx.sellerId },
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map(mapGstRegistration);
   }
 
-  async addGstRegistration(ctx: SellerContext, dto: KycGstRegistrationDto) {
+  async addGstRegistration(
+    ctx: SellerContext,
+    dto: KycGstRegistrationDto,
+  ): Promise<MessageResult<SellerGstRegistration>> {
     const seller = await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
     const type = dto.type ?? GstRegistrationType.REGULAR;
     const existing = await this.prisma.sellerGstRegistration.findMany({
@@ -345,7 +322,7 @@ export class SellerKycService {
           ? 'GST_ENROLMENT_ADDED'
           : 'GST_DETAILS_ADDED',
       ),
-      data: mapGstRegistration(reg),
+      data: reg,
     };
   }
 
@@ -368,10 +345,7 @@ export class SellerKycService {
         },
       });
     });
-    return {
-      message: successText('GST_DETAILS_REMOVED'),
-      data: { id: reg.id.toString() },
-    };
+    return reg;
   }
 
   // --------------------------------------------------------------- documents
@@ -381,14 +355,13 @@ export class SellerKycService {
     file: UploadedFileLike | undefined,
   ) {
     await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
-    const stored = await this.storage.saveKycDocument(
-      ctx.sellerId.toString(),
-      file,
-    );
-    return { message: successText('FILE_UPLOADED'), data: stored };
+    return this.storage.saveKycDocument(ctx.sellerId.toString(), file);
   }
 
-  async saveDocument(ctx: SellerContext, dto: KycDocumentDto) {
+  async saveDocument(
+    ctx: SellerContext,
+    dto: KycDocumentDto,
+  ): Promise<MessageResult<SellerDocument>> {
     const seller = await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
     const documentType =
       DOCUMENT_TYPE_ALIASES[dto.documentType] ??
@@ -501,13 +474,16 @@ export class SellerKycService {
         unchanged ? 'DOCUMENT_ALREADY_SAVED' : 'DOCUMENT_SAVED',
         { document: label },
       ),
-      data: mapDocument(doc),
+      data: doc,
     };
   }
 
   // ------------------------------------------------------------ bank account
 
-  async saveAccount(ctx: SellerContext, dto: KycAccountDto) {
+  async saveAccount(
+    ctx: SellerContext,
+    dto: KycAccountDto,
+  ): Promise<MessageResult<SellerBankAccount>> {
     const seller = await this.sellerForEdit(
       ctx,
       SELLER_OPERATIONAL_EDIT_STATUSES,
@@ -528,7 +504,7 @@ export class SellerKycService {
     if (same)
       return {
         message: successText('BANK_ACCOUNT_ALREADY_SAVED'),
-        data: mapBankAccount(same),
+        data: same,
       };
 
     const afterApproval =
@@ -569,13 +545,16 @@ export class SellerKycService {
             hours: this.bankCoolOffHours,
           })
         : successText('BANK_ACCOUNT_SAVED'),
-      data: mapBankAccount(account),
+      data: account,
     };
   }
 
   // -------------------------------------------------------------- warehouses
 
-  async saveWarehouse(ctx: SellerContext, dto: KycWarehouseDto) {
+  async saveWarehouse(
+    ctx: SellerContext,
+    dto: KycWarehouseDto,
+  ): Promise<MessageResult<Warehouse>> {
     const seller = await this.sellerForEdit(
       ctx,
       SELLER_OPERATIONAL_EDIT_STATUSES,
@@ -647,25 +626,21 @@ export class SellerKycService {
       });
       return row;
     });
-    return {
-      message: successText('WAREHOUSE_SAVED'),
-      data: mapWarehouse(warehouse),
-    };
+    return { message: successText('WAREHOUSE_SAVED'), data: warehouse };
   }
 
-  async listWarehouses(ctx: SellerContext) {
-    const rows = await this.prisma.warehouse.findMany({
+  listWarehouses(ctx: SellerContext) {
+    return this.prisma.warehouse.findMany({
       where: { sellerId: ctx.sellerId, deletedAt: null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
-    return rows.map(mapWarehouse);
   }
 
   async updateWarehouse(
     ctx: SellerContext,
     id: bigint,
     dto: UpdateWarehouseDto,
-  ) {
+  ): Promise<MessageResult<Warehouse>> {
     const seller = await this.sellerForEdit(
       ctx,
       SELLER_OPERATIONAL_EDIT_STATUSES,
@@ -771,7 +746,7 @@ export class SellerKycService {
       : reverify
         ? successText('WAREHOUSE_UPDATED_REVERIFY')
         : successText('WAREHOUSE_UPDATED');
-    return { message, data: mapWarehouse(warehouse) };
+    return { message, data: warehouse };
   }
 
   /** Same-day program request for one verified warehouse; an admin approves it. */
@@ -831,10 +806,7 @@ export class SellerKycService {
       });
       return updated;
     });
-    return {
-      message: successText('SAME_DAY_REQUESTED'),
-      data: mapWarehouse(row),
-    };
+    return row;
   }
 
   // -------------------------------------------------------------- categories
@@ -850,12 +822,8 @@ export class SellerKycService {
     return rows
       .filter((r) => r.level === CategoryLevel.MASTER)
       .map((m) => ({
-        id: m.id.toString(),
-        name: m.name,
-        slug: m.slug,
-        children: rows
-          .filter((c) => c.parentId === m.id)
-          .map((c) => ({ id: c.id.toString(), name: c.name, slug: c.slug })),
+        ...m,
+        children: rows.filter((c) => c.parentId === m.id),
       }));
   }
 
@@ -891,15 +859,11 @@ export class SellerKycService {
       });
     });
 
-    const rows = await this.prisma.sellerCategory.findMany({
+    return this.prisma.sellerCategory.findMany({
       where: { sellerId: seller.id },
       include: { category: true },
       orderBy: { createdAt: 'asc' },
     });
-    return {
-      message: successText('CATEGORIES_SAVED'),
-      data: rows.map(mapSellerCategory),
-    };
   }
 
   // --------------------------------------------------------------- agreement
@@ -912,7 +876,7 @@ export class SellerKycService {
     ctx: SellerContext,
     dto: KycAgreementDto,
     meta: { ip?: string; userAgent?: string },
-  ) {
+  ): Promise<MessageResult<SellerAgreement>> {
     const seller = await this.getSeller(ctx);
     if (seller.onboardingStatus === SellerOnboardingStatus.REJECTED)
       throw new AppError('KYC_REJECTED');
@@ -934,7 +898,7 @@ export class SellerKycService {
     if (existing)
       return {
         message: successText('AGREEMENT_ALREADY_ACCEPTED'),
-        data: mapAgreement(existing),
+        data: existing,
       };
 
     const row = await this.prisma.$transaction(async (tx) => {
@@ -954,7 +918,7 @@ export class SellerKycService {
     });
     return {
       message: successText('AGREEMENT_ACCEPTED'),
-      data: mapAgreement(row),
+      data: row,
     };
   }
 
@@ -964,120 +928,39 @@ export class SellerKycService {
     const s = await this.snapshotOrThrow(ctx.sellerId);
     const businessType = query.businessType ?? s.seller.businessType;
     const gstType = query.gstType ?? s.gstType;
-    const header = {
-      businessType,
-      businessTypeLabel: businessType
-        ? BUSINESS_TYPE_LABEL[businessType]
-        : null,
-      gstType,
-      gstTypeLabel: gstType ? GST_TYPE_LABEL[gstType] : null,
-    };
     if (!businessType || !gstType) {
       return {
-        ...header,
+        businessType,
+        gstType,
         documents: [],
         note: 'Choose your business type and add your GST details to see the documents you need.',
       };
     }
-    const rows = await this.prisma.kycDocumentRequirement.findMany({
+    const documents = await this.prisma.kycDocumentRequirement.findMany({
       where: { businessType, gstType },
       orderBy: { id: 'asc' },
     });
-    return {
-      ...header,
-      documents: rows.map((r) => ({
-        documentType: r.documentType,
-        label: DOCUMENT_TYPE_LABEL[r.documentType],
-        isMandatory: r.isMandatory,
-        perGstRegistration: r.perGstRegistration,
-        note: r.note,
-      })),
-    };
+    return { businessType, gstType, documents };
   }
 
+  /** The onboarding snapshot's seller (with its relations), plus the computed checklist. */
   async getStatus(ctx: SellerContext) {
     const s = await this.snapshotOrThrow(ctx.sellerId);
-    const { seller } = s;
     const { checklist, steps, missingDocuments, requirementsConfigured } =
       computeChecklist(s, this.agreementVersion);
-    const events = await this.prisma.sellerOnboardingEvent.findMany({
-      where: { sellerId: seller.id },
+    const recentEvents = await this.prisma.sellerOnboardingEvent.findMany({
+      where: { sellerId: s.seller.id },
       orderBy: { createdAt: 'desc' },
       take: 10,
     });
-    const accepted =
-      seller.agreements.find(
-        (a) => a.agreementVersion === this.agreementVersion,
-      ) ?? null;
-    const registered =
-      seller.addresses.find((a) => a.addressType === 'REGISTERED') ?? null;
-    const onboardingFee = Number(seller.onboardingFee);
-
     return {
-      ...statusFields(seller.onboardingStatus),
-      canEdit: SELLER_EDITABLE_STATUSES.includes(seller.onboardingStatus),
-      sellerStatus: sellerStatusCode(seller.accountStatus),
-      status: sellerStatusCode(seller.accountStatus),
-      accountStatus: seller.accountStatus,
-      decisionReason: seller.decisionReason,
-      onboardingFee,
-      profile: {
-        legalName: seller.legalName,
-        displayName: seller.displayName,
-        email: seller.email,
-        phone: seller.phone,
-        businessType: seller.businessType,
-        businessTypeLabel: seller.businessType
-          ? BUSINESS_TYPE_LABEL[seller.businessType]
-          : null,
-        category: seller.sellerCategories[0]?.category.name ?? null,
-        panNumber: seller.pan ?? '',
-        gstin: seller.gstRegistrations.find((g) => g.gstin)?.gstin ?? '',
-        onboardingFee,
-        registeredAddress: registered && {
-          addressLine1: registered.addressLine1,
-          addressLine2: registered.addressLine2,
-          city: registered.city,
-          state: registered.state,
-          pincode: registered.pincode,
-        },
-      },
+      ...s.seller,
       checklist,
       steps,
       requirementsConfigured,
       missingDocuments,
-      gstRegistrations: seller.gstRegistrations.map(mapGstRegistration),
-      documents: seller.documents.map(mapDocument),
-      bankAccount: seller.bankAccounts[0]
-        ? mapBankAccount(seller.bankAccounts[0])
-        : null,
-      bankAccounts: seller.bankAccounts.map(mapBankAccount),
-      warehouses: seller.warehouses.map(mapWarehouse),
-      // Old response shape: warehouses used to be seller_addresses rows.
-      addresses: seller.warehouses.map((w) => ({
-        id: w.id.toString(),
-        warehouseName: w.name,
-        addressType: 'WAREHOUSE',
-        addressLine1: w.addressLine1,
-        city: w.city,
-        state: w.state,
-        pincode: w.pincode,
-      })),
-      categories: seller.sellerCategories.map(mapSellerCategory),
-      agreement: {
-        requiredVersion: this.agreementVersion,
-        accepted: Boolean(accepted),
-        acceptedAt: accepted?.acceptedAt ?? null,
-      },
-      recentEvents: events.map((e) => ({
-        id: e.id.toString(),
-        eventType: e.eventType,
-        fromStatus: e.fromStatus,
-        toStatus: e.toStatus,
-        newStatus: e.toStatus,
-        reason: e.reason,
-        createdAt: e.createdAt,
-      })),
+      requiredAgreementVersion: this.agreementVersion,
+      recentEvents,
     };
   }
 
@@ -1132,10 +1015,7 @@ export class SellerKycService {
       });
     });
 
-    return {
-      message: successText('KYC_SUBMITTED'),
-      data: statusFields(SellerOnboardingStatus.SUBMITTED),
-    };
+    return { onboardingStatus: SellerOnboardingStatus.SUBMITTED };
   }
 
   /**
@@ -1181,7 +1061,10 @@ export class SellerKycService {
    * Withdraws a current, not-yet-verified document while KYC is editable. The row and the file
    * are kept for the audit trail (is_current = false); the checklist will ask for it again.
    */
-  async removeDocument(ctx: SellerContext, ref: string) {
+  async removeDocument(
+    ctx: SellerContext,
+    ref: string,
+  ): Promise<MessageResult<SellerDocument>> {
     await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
     const doc = await this.findOwnCurrentDocument(ctx, ref);
     const label = documentLabel(doc.documentType);
@@ -1206,7 +1089,7 @@ export class SellerKycService {
     });
     return {
       message: successText('DOCUMENT_REMOVED', { document: label }),
-      data: { id: doc.id.toString(), documentType: doc.documentType },
+      data: doc,
     };
   }
 

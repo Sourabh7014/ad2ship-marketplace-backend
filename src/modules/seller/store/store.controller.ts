@@ -6,29 +6,37 @@ import {
 } from '@/common/auth/permissions.guard';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ResponseBuilder } from '@/common/utils/response-builder';
 import { SellerJwtAuthGuard } from '../auth/jwt-auth.guard';
 import { UpdateStoreSettingsDto } from './dto/update-store-settings.dto';
+import { StoreSettingsResource } from './store.resource';
 import { SellerStoreService } from './store.service';
 
 /** Store-level preferences (notification switches). Any team member can read; changing needs permission. */
-@Controller('seller-api/store')
+@Controller('store')
 @UseGuards(SellerJwtAuthGuard, PermissionsGuard)
 export class SellerStoreController {
   constructor(private readonly store: SellerStoreService) {}
 
   @Get('settings')
   @SuccessMessage('STORE_SETTINGS_LOADED')
-  getSettings(@CurrentUser() user: AuthenticatedSellerUser) {
-    return this.store.getSettings(BigInt(user.seller.id));
+  async getSettings(@CurrentUser() user: AuthenticatedSellerUser) {
+    const row = await this.store.getSettings(BigInt(user.seller.id));
+    return ResponseBuilder.success({
+      settings: StoreSettingsResource.transform(row),
+    });
   }
 
   @Patch('settings')
   @RequirePermissions('store.settings.manage')
   @SuccessMessage('STORE_SETTINGS_SAVED')
-  updateSettings(
+  async updateSettings(
     @CurrentUser() user: AuthenticatedSellerUser,
     @Body() dto: UpdateStoreSettingsDto,
   ) {
-    return this.store.updateSettings(BigInt(user.seller.id), dto);
+    const row = await this.store.updateSettings(BigInt(user.seller.id), dto);
+    return ResponseBuilder.success({
+      settings: StoreSettingsResource.transform(row),
+    });
   }
 }

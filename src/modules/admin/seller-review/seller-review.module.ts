@@ -21,6 +21,14 @@ import {
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { parseId } from '@/common/utils/ids';
+import { ResponseBuilder } from '@/common/utils/response-builder';
+import {
+  BankAccountResource,
+  DocumentResource,
+  GstRegistrationResource,
+  SellerCategoryResource,
+  WarehouseResource,
+} from '@/modules/seller/kyc/kyc.resource';
 import { AdminAuthModule } from '../auth/admin-auth.module';
 import { AdminJwtAuthGuard } from '../auth/admin-jwt.strategy';
 import { AdminContext, SellerReviewService } from './seller-review.service';
@@ -35,6 +43,15 @@ import {
   ServiceAreasDto,
   VerificationDecisionDto,
 } from './dto';
+import {
+  AdminSellerDetailResource,
+  AdminSellerListItemResource,
+  AdminSellerStatusResource,
+  AdminWarehouseResource,
+  RevealedBankAccountResource,
+  ServiceAreaResource,
+  ServiceAreaSummaryResource,
+} from './seller-review.resource';
 
 const AdminAccess = (...permissions: string[]) =>
   applyDecorators(
@@ -51,22 +68,31 @@ const adminContext = (admin: AuthenticatedAdminUser): AdminContext => ({
  * Approver (seller.kyc.approve): final approve / reject.
  * Routes without @SuccessMessage build a specific message in the service (e.g. "PAN card verified.").
  */
-@Controller('admin-api/sellers')
+@Controller('sellers')
 export class AdminSellerReviewController {
   constructor(private readonly review: SellerReviewService) {}
 
+  /** ?page &limit &onboardingStatus &q — `data.sellers` with `meta` / `link` for paging. */
   @AdminAccess('seller.kyc.read')
   @Get()
   @SuccessMessage('SELLERS_LOADED')
-  list(@Query() query: ListSellersQueryDto) {
-    return this.review.listSellers(query);
+  async list(@Query() query: ListSellersQueryDto) {
+    const { data, meta } = await this.review.listSellers(query);
+    return ResponseBuilder.asSuccess()
+      .withPagination(
+        AdminSellerListItemResource.collection(data),
+        meta,
+        'sellers',
+      )
+      .build();
   }
 
   @AdminAccess('seller.kyc.read')
   @Get(':id')
   @SuccessMessage('SELLER_LOADED')
-  detail(@Param('id') id: string) {
-    return this.review.getSellerDetail(parseId(id));
+  async detail(@Param('id') id: string) {
+    const detail = await this.review.getSellerDetail(parseId(id));
+    return ResponseBuilder.success(AdminSellerDetailResource.transform(detail));
   }
 
   @AdminAccess('seller.kyc.read')
@@ -87,15 +113,18 @@ export class AdminSellerReviewController {
   @Post(':id/bank-accounts/:bankAccountId/reveal')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('BANK_NUMBER_SHOWN')
-  revealBankAccount(
+  async revealBankAccount(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Param('bankAccountId') bankAccountId: string,
   ) {
-    return this.review.revealBankAccountNumber(
+    const account = await this.review.revealBankAccountNumber(
       adminContext(admin),
       parseId(id),
       parseId(bankAccountId, 'bankAccountId'),
+    );
+    return ResponseBuilder.success(
+      RevealedBankAccountResource.transform(account),
     );
   }
 
@@ -103,78 +132,95 @@ export class AdminSellerReviewController {
   @Post(':id/start-review')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('REVIEW_STARTED')
-  startReview(
+  async startReview(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
   ) {
-    return this.review.startReview(adminContext(admin), parseId(id));
+    const status = await this.review.startReview(
+      adminContext(admin),
+      parseId(id),
+    );
+    return ResponseBuilder.success(AdminSellerStatusResource.transform(status));
   }
 
   @AdminAccess('seller.kyc.review')
   @Post(':id/documents/:documentId/verify')
   @HttpCode(HttpStatus.OK)
-  verifyDocument(
+  async verifyDocument(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Param('documentId') documentId: string,
     @Body() dto: VerificationDecisionDto,
   ) {
-    return this.review.verifyDocument(
+    const { message, data } = await this.review.verifyDocument(
       adminContext(admin),
       parseId(id),
       parseId(documentId, 'documentId'),
       dto,
     );
+    return ResponseBuilder.success(DocumentResource.transform(data), message);
   }
 
   @AdminAccess('seller.kyc.review')
   @Post(':id/bank-accounts/:bankAccountId/verify')
   @HttpCode(HttpStatus.OK)
-  verifyBankAccount(
+  async verifyBankAccount(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Param('bankAccountId') bankAccountId: string,
     @Body() dto: VerificationDecisionDto,
   ) {
-    return this.review.verifyBankAccount(
+    const { message, data } = await this.review.verifyBankAccount(
       adminContext(admin),
       parseId(id),
       parseId(bankAccountId, 'bankAccountId'),
       dto,
+    );
+    return ResponseBuilder.success(
+      BankAccountResource.transform(data),
+      message,
     );
   }
 
   @AdminAccess('seller.kyc.review')
   @Post(':id/gst-registrations/:gstId/verify')
   @HttpCode(HttpStatus.OK)
-  verifyGst(
+  async verifyGst(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Param('gstId') gstId: string,
     @Body() dto: VerificationDecisionDto,
   ) {
-    return this.review.verifyGstRegistration(
+    const { message, data } = await this.review.verifyGstRegistration(
       adminContext(admin),
       parseId(id),
       parseId(gstId, 'gstId'),
       dto,
+    );
+    return ResponseBuilder.success(
+      GstRegistrationResource.transform(data),
+      message,
     );
   }
 
   @AdminAccess('seller.kyc.review')
   @Post(':id/categories/:sellerCategoryId/decision')
   @HttpCode(HttpStatus.OK)
-  decideCategory(
+  async decideCategory(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Param('sellerCategoryId') sellerCategoryId: string,
     @Body() dto: CategoryDecisionDto,
   ) {
-    return this.review.decideCategory(
+    const { message, data } = await this.review.decideCategory(
       adminContext(admin),
       parseId(id),
       parseId(sellerCategoryId, 'sellerCategoryId'),
       dto,
+    );
+    return ResponseBuilder.success(
+      SellerCategoryResource.transform(data),
+      message,
     );
   }
 
@@ -182,73 +228,112 @@ export class AdminSellerReviewController {
   @Post(':id/request-correction')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('CORRECTION_REQUESTED')
-  requestCorrection(
+  async requestCorrection(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Body() dto: ReasonDto,
   ) {
-    return this.review.requestCorrection(adminContext(admin), parseId(id), dto);
+    const status = await this.review.requestCorrection(
+      adminContext(admin),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(AdminSellerStatusResource.transform(status));
   }
 
   @AdminAccess('seller.kyc.approve')
   @Post(':id/approve')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('SELLER_APPROVED')
-  approve(
+  async approve(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Body() dto: OptionalReasonDto,
   ) {
-    return this.review.approve(adminContext(admin), parseId(id), dto);
+    const status = await this.review.approve(
+      adminContext(admin),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(AdminSellerStatusResource.transform(status));
   }
 
   @AdminAccess('seller.kyc.approve')
   @Post(':id/reject')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('SELLER_REJECTED')
-  reject(
+  async reject(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Body() dto: ReasonDto,
   ) {
-    return this.review.reject(adminContext(admin), parseId(id), dto);
+    const status = await this.review.reject(
+      adminContext(admin),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(AdminSellerStatusResource.transform(status));
   }
 }
 
 /** Same-day program approvals and the pincode coverage of each warehouse. */
-@Controller('admin-api/warehouses')
+@Controller('warehouses')
 export class AdminWarehouseController {
   constructor(private readonly ops: SameDayOpsService) {}
 
+  /** ?page &limit &sameDayStatus — `data.warehouses` with `meta` / `link` for paging. */
   @AdminAccess('warehouse.same_day.manage')
   @Get()
   @SuccessMessage('WAREHOUSES_LOADED')
-  list(@Query() query: ListWarehousesQueryDto) {
-    return this.ops.listWarehouses(query);
+  async list(@Query() query: ListWarehousesQueryDto) {
+    const { data, meta } = await this.ops.listWarehouses(query);
+    return ResponseBuilder.asSuccess()
+      .withPagination(
+        AdminWarehouseResource.collection(data),
+        meta,
+        'warehouses',
+      )
+      .build();
   }
 
   @AdminAccess('warehouse.same_day.manage')
   @Post(':id/same-day-decision')
   @HttpCode(HttpStatus.OK)
-  decide(
+  async decide(
     @CurrentUser() admin: AuthenticatedAdminUser,
     @Param('id') id: string,
     @Body() dto: SameDayDecisionDto,
   ) {
-    return this.ops.decide(adminContext(admin), parseId(id), dto);
+    const { message, data } = await this.ops.decide(
+      adminContext(admin),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
   @AdminAccess('warehouse.same_day.manage')
   @Get(':id/service-areas')
   @SuccessMessage('SERVICE_AREAS_LOADED')
-  serviceAreas(@Param('id') id: string) {
-    return this.ops.listServiceAreas(parseId(id));
+  async serviceAreas(@Param('id') id: string) {
+    const rows = await this.ops.listServiceAreas(parseId(id));
+    return ResponseBuilder.success(ServiceAreaResource.collection(rows));
   }
 
   @AdminAccess('warehouse.same_day.manage')
   @Put(':id/service-areas')
-  replaceServiceAreas(@Param('id') id: string, @Body() dto: ServiceAreasDto) {
-    return this.ops.replaceServiceAreas(parseId(id), dto);
+  async replaceServiceAreas(
+    @Param('id') id: string,
+    @Body() dto: ServiceAreasDto,
+  ) {
+    const { message, data } = await this.ops.replaceServiceAreas(
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(
+      ServiceAreaSummaryResource.transform(data),
+      message,
+    );
   }
 }
 

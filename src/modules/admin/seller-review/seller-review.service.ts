@@ -6,34 +6,30 @@ import {
   NodeStatus,
   OnboardingEventType,
   Prisma,
+  Seller,
+  SellerBankAccount,
+  SellerDocument,
+  SellerGstRegistration,
   SellerOnboardingStatus,
   VerificationStatus,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { FieldEncryptionService } from '@/common/crypto/field-encryption.service';
 import { KycFileStorageService } from '@/common/storage/kyc-file-storage.service';
-import { ONBOARDING_STATUS_CODE } from '@/common/enums/legacy-status-codes';
 import { AppError } from '@/common/messages/app-error';
-import { SuccessKey, successText } from '@/common/messages/catalog';
+import { successText } from '@/common/messages/catalog';
 import {
-  BUSINESS_TYPE_LABEL,
-  GST_TYPE_LABEL,
-  ONBOARDING_EVENT_LABEL,
   ONBOARDING_STATUS_LABEL,
   documentLabel,
 } from '@/common/messages/labels';
 import { nameMatchScore, stateName } from '@/common/utils/india';
+import { paginate } from '@/common/utils/paginate';
+import { MessageResult } from '@/common/utils/response-builder';
 import {
   DEFAULT_AGREEMENT_VERSION,
   approvalBlockers,
   computeChecklist,
   loadOnboardingSnapshot,
-  mapAgreement,
-  mapBankAccount,
-  mapDocument,
-  mapGstRegistration,
-  mapSellerCategory,
-  mapWarehouse,
 } from '@/modules/seller/kyc/onboarding-snapshot';
 import {
   CategoryDecisionDto,
@@ -47,21 +43,20 @@ export interface AdminContext {
   userId: bigint;
 }
 
+type SellerCategoryWithCategory = Prisma.SellerCategoryGetPayload<{
+  include: { category: true };
+}>;
+
 const IN_REVIEW: SellerOnboardingStatus[] = [
   SellerOnboardingStatus.SUBMITTED,
   SellerOnboardingStatus.UNDER_REVIEW,
 ];
 
-const statusFields = (status: SellerOnboardingStatus) => ({
-  onboardingStatus: status,
-  onboardingStatusLabel: ONBOARDING_STATUS_LABEL[status],
-  onboardingStatusCode: ONBOARDING_STATUS_CODE[status],
-});
-
 /**
  * Admin side of seller onboarding. Reviewers (seller.kyc.review) verify each item;
  * approvers (seller.kyc.approve) take the final APPROVE / REJECT decision.
  * Every action writes a SellerOnboardingEvent (and a KycVerification for checks).
+ * Returns rows / plain objects; the controller shapes them with ./seller-review.resource.ts.
  */
 @Injectable()
 export class SellerReviewService {
@@ -84,9 +79,7 @@ export class SellerReviewService {
 
   // ------------------------------------------------------------------- reads
 
-  async listSellers(query: ListSellersQueryDto) {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+  listSellers(query: ListSellersQueryDto) {
     const q = query.q;
     const where: Prisma.SellerWhereInput = {
       deletedAt: null,
@@ -105,38 +98,17 @@ export class SellerReviewService {
           }
         : {}),
     };
-    const [total, rows] = await Promise.all([
-      this.prisma.seller.count({ where }),
-      this.prisma.seller.findMany({
+    return paginate<Seller>(
+      this.prisma.seller,
+      {
         where,
         orderBy: [
           { submittedAt: { sort: 'asc', nulls: 'last' } },
           { id: 'asc' },
         ], // oldest submission first
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-    ]);
-    return {
-      data: rows.map((s) => ({
-        id: s.id.toString(),
-        legalName: s.legalName,
-        displayName: s.displayName,
-        email: s.email,
-        phone: s.phone,
-        businessType: s.businessType,
-        businessTypeLabel: s.businessType
-          ? BUSINESS_TYPE_LABEL[s.businessType]
-          : null,
-        pan: s.pan,
-        ...statusFields(s.onboardingStatus),
-        accountStatus: s.accountStatus,
-        riskLevel: s.riskLevel,
-        submittedAt: s.submittedAt,
-        createdAt: s.createdAt,
-      })),
-      meta: { page, limit, total },
-    };
+      },
+      { page: query.page, per_page: query.limit ?? 20 },
+    );
   }
 
   async getSellerDetail(sellerId: bigint) {
@@ -174,75 +146,26 @@ export class SellerReviewService {
       s,
       this.agreementVersion,
     );
-    const registered =
-      seller.addresses.find((a) => a.addressType === 'REGISTERED') ?? null;
 
     return {
-      seller: {
-        id: seller.id.toString(),
-        legalName: seller.legalName,
-        displayName: seller.displayName,
-        slug: seller.slug,
-        email: seller.email,
-        phone: seller.phone,
-        businessType: seller.businessType,
-        businessTypeLabel: seller.businessType
-          ? BUSINESS_TYPE_LABEL[seller.businessType]
-          : null,
-        gstType: s.gstType,
-        gstTypeLabel: s.gstType ? GST_TYPE_LABEL[s.gstType] : null,
-        pan: seller.pan,
-        accountStatus: seller.accountStatus,
-        ...statusFields(seller.onboardingStatus),
-        riskLevel: seller.riskLevel,
-        submittedAt: seller.submittedAt,
-        approvedAt: seller.approvedAt,
-        decidedAt: seller.decidedAt,
-        decisionReason: seller.decisionReason,
-        createdAt: seller.createdAt,
-        registeredAddress: registered && {
-          addressLine1: registered.addressLine1,
-          addressLine2: registered.addressLine2,
-          city: registered.city,
-          state: registered.state,
-          pincode: registered.pincode,
-        },
-      },
-      owner: owner && {
-        id: owner.user.id.toString(),
-        name: owner.user.name,
-        email: owner.user.email,
-        phone: owner.user.phone,
-      },
+      seller: { ...seller, gstType: s.gstType },
+      owner: owner?.user ?? null,
       checklist,
       steps,
       missingDocuments,
       approvalBlockers: approvalBlockers(s, this.agreementVersion),
-      gstRegistrations: seller.gstRegistrations.map(mapGstRegistration),
-      documents: {
-        current: seller.documents.map(mapDocument),
-        history: history.map(mapDocument),
-      },
+      gstRegistrations: seller.gstRegistrations,
+      documents: { current: seller.documents, history },
       bankAccounts: seller.bankAccounts.map((b) => ({
-        ...mapBankAccount(b),
+        ...b,
         sameAccountUsedBySellerIds: sameAccountElsewhere
           .filter((d) => d.accountNumberHash === b.accountNumberHash)
-          .map((d) => d.sellerId.toString()),
+          .map((d) => d.sellerId),
       })),
-      warehouses: seller.warehouses.map(mapWarehouse),
-      categories: seller.sellerCategories.map(mapSellerCategory),
-      agreements: seller.agreements.map(mapAgreement),
-      events: events.map((e) => ({
-        id: e.id.toString(),
-        eventType: e.eventType,
-        eventLabel: ONBOARDING_EVENT_LABEL[e.eventType],
-        fromStatus: e.fromStatus,
-        toStatus: e.toStatus,
-        actorId: e.actorId?.toString() ?? null,
-        reason: e.reason,
-        metadata: e.metadata,
-        createdAt: e.createdAt,
-      })),
+      warehouses: seller.warehouses,
+      categories: seller.sellerCategories,
+      agreements: seller.agreements,
+      events,
     };
   }
 
@@ -285,15 +208,7 @@ export class SellerReviewService {
         },
       },
     });
-    return {
-      message: successText('BANK_NUMBER_SHOWN'),
-      data: {
-        bankAccountId: account.id.toString(),
-        accountNumber,
-        ifscCode: account.ifscCode,
-        beneficiaryName: account.beneficiaryName,
-      },
-    };
+    return { ...account, accountNumber };
   }
 
   // ----------------------------------------------------------- item reviews
@@ -303,7 +218,7 @@ export class SellerReviewService {
     sellerId: bigint,
     documentId: bigint,
     dto: VerificationDecisionDto,
-  ) {
+  ): Promise<MessageResult<SellerDocument>> {
     await this.sellerIn(sellerId, IN_REVIEW);
     const reason = this.reasonFor(dto.status, dto.reason);
     const doc = await this.prisma.sellerDocument.findFirst({
@@ -357,7 +272,7 @@ export class SellerReviewService {
         dto.status === 'VERIFIED' ? 'DOCUMENT_VERIFIED' : 'DOCUMENT_REJECTED',
         { document },
       ),
-      data: mapDocument(updated),
+      data: updated,
     };
   }
 
@@ -366,7 +281,7 @@ export class SellerReviewService {
     sellerId: bigint,
     bankAccountId: bigint,
     dto: VerificationDecisionDto,
-  ) {
+  ): Promise<MessageResult<SellerBankAccount>> {
     // Bank changes after approval are verified here too.
     const seller = await this.sellerIn(sellerId, [
       ...IN_REVIEW,
@@ -469,7 +384,7 @@ export class SellerReviewService {
               hours: this.bankCoolOffHours,
             })
           : successText('BANK_ACCOUNT_VERIFIED');
-    return { message, data: mapBankAccount(updated) };
+    return { message, data: updated };
   }
 
   async verifyGstRegistration(
@@ -477,7 +392,7 @@ export class SellerReviewService {
     sellerId: bigint,
     gstId: bigint,
     dto: VerificationDecisionDto,
-  ) {
+  ): Promise<MessageResult<SellerGstRegistration>> {
     await this.sellerIn(sellerId, IN_REVIEW);
     const reason = this.reasonFor(dto.status, dto.reason);
     const reg = await this.prisma.sellerGstRegistration.findFirst({
@@ -522,7 +437,7 @@ export class SellerReviewService {
       message: successText(
         dto.status === 'VERIFIED' ? 'GST_VERIFIED' : 'GST_REJECTED',
       ),
-      data: mapGstRegistration(updated),
+      data: updated,
     };
   }
 
@@ -531,7 +446,7 @@ export class SellerReviewService {
     sellerId: bigint,
     sellerCategoryId: bigint,
     dto: CategoryDecisionDto,
-  ) {
+  ): Promise<MessageResult<SellerCategoryWithCategory>> {
     await this.sellerIn(sellerId, [
       ...IN_REVIEW,
       SellerOnboardingStatus.APPROVED,
@@ -571,7 +486,7 @@ export class SellerReviewService {
         dto.status === 'APPROVED' ? 'CATEGORY_APPROVED' : 'CATEGORY_REJECTED',
         { category: updated.category.name },
       ),
-      data: mapSellerCategory(updated),
+      data: updated,
     };
   }
 
@@ -584,7 +499,6 @@ export class SellerReviewService {
       [SellerOnboardingStatus.SUBMITTED],
       SellerOnboardingStatus.UNDER_REVIEW,
       'REVIEW_STARTED',
-      'REVIEW_STARTED',
       {},
     );
   }
@@ -595,7 +509,6 @@ export class SellerReviewService {
       sellerId,
       IN_REVIEW,
       SellerOnboardingStatus.NEEDS_CORRECTION,
-      'CORRECTION_REQUESTED',
       'CORRECTION_REQUESTED',
       {
         reason: dto.reason,
@@ -610,7 +523,6 @@ export class SellerReviewService {
       IN_REVIEW,
       SellerOnboardingStatus.REJECTED,
       'REJECTED',
-      'SELLER_REJECTED',
       { reason: dto.reason },
     );
   }
@@ -638,7 +550,6 @@ export class SellerReviewService {
       [SellerOnboardingStatus.UNDER_REVIEW],
       SellerOnboardingStatus.APPROVED,
       'APPROVED',
-      'SELLER_APPROVED',
       {
         reason: dto.reason,
         extraData: { approvedAt: s.seller.approvedAt ?? new Date() },
@@ -668,7 +579,6 @@ export class SellerReviewService {
     from: SellerOnboardingStatus[],
     to: SellerOnboardingStatus,
     eventType: OnboardingEventType,
-    successKey: SuccessKey,
     opts: {
       reason?: string;
       extraData?: Prisma.SellerUpdateManyMutationInput;
@@ -696,10 +606,7 @@ export class SellerReviewService {
         reason: opts.reason,
       });
     });
-    return {
-      message: successText(successKey),
-      data: { sellerId: sellerId.toString(), ...statusFields(to) },
-    };
+    return { sellerId, onboardingStatus: to };
   }
 
   private async sellerIn(sellerId: bigint, allowed: SellerOnboardingStatus[]) {

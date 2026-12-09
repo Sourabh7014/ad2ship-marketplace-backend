@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
-  AccountType,
   SellerAccountStatus,
   SellerOnboardingStatus,
   UserStatus,
@@ -49,12 +48,14 @@ export class SellerAuthService {
     // email is lower-cased and phone normalised to 10 digits by the DTO.
     const { email, phone } = dto;
     const [existingUser, existingSeller, ownerRole] = await Promise.all([
-      this.prisma.user.findFirst({
-        where: { OR: [{ email }, { phone }] },
+      this.prisma.sellerUser.findFirst({
+        where: { OR: [{ email }, { mobile: phone }] },
         select: { id: true },
       }),
       this.prisma.seller.findUnique({ where: { email }, select: { id: true } }),
-      this.prisma.role.findUnique({ where: { code: SELLER_OWNER_ROLE_CODE } }),
+      this.prisma.sellerRole.findUnique({
+        where: { code: SELLER_OWNER_ROLE_CODE },
+      }),
     ]);
     if (existingUser || existingSeller) throw new AppError('ACCOUNT_EXISTS');
     if (!ownerRole) {
@@ -67,77 +68,68 @@ export class SellerAuthService {
     const displayName = dto.displayName || dto.name;
     const legalName = dto.legalName || dto.name;
     const slug = await this.uniqueSlug(displayName);
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const password = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
 
     const member = await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          accountType: AccountType.SELLER,
-          name: dto.name,
-          email,
-          phone,
-          passwordHash,
-        },
-      });
       const seller = await tx.seller.create({
         data: { legalName, displayName, slug, email, phone },
+      });
+      const owner = await tx.sellerUser.create({
+        data: {
+          sellerId: seller.id,
+          roleId: ownerRole.id,
+          isOwner: true,
+          name: dto.name,
+          email,
+          mobile: phone,
+          password,
+        },
+        include: sellerMemberInclude,
       });
       await tx.sellerOnboardingEvent.create({
         data: {
           sellerId: seller.id,
           eventType: 'REGISTERED',
           toStatus: SellerOnboardingStatus.DRAFT,
-          actorId: user.id,
+          actorId: owner.id,
           reason: 'Seller account created',
         },
       });
-      return tx.sellerUser.create({
-        data: {
-          sellerId: seller.id,
-          userId: user.id,
-          roleId: ownerRole.id,
-          isOwner: true,
-        },
-        include: sellerMemberInclude,
-      });
+      return owner;
     });
 
     return { token: this.signToken(member), member };
   }
 
   async login(dto: SellerLoginDto): Promise<SellerSession> {
-    const user = await this.prisma.user.findUnique({
+    const member = await this.prisma.sellerUser.findUnique({
       where: { email: dto.email },
-      include: { sellerUser: { include: sellerMemberInclude } },
+      include: sellerMemberInclude,
     });
 
     const passwordOk = await bcrypt.compare(
       dto.password,
-      user?.passwordHash ?? this.dummyHash,
+      member?.password ?? this.dummyHash,
     );
-    if (!user || !passwordOk || user.deletedAt)
+    if (!member || !passwordOk || member.softDelete || member.deletedAt)
       throw new AppError('INVALID_CREDENTIALS');
-    if (user.accountType !== AccountType.SELLER || !user.sellerUser)
-      throw new AppError('NOT_A_SELLER_LOGIN');
-    if (user.status !== UserStatus.ACTIVE || !user.sellerUser.isActive)
+    if (member.status !== UserStatus.ACTIVE)
       throw new AppError('ACCOUNT_INACTIVE');
-
-    const member = user.sellerUser;
     if (member.seller.deletedAt) throw new AppError('SELLER_CLOSED');
     if (member.seller.accountStatus !== SellerAccountStatus.ACTIVE)
       throw new AppError('SELLER_SUSPENDED');
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
+    await this.prisma.sellerUser.update({
+      where: { id: member.id },
+      data: { lastLogin: new Date() },
     });
 
     return { token: this.signToken(member), member };
   }
 
   /** The member row, plus the first GSTIN and category (shaped by SellerMeResource). */
-  async getMe(userId: string) {
-    const member = await this.loadMember(userId);
+  async getMe(memberId: string) {
+    const member = await this.loadMember(memberId);
     const [gst, category] = await Promise.all([
       this.prisma.sellerGstRegistration.findFirst({
         where: { sellerId: member.sellerId, gstin: { not: null } },
@@ -158,12 +150,12 @@ export class SellerAuthService {
   }
 
   /**
-   * name / phone → the logged-in user; displayName → the store.
+   * name / phone → the logged-in seller user; displayName → the store.
    * The owner's phone also becomes the store contact number, and only the owner may change
    * the store email (login email never changes here).
    */
-  async updateMe(userId: string, dto: UpdateProfileDto) {
-    const member = await this.loadMember(userId);
+  async updateMe(memberId: string, dto: UpdateProfileDto) {
+    const member = await this.loadMember(memberId);
     const storeEmail =
       dto.email && dto.email !== member.seller.email.toLowerCase()
         ? dto.email
@@ -177,9 +169,9 @@ export class SellerAuthService {
       });
       if (taken) throw new AppError('STORE_EMAIL_IN_USE', { field: 'email' });
     }
-    if (dto.phone && dto.phone !== member.user.phone) {
-      const taken = await this.prisma.user.findFirst({
-        where: { phone: dto.phone, id: { not: member.userId } },
+    if (dto.phone && dto.phone !== member.mobile) {
+      const taken = await this.prisma.sellerUser.findFirst({
+        where: { mobile: dto.phone, id: { not: member.id } },
         select: { id: true },
       });
       if (taken)
@@ -191,11 +183,11 @@ export class SellerAuthService {
 
     await this.prisma.$transaction(async (tx) => {
       if (dto.name || dto.phone) {
-        await tx.user.update({
-          where: { id: member.userId },
+        await tx.sellerUser.update({
+          where: { id: member.id },
           data: {
             ...(dto.name ? { name: dto.name } : {}),
-            ...(dto.phone ? { phone: dto.phone } : {}),
+            ...(dto.phone ? { mobile: dto.phone } : {}),
           },
         });
       }
@@ -211,34 +203,37 @@ export class SellerAuthService {
         });
       }
     });
-    return this.getMe(userId);
+    return this.getMe(memberId);
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+  async changePassword(
+    memberId: string,
+    dto: ChangePasswordDto,
+  ): Promise<void> {
+    const member = await this.prisma.sellerUser.findUnique({
+      where: { id: memberId },
     });
-    if (!user) throw new AppError('SESSION_INVALID');
-    if (!(await bcrypt.compare(dto.oldPassword, user.passwordHash))) {
+    if (!member) throw new AppError('SESSION_INVALID');
+    if (!(await bcrypt.compare(dto.oldPassword, member.password))) {
       throw new AppError('WRONG_CURRENT_PASSWORD', { field: 'oldPassword' });
     }
     if (dto.oldPassword === dto.newPassword)
       throw new AppError('SAME_PASSWORD', { field: 'newPassword' });
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
+    await this.prisma.sellerUser.update({
+      where: { id: member.id },
+      data: { password: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
     });
   }
 
   async checkOldPassword(
-    userId: string,
+    memberId: string,
     dto: CheckOldPasswordDto,
   ): Promise<MessageResult<{ valid: boolean }>> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+    const member = await this.prisma.sellerUser.findUnique({
+      where: { id: memberId },
     });
-    const valid = user
-      ? await bcrypt.compare(dto.password, user.passwordHash)
+    const valid = member
+      ? await bcrypt.compare(dto.password, member.password)
       : false;
     return {
       message: successText(
@@ -250,9 +245,11 @@ export class SellerAuthService {
 
   // ---------------------------------------------------------------------------
 
-  private async loadMember(userId: string): Promise<SellerMemberWithRelations> {
+  private async loadMember(
+    memberId: string,
+  ): Promise<SellerMemberWithRelations> {
     const member = await this.prisma.sellerUser.findUnique({
-      where: { userId: userId },
+      where: { id: memberId },
       include: sellerMemberInclude,
     });
     if (!member) throw new AppError('SESSION_INVALID');
@@ -261,9 +258,9 @@ export class SellerAuthService {
 
   private signToken(member: SellerMemberWithRelations): string {
     return this.jwtService.sign({
-      sub: member.userId.toString(),
-      email: member.user.email,
-      sellerId: member.sellerId.toString(),
+      sub: member.id,
+      email: member.email,
+      sellerId: member.sellerId,
       role: member.role.code,
     });
   }

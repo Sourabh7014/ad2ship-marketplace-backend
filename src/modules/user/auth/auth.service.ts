@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import {
-  Customer,
-  CustomerStatus,
-  OtpChannel,
-  OtpPurpose,
-} from '@prisma/client';
+import { OtpChannel, OtpPurpose, User, UserStatus } from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
 import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
@@ -34,7 +29,7 @@ export interface CustomerSession {
   countryCode: string;
   isNewUser: boolean;
   token: string;
-  user: Customer;
+  user: User;
 }
 
 /** SHA-256 of a bearer token — sessions are looked up by hash, the token itself is never stored. */
@@ -63,7 +58,7 @@ export class UserAuthService {
   async sendOtp(dto: SendOtpDto) {
     const phone = dto.phone;
     const since = new Date(Date.now() - OTP_SEND_WINDOW_MINUTES * 60_000);
-    const recent = await this.prisma.otpCode.count({
+    const recent = await this.prisma.otp.count({
       where: {
         destination: phone,
         purpose: OtpPurpose.LOGIN,
@@ -78,7 +73,7 @@ export class UserAuthService {
     const code = this.otp.newCode();
     await this.prisma.$transaction([
       // Only the newest code is valid.
-      this.prisma.otpCode.updateMany({
+      this.prisma.otp.updateMany({
         where: {
           destination: phone,
           purpose: OtpPurpose.LOGIN,
@@ -86,7 +81,7 @@ export class UserAuthService {
         },
         data: { consumedAt: new Date() },
       }),
-      this.prisma.otpCode.create({
+      this.prisma.otp.create({
         data: {
           channel: OtpChannel.SMS,
           destination: phone,
@@ -98,7 +93,7 @@ export class UserAuthService {
     ]);
     await this.otp.deliver(phone, code);
 
-    const existing = await this.prisma.customer.findUnique({
+    const existing = await this.prisma.user.findUnique({
       where: { phone },
       select: { id: true },
     });
@@ -125,7 +120,7 @@ export class UserAuthService {
     meta: ClientMeta,
   ): Promise<MessageResult<CustomerSession>> {
     const phone = dto.phone;
-    const row = await this.prisma.otpCode.findFirst({
+    const row = await this.prisma.otp.findFirst({
       where: {
         destination: phone,
         purpose: OtpPurpose.LOGIN,
@@ -138,7 +133,7 @@ export class UserAuthService {
       throw new AppError('OTP_ATTEMPTS_EXCEEDED');
 
     if (!this.otpMatches(row.codeHash, phone, dto.otp)) {
-      await this.prisma.otpCode.update({
+      await this.prisma.otp.update({
         where: { id: row.id },
         data: { attempts: { increment: 1 } },
       });
@@ -151,22 +146,22 @@ export class UserAuthService {
     }
 
     // Consume exactly once, even if two requests race with the same code.
-    const { count } = await this.prisma.otpCode.updateMany({
+    const { count } = await this.prisma.otp.updateMany({
       where: { id: row.id, consumedAt: null },
       data: { consumedAt: new Date() },
     });
     if (count === 0) throw new AppError('OTP_INVALID', { field: 'otp' });
 
     const now = new Date();
-    const existing = await this.prisma.customer.findUnique({
+    const existing = await this.prisma.user.findUnique({
       where: { phone },
     });
-    if (existing?.status === CustomerStatus.BLOCKED)
+    if (existing?.status === UserStatus.BLOCKED)
       throw new AppError('CUSTOMER_BLOCKED');
     const isNewUser = !existing;
     // A deleted account is re-opened by logging in again with the same number.
-    const customer = existing
-      ? await this.prisma.customer.update({
+    const user = existing
+      ? await this.prisma.user.update({
           where: { id: existing.id },
           data: {
             deletedAt: null,
@@ -174,15 +169,15 @@ export class UserAuthService {
             phoneVerifiedAt: existing.phoneVerifiedAt ?? now,
           },
         })
-      : await this.prisma.customer.create({
+      : await this.prisma.user.create({
           data: { phone, phoneVerifiedAt: now, lastLoginAt: now },
         });
 
-    const token = this.jwt.sign({ sub: customer.id.toString(), phone });
+    const token = this.jwt.sign({ sub: user.id.toString(), phone });
     const { exp } = this.jwt.decode<{ exp: number }>(token);
     await this.prisma.refreshToken.create({
       data: {
-        customerId: customer.id,
+        userId: user.id,
         tokenHash: hashToken(token),
         userAgent: meta.userAgent?.slice(0, 500),
         ipAddress: meta.ip?.slice(0, 45),
@@ -192,12 +187,12 @@ export class UserAuthService {
 
     return {
       message: successText(isNewUser ? 'CUSTOMER_REGISTERED' : 'LOGGED_IN'),
-      data: { countryCode: COUNTRY_CODE, isNewUser, token, user: customer },
+      data: { countryCode: COUNTRY_CODE, isNewUser, token, user },
     };
   }
 
   me(customer: AuthenticatedCustomer) {
-    return this.prisma.customer.findUniqueOrThrow({
+    return this.prisma.user.findUniqueOrThrow({
       where: { id: customer.id },
     });
   }

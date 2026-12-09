@@ -6,14 +6,12 @@
  *   SEED_ADMIN_EMAIL=ops@example.com SEED_ADMIN_PASSWORD='long-random-password' pnpm prisma db seed
  */
 import {
-  AccountType,
   AttributeInputType,
   BusinessType,
   CategoryLevel,
   DocumentType,
   GstRegistrationType,
   PrismaClient,
-  RoleScope,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import process from 'node:process';
@@ -22,135 +20,92 @@ import { seedSizes } from './seed_sizes';
 const prisma = new PrismaClient();
 
 // ---------------------------------------------------------------------------
-// 1. Permissions & roles
+// 1. Permissions & roles — admin panel and seller panel each have their own tables
+//    (admin_roles / admin_permissions, seller_roles / seller_permissions)
 // ---------------------------------------------------------------------------
 
-const PERMISSIONS: { code: string; scope: RoleScope; description: string }[] = [
-  {
-    code: 'seller.kyc.read',
-    scope: RoleScope.PLATFORM,
-    description: 'View sellers and their KYC',
-  },
+interface PermissionDef {
+  code: string;
+  description: string;
+}
+
+interface RoleDef {
+  code: string;
+  name: string;
+  permissions: string[];
+}
+
+const ADMIN_PERMISSIONS: PermissionDef[] = [
+  { code: 'seller.kyc.read', description: 'View sellers and their KYC' },
   {
     code: 'seller.kyc.review',
-    scope: RoleScope.PLATFORM,
     description: 'Verify / reject KYC items, request corrections',
   },
   {
     code: 'seller.kyc.approve',
-    scope: RoleScope.PLATFORM,
     description: 'Final approve / reject of a seller',
   },
   {
     code: 'warehouse.same_day.manage',
-    scope: RoleScope.PLATFORM,
     description: 'Approve same-day nodes and their pincodes',
   },
-  {
-    code: 'catalog.qc',
-    scope: RoleScope.PLATFORM,
-    description: 'Approve / reject catalog products',
-  },
+  { code: 'catalog.qc', description: 'Approve / reject catalog products' },
   {
     code: 'catalog.taxonomy.manage',
-    scope: RoleScope.PLATFORM,
     description: 'Manage categories, attributes and brands',
   },
   {
     code: 'order.manage',
-    scope: RoleScope.PLATFORM,
     description: 'Operate orders, cancellations and returns',
   },
-  {
-    code: 'refund.approve',
-    scope: RoleScope.PLATFORM,
-    description: 'Approve refunds',
-  },
-  {
-    code: 'payout.release',
-    scope: RoleScope.PLATFORM,
-    description: 'Release seller payouts',
-  },
+  { code: 'refund.approve', description: 'Approve refunds' },
+  { code: 'payout.release', description: 'Release seller payouts' },
   {
     code: 'settings.manage',
-    scope: RoleScope.PLATFORM,
     description: 'Commission, tax and platform settings',
   },
+];
 
+const SELLER_PERMISSIONS: PermissionDef[] = [
   {
     code: 'seller.kyc.manage',
-    scope: RoleScope.SELLER,
     description: 'Fill and submit onboarding / KYC',
   },
-  {
-    code: 'seller.team.manage',
-    scope: RoleScope.SELLER,
-    description: 'Invite and manage team members',
-  },
+  { code: 'seller.team.manage', description: 'Invite and manage team members' },
   {
     code: 'warehouse.manage',
-    scope: RoleScope.SELLER,
     description: 'Manage pickup / return locations, request same-day',
   },
-  {
-    code: 'catalog.manage',
-    scope: RoleScope.SELLER,
-    description: 'Create products and listings',
-  },
-  {
-    code: 'inventory.manage',
-    scope: RoleScope.SELLER,
-    description: 'Update stock',
-  },
-  {
-    code: 'orders.manage',
-    scope: RoleScope.SELLER,
-    description: 'Accept, pack and ship orders',
-  },
-  {
-    code: 'finance.read',
-    scope: RoleScope.SELLER,
-    description: 'View ledger, payouts and invoices',
-  },
+  { code: 'catalog.manage', description: 'Create products and listings' },
+  { code: 'inventory.manage', description: 'Update stock' },
+  { code: 'orders.manage', description: 'Accept, pack and ship orders' },
+  { code: 'finance.read', description: 'View ledger, payouts and invoices' },
   {
     code: 'store.settings.manage',
-    scope: RoleScope.SELLER,
     description: 'Change store notification settings',
   },
 ];
 
-const allOf = (scope: RoleScope) =>
-  PERMISSIONS.filter((p) => p.scope === scope).map((p) => p.code);
-
-const ROLES: {
-  code: string;
-  name: string;
-  scope: RoleScope;
-  permissions: string[];
-}[] = [
+const ADMIN_ROLES: RoleDef[] = [
   {
     code: 'SUPER_ADMIN',
     name: 'Super Administrator',
-    scope: RoleScope.PLATFORM,
-    permissions: allOf(RoleScope.PLATFORM),
+    permissions: ADMIN_PERMISSIONS.map((p) => p.code),
   },
   // Maker–checker: reviewers verify, approvers take the final decision.
   {
     code: 'KYC_REVIEWER',
     name: 'KYC Reviewer',
-    scope: RoleScope.PLATFORM,
     permissions: ['seller.kyc.read', 'seller.kyc.review'],
   },
   {
     code: 'KYC_APPROVER',
     name: 'KYC Approver',
-    scope: RoleScope.PLATFORM,
     permissions: ['seller.kyc.read', 'seller.kyc.approve'],
   },
   {
     code: 'OPS_MANAGER',
     name: 'Operations Manager',
-    scope: RoleScope.PLATFORM,
     permissions: [
       'seller.kyc.read',
       'warehouse.same_day.manage',
@@ -160,69 +115,97 @@ const ROLES: {
   {
     code: 'CATALOG_QC',
     name: 'Catalog QC',
-    scope: RoleScope.PLATFORM,
     permissions: ['catalog.qc', 'catalog.taxonomy.manage'],
   },
+];
 
+const SELLER_ROLES: RoleDef[] = [
   {
     code: 'OWNER',
     name: 'Seller Owner',
-    scope: RoleScope.SELLER,
-    permissions: allOf(RoleScope.SELLER),
+    permissions: SELLER_PERMISSIONS.map((p) => p.code),
   },
   {
     code: 'CATALOG_OPERATOR',
     name: 'Catalog Operator',
-    scope: RoleScope.SELLER,
     permissions: ['catalog.manage', 'inventory.manage'],
   },
   {
     code: 'INVENTORY_OPERATOR',
     name: 'Inventory Operator',
-    scope: RoleScope.SELLER,
     permissions: ['inventory.manage'],
   },
   {
     code: 'ORDER_OPERATOR',
     name: 'Order Operator',
-    scope: RoleScope.SELLER,
     permissions: ['orders.manage'],
   },
-  {
-    code: 'FINANCE',
-    name: 'Finance',
-    scope: RoleScope.SELLER,
-    permissions: ['finance.read'],
-  },
+  { code: 'FINANCE', name: 'Finance', permissions: ['finance.read'] },
 ];
 
-async function seedAccessControl() {
-  const permissionIds = new Map<string, bigint>();
-  for (const p of PERMISSIONS) {
-    const row = await prisma.permission.upsert({
+function permissionIdsFor(role: RoleDef, ids: Map<string, string>): string[] {
+  return role.permissions.map((code) => {
+    const id = ids.get(code);
+    if (!id)
+      throw new Error(
+        `Role ${role.code} references unknown permission ${code}`,
+      );
+    return id;
+  });
+}
+
+/** Each role ends up with exactly the permissions listed above. */
+async function seedAdminAccess() {
+  const permissionIds = new Map<string, string>();
+  for (const p of ADMIN_PERMISSIONS) {
+    const row = await prisma.adminPermission.upsert({
       where: { code: p.code },
-      update: { scope: p.scope, description: p.description },
+      update: { description: p.description },
       create: p,
     });
     permissionIds.set(p.code, row.id);
   }
 
-  for (const r of ROLES) {
-    const role = await prisma.role.upsert({
+  for (const r of ADMIN_ROLES) {
+    const role = await prisma.adminRole.upsert({
       where: { code: r.code },
-      update: { name: r.name, scope: r.scope, isSystem: true },
-      create: { code: r.code, name: r.name, scope: r.scope, isSystem: true },
+      update: { name: r.name, isSystem: true },
+      create: { code: r.code, name: r.name, isSystem: true },
     });
-    const wanted = r.permissions.map((code) => {
-      const id = permissionIds.get(code);
-      if (!id)
-        throw new Error(`Role ${r.code} references unknown permission ${code}`);
-      return id;
-    });
-    await prisma.rolePermission.deleteMany({
+    const wanted = permissionIdsFor(r, permissionIds);
+    await prisma.adminRolePermission.deleteMany({
       where: { roleId: role.id, permissionId: { notIn: wanted } },
     });
-    await prisma.rolePermission.createMany({
+    await prisma.adminRolePermission.createMany({
+      data: wanted.map((permissionId) => ({ roleId: role.id, permissionId })),
+      skipDuplicates: true,
+    });
+  }
+}
+
+/** Each role ends up with exactly the permissions listed above. */
+async function seedSellerAccess() {
+  const permissionIds = new Map<string, string>();
+  for (const p of SELLER_PERMISSIONS) {
+    const row = await prisma.sellerPermission.upsert({
+      where: { code: p.code },
+      update: { description: p.description },
+      create: p,
+    });
+    permissionIds.set(p.code, row.id);
+  }
+
+  for (const r of SELLER_ROLES) {
+    const role = await prisma.sellerRole.upsert({
+      where: { code: r.code },
+      update: { name: r.name, isSystem: true },
+      create: { code: r.code, name: r.name, isSystem: true },
+    });
+    const wanted = permissionIdsFor(r, permissionIds);
+    await prisma.sellerRolePermission.deleteMany({
+      where: { roleId: role.id, permissionId: { notIn: wanted } },
+    });
+    await prisma.sellerRolePermission.createMany({
       data: wanted.map((permissionId) => ({ roleId: role.id, permissionId })),
       skipDuplicates: true,
     });
@@ -660,7 +643,7 @@ const LEVELS = [
 async function seedCategory(
   def: CategoryDef,
   depth: number,
-  parent: { id: bigint; path: string } | null,
+  parent: { id: string; path: string } | null,
   sortOrder: number,
 ) {
   const path = parent ? `${parent.path}/${def.slug}` : def.slug;
@@ -928,31 +911,26 @@ async function seedAdmin() {
   if (password.length < 12)
     throw new Error('SEED_ADMIN_PASSWORD must be at least 12 characters');
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing && existing.accountType !== AccountType.PLATFORM) {
-    throw new Error(
-      `${email} already exists as a ${existing.accountType} user`,
-    );
-  }
-  // Existing admin keeps its current password.
-  const user =
-    existing ??
-    (await prisma.user.create({
-      data: {
-        accountType: AccountType.PLATFORM,
-        name: 'Platform Admin',
-        email,
-        passwordHash: await bcrypt.hash(password, 12),
-      },
-    }));
-  const superAdmin = await prisma.role.findUniqueOrThrow({
+  const superAdmin = await prisma.adminRole.findUniqueOrThrow({
     where: { code: 'SUPER_ADMIN' },
   });
-  await prisma.userRole.upsert({
-    where: { userId_roleId: { userId: user.id, roleId: superAdmin.id } },
-    update: {},
-    create: { userId: user.id, roleId: superAdmin.id },
-  });
+  const existing = await prisma.admin.findUnique({ where: { email } });
+  if (existing) {
+    // Existing admin keeps its current password; the seed only makes sure it is SUPER_ADMIN.
+    await prisma.admin.update({
+      where: { id: existing.id },
+      data: { roleId: superAdmin.id },
+    });
+  } else {
+    await prisma.admin.create({
+      data: {
+        roleId: superAdmin.id,
+        name: 'Platform Admin',
+        email,
+        password: await bcrypt.hash(password, 12),
+      },
+    });
+  }
   console.log(
     `  · admin ${email} ${existing ? 'already existed' : 'created'} (SUPER_ADMIN)`,
   );
@@ -960,8 +938,12 @@ async function seedAdmin() {
 
 async function main() {
   console.log('Seeding marketplace reference data…');
-  await seedAccessControl();
-  console.log(`  · ${PERMISSIONS.length} permissions, ${ROLES.length} roles`);
+  await seedAdminAccess();
+  await seedSellerAccess();
+  console.log(
+    `  · admin: ${ADMIN_PERMISSIONS.length} permissions, ${ADMIN_ROLES.length} roles; ` +
+      `seller: ${SELLER_PERMISSIONS.length} permissions, ${SELLER_ROLES.length} roles`,
+  );
 
   for (const [i, master] of TAXONOMY.entries())
     await seedCategory(master, 0, null, i);

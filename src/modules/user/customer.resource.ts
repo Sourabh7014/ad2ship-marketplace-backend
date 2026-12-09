@@ -1,4 +1,4 @@
-import { CustomerGender } from '@prisma/client';
+import { UserGender } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
 import {
@@ -10,7 +10,7 @@ import {
 /** The only country the customer app serves. */
 export const CUSTOMER_COUNTRY_CODE = '+91';
 
-/** A customers row as the customer app reads it. */
+/** A users row as the customer app reads it. */
 export class CustomerResource extends BaseResource {
   @Expose()
   id: string;
@@ -32,17 +32,17 @@ export class CustomerResource extends BaseResource {
   /** Legacy numeric code: 1 male, 2 female, 3 other. */
   @Expose()
   @Transform(({ obj }) =>
-    obj.gender ? GENDER_CODE[obj.gender as CustomerGender] : null,
+    obj.gender ? GENDER_CODE[obj.gender as UserGender] : null,
   )
   gender: number | null;
 
   @Expose()
   @Transform(({ obj }) => obj.gender)
-  genderKey: CustomerGender | null;
+  genderKey: UserGender | null;
 
   @Expose()
   @Transform(({ obj }) =>
-    obj.gender ? GENDER_LABEL[obj.gender as CustomerGender] : null,
+    obj.gender ? GENDER_LABEL[obj.gender as UserGender] : null,
   )
   genderLabel: string | null;
 

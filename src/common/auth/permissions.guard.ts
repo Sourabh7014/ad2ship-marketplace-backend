@@ -9,7 +9,7 @@ import { AppError } from '@/common/messages/app-error';
 
 const PERMISSIONS_KEY = 'required_permissions';
 
-/** Route needs ALL of these permission codes (see seed: permissions table). */
+/** Route needs ALL of these permission codes (seed: admin_permissions / seller_permissions). */
 export const RequirePermissions = (...permissions: string[]) =>
   SetMetadata(PERMISSIONS_KEY, permissions);
 

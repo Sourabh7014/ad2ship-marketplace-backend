@@ -19,7 +19,7 @@ const toBoolean = ({ value }: { value: unknown }) =>
       ? false
       : value;
 
-/** Lengths match the customer_addresses columns. */
+/** Lengths match the user_addresses columns. */
 export class CreateAddressDto {
   @TextField('Receiver name', 120, { min: 2 })
   name!: string;

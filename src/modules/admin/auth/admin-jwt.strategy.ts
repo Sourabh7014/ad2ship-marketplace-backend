@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthGuard, PassportStrategy } from '@nestjs/passport';
-import { AccountType, UserStatus } from '@prisma/client';
+import { UserStatus } from '@prisma/client';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '@/database/prisma.service';
 import {
@@ -11,9 +11,10 @@ import {
 } from '@/common/auth/jwt.constants';
 import { authFailure } from '@/common/auth/auth-errors';
 import { AppError } from '@/common/messages/app-error';
-import { adminUserInclude, toAdminPrincipal } from './admin-principal';
+import { isUuid } from '@/common/utils/ids';
+import { adminInclude, toAdminPrincipal } from './admin-principal';
 
-/** Admin-panel tokens only (audience "ad2ship-admin"); the user must be active PLATFORM staff. */
+/** Admin-panel tokens only (audience "ad2ship-admin"); `sub` is an active admins.id. */
 @Injectable()
 export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
   constructor(
@@ -30,21 +31,20 @@ export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
   }
 
   async validate(payload: { sub?: string }): Promise<AuthenticatedAdminUser> {
-    if (!payload?.sub || !/^[0-9]+$/.test(payload.sub))
-      throw new AppError('SESSION_INVALID');
-    const user = await this.prisma.user.findUnique({
+    if (!isUuid(payload?.sub)) throw new AppError('SESSION_INVALID');
+    const admin = await this.prisma.admin.findUnique({
       where: { id: payload.sub },
-      include: adminUserInclude,
+      include: adminInclude,
     });
     if (
-      !user ||
-      user.deletedAt ||
-      user.status !== UserStatus.ACTIVE ||
-      user.accountType !== AccountType.PLATFORM
+      !admin ||
+      admin.softDelete ||
+      admin.deletedAt ||
+      admin.status !== UserStatus.ACTIVE
     ) {
       throw new AppError('ACCOUNT_INACTIVE');
     }
-    return toAdminPrincipal(user);
+    return toAdminPrincipal(admin);
   }
 }
 

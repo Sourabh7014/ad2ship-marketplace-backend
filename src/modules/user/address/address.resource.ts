@@ -2,18 +2,18 @@ import { AddressLabel } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
 
-/** A customer_addresses row. */
+/** A user_addresses row. */
 export class AddressResource extends BaseResource {
   @Expose()
   id: string;
 
   @Expose()
-  customerId: string;
-
-  /** Old name for customerId, kept for existing app builds. */
-  @Expose()
-  @Transform(({ obj }) => obj.customerId)
   userId: string;
+
+  /** Same as userId, kept for app builds that read customerId. */
+  @Expose()
+  @Transform(({ obj }) => obj.userId)
+  customerId: string;
 
   @Expose()
   name: string;

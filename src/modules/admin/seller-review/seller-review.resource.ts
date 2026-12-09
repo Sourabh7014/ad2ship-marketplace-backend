@@ -128,7 +128,7 @@ export class AdminSellerResource extends AdminSellerListItemResource {
   registeredAddress: RegisteredAddressResource | null;
 }
 
-/** The owner's users row. */
+/** The owner's seller_users row. */
 export class SellerOwnerResource extends BaseResource {
   @Expose()
   id: string;
@@ -140,6 +140,7 @@ export class SellerOwnerResource extends BaseResource {
   email: string;
 
   @Expose()
+  @Transform(({ obj }) => obj.mobile)
   phone: string | null;
 }
 

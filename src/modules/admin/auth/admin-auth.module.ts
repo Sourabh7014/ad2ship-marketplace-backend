@@ -12,7 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { AccountType, UserStatus } from '@prisma/client';
+import { UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
@@ -27,7 +27,7 @@ import { ResponseBuilder } from '@/common/utils/response-builder';
 import { EmailField, PasswordField } from '@/common/validation/fields';
 import { AdminProfileResource } from './admin-auth.resource';
 import { AdminJwtAuthGuard, AdminJwtStrategy } from './admin-jwt.strategy';
-import { adminUserInclude, toAdminPrincipal } from './admin-principal';
+import { adminInclude, toAdminPrincipal } from './admin-principal';
 
 export class AdminLoginDto {
   @EmailField()
@@ -47,32 +47,27 @@ export class AdminAuthService {
   ) {}
 
   async login(dto: AdminLoginDto) {
-    const user = await this.prisma.user.findUnique({
+    const admin = await this.prisma.admin.findUnique({
       where: { email: dto.email },
-      include: adminUserInclude,
+      include: adminInclude,
     });
     const ok = await bcrypt.compare(
       dto.password,
-      user?.passwordHash ?? this.dummyHash,
+      admin?.password ?? this.dummyHash,
     );
-    // Same answer for "no such admin" and "seller account" — never reveal which emails exist.
-    if (
-      !user ||
-      !ok ||
-      user.deletedAt ||
-      user.accountType !== AccountType.PLATFORM
-    )
+    // Same answer for "no such admin" and "wrong password" — never reveal which emails exist.
+    if (!admin || !ok || admin.softDelete || admin.deletedAt)
       throw new AppError('INVALID_CREDENTIALS');
-    if (user.status !== UserStatus.ACTIVE)
+    if (admin.status !== UserStatus.ACTIVE)
       throw new AppError('ACCOUNT_INACTIVE');
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
+    await this.prisma.admin.update({
+      where: { id: admin.id },
+      data: { lastLogin: new Date() },
     });
     return {
-      token: this.jwt.sign({ sub: user.id.toString(), email: user.email }),
-      admin: toAdminPrincipal(user),
+      token: this.jwt.sign({ sub: admin.id, email: admin.email }),
+      admin: toAdminPrincipal(admin),
     };
   }
 }

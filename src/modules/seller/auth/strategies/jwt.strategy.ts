@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { AccountType, SellerAccountStatus, UserStatus } from '@prisma/client';
+import { SellerAccountStatus, UserStatus } from '@prisma/client';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '@/database/prisma.service';
 import {
@@ -10,9 +10,11 @@ import {
   SELLER_JWT_AUDIENCE,
 } from '@/common/auth/jwt.constants';
 import { AppError } from '@/common/messages/app-error';
+import { isUuid } from '@/common/utils/ids';
 import { sellerMemberInclude, toSellerPrincipal } from '../seller-principal';
 
 export interface JwtPayload {
+  /** seller_users.id */
   sub: string;
   email: string;
   sellerId?: string;
@@ -40,21 +42,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'seller-jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedSellerUser> {
-    if (!payload?.sub || !/^[0-9]+$/.test(payload.sub))
-      throw new AppError('SESSION_INVALID');
+    if (!isUuid(payload?.sub)) throw new AppError('SESSION_INVALID');
 
     const member = await this.prisma.sellerUser.findUnique({
-      where: { userId: payload.sub },
+      where: { id: payload.sub },
       include: sellerMemberInclude,
     });
     if (!member) throw new AppError('NOT_A_SELLER_LOGIN');
 
-    const { user, seller } = member;
+    const { seller } = member;
     if (
-      !member.isActive ||
-      user.deletedAt ||
-      user.status !== UserStatus.ACTIVE ||
-      user.accountType !== AccountType.SELLER
+      member.softDelete ||
+      member.deletedAt ||
+      member.status !== UserStatus.ACTIVE
     ) {
       throw new AppError('ACCOUNT_INACTIVE');
     }

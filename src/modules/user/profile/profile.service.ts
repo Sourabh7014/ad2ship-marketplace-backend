@@ -11,19 +11,19 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 export class UserProfileService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getProfile(customerId: string) {
-    const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, deletedAt: null },
+  async getProfile(userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
       include: {
         _count: { select: { addresses: { where: { deletedAt: null } } } },
       },
     });
-    if (!customer) throw new AppError('SESSION_INVALID');
-    return customer;
+    if (!user) throw new AppError('SESSION_INVALID');
+    return user;
   }
 
-  async updateProfile(customerId: string, dto: UpdateProfileDto) {
-    const data: Prisma.CustomerUpdateInput = {};
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const data: Prisma.UserUpdateInput = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.gender !== undefined) data.gender = dto.gender;
     if (dto.alternatePhone !== undefined)
@@ -36,15 +36,15 @@ export class UserProfileService {
 
     if (dto.email !== undefined) {
       if (dto.email) {
-        const taken = await this.prisma.customer.findFirst({
-          where: { email: dto.email, id: { not: customerId } },
+        const taken = await this.prisma.user.findFirst({
+          where: { email: dto.email, id: { not: userId } },
           select: { id: true },
         });
         if (taken)
           throw new AppError('CUSTOMER_EMAIL_IN_USE', { field: 'email' });
       }
-      const current = await this.prisma.customer.findUnique({
-        where: { id: customerId },
+      const current = await this.prisma.user.findUnique({
+        where: { id: userId },
         select: { email: true },
       });
       if (current?.email !== dto.email) {
@@ -53,27 +53,27 @@ export class UserProfileService {
       }
     }
 
-    await this.prisma.customer.update({ where: { id: customerId }, data });
-    return this.getProfile(customerId);
+    await this.prisma.user.update({ where: { id: userId }, data });
+    return this.getProfile(userId);
   }
 
   /**
    * Closes the account: hides it and its addresses and ends every login.
    * Logging in again with the same number re-opens it.
    */
-  async deleteAccount(customerId: string, dto: DeleteAccountDto) {
+  async deleteAccount(userId: string, dto: DeleteAccountDto) {
     const now = new Date();
     await this.prisma.$transaction([
-      this.prisma.customer.update({
-        where: { id: customerId },
+      this.prisma.user.update({
+        where: { id: userId },
         data: { deletedAt: now },
       }),
-      this.prisma.customerAddress.updateMany({
-        where: { customerId, deletedAt: null },
+      this.prisma.userAddress.updateMany({
+        where: { userId, deletedAt: null },
         data: { deletedAt: now, isDefault: false },
       }),
       this.prisma.refreshToken.updateMany({
-        where: { customerId, revokedAt: null },
+        where: { userId, revokedAt: null },
         data: { revokedAt: now },
       }),
     ]);

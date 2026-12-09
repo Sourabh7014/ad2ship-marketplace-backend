@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { CustomerStatus } from '@prisma/client';
+import { UserStatus } from '@prisma/client';
 import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '@/database/prisma.service';
@@ -11,6 +11,7 @@ import {
   JWT_ISSUER,
 } from '@/common/auth/jwt.constants';
 import { AppError } from '@/common/messages/app-error';
+import { isUuid } from '@/common/utils/ids';
 import { hashToken } from '../auth.service';
 
 interface CustomerJwtPayload {
@@ -48,33 +49,32 @@ export class UserJwtStrategy extends PassportStrategy(
     req: Request,
     payload: CustomerJwtPayload,
   ): Promise<AuthenticatedCustomer> {
-    if (!payload?.sub || !/^[0-9]+$/.test(payload.sub))
-      throw new AppError('SESSION_INVALID');
+    if (!isUuid(payload?.sub)) throw new AppError('SESSION_INVALID');
     const token = extractBearer(req);
     if (!token) throw new AppError('AUTH_REQUIRED');
 
     const session = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { customer: true },
+      include: { user: true },
     });
-    const customer = session?.customer;
+    const user = session?.user;
     if (
       !session ||
-      !customer ||
-      session.customerId !== payload.sub ||
+      !user ||
+      session.userId !== payload.sub ||
       session.revokedAt ||
       session.expiresAt <= new Date()
     )
       throw new AppError('SESSION_EXPIRED');
-    if (customer.deletedAt) throw new AppError('SESSION_INVALID');
-    if (customer.status === CustomerStatus.BLOCKED)
+    if (user.deletedAt) throw new AppError('SESSION_INVALID');
+    if (user.status === UserStatus.BLOCKED)
       throw new AppError('CUSTOMER_BLOCKED');
 
     return {
-      id: customer.id.toString(),
-      phone: customer.phone,
-      name: customer.name,
-      email: customer.email,
+      id: user.id.toString(),
+      phone: user.phone,
+      name: user.name,
+      email: user.email,
       sessionId: session.id.toString(),
     };
   }

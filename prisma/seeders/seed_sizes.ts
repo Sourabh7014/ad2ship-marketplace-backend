@@ -1233,7 +1233,7 @@ const json = (key?: string) =>
     : Prisma.DbNull;
 
 export async function seedSizes(prisma: PrismaClient) {
-  const groupIds = new Map<string, bigint>();
+  const groupIds = new Map<string, string>();
   for (const g of SIZE_GROUPS) {
     const data = {
       name: g.name,

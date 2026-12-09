@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AddressLabel, CustomerAddress, Prisma } from '@prisma/client';
+import { AddressLabel, UserAddress, Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
 import { stateCodeFromName } from '@/common/utils/india';
@@ -8,7 +8,7 @@ import { CreateAddressDto, UpdateAddressDto } from './dto/create-address.dto';
 type Tx = Prisma.TransactionClient;
 
 /**
- * Customer delivery addresses. One default per customer (partial unique index in the
+ * User delivery addresses. One default per user (partial unique index in the
  * baseline migration), so the old default is always cleared before a new one is set.
  * Deleting is soft (orders keep pointing at their address).
  * Returns rows; the controller shapes them with AddressResource.
@@ -17,28 +17,28 @@ type Tx = Prisma.TransactionClient;
 export class UserAddressService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list(customerId: string) {
-    return this.prisma.customerAddress.findMany({
-      where: { customerId, deletedAt: null },
+  list(userId: string) {
+    return this.prisma.userAddress.findMany({
+      where: { userId, deletedAt: null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
-  get(customerId: string, id: string) {
-    return this.findOwn(this.prisma, customerId, id);
+  get(userId: string, id: string) {
+    return this.findOwn(this.prisma, userId, id);
   }
 
-  create(customerId: string, dto: CreateAddressDto) {
+  create(userId: string, dto: CreateAddressDto) {
     assertGeoPair(dto.latitude, dto.longitude);
     return this.prisma.$transaction(async (tx) => {
-      const existing = await tx.customerAddress.count({
-        where: { customerId, deletedAt: null },
+      const existing = await tx.userAddress.count({
+        where: { userId, deletedAt: null },
       });
       const isDefault = existing === 0 || dto.isDefault === true;
-      if (isDefault) await this.clearDefault(tx, customerId);
-      return tx.customerAddress.create({
+      if (isDefault) await this.clearDefault(tx, userId);
+      return tx.userAddress.create({
         data: {
-          customerId,
+          userId,
           label: dto.addressType ?? AddressLabel.HOME,
           name: dto.name,
           phone: dto.phone,
@@ -58,9 +58,9 @@ export class UserAddressService {
     });
   }
 
-  update(customerId: string, id: string, dto: UpdateAddressDto) {
+  update(userId: string, id: string, dto: UpdateAddressDto) {
     return this.prisma.$transaction(async (tx) => {
-      const current = await this.findOwn(tx, customerId, id);
+      const current = await this.findOwn(tx, userId, id);
       const latitude =
         dto.latitude !== undefined ? dto.latitude : current.latitude;
       const longitude =
@@ -68,8 +68,8 @@ export class UserAddressService {
       assertGeoPair(latitude, longitude);
 
       if (dto.isDefault === true && !current.isDefault)
-        await this.clearDefault(tx, customerId);
-      return tx.customerAddress.update({
+        await this.clearDefault(tx, userId);
+      return tx.userAddress.update({
         where: { id: current.id },
         data: {
           ...(dto.name !== undefined && { name: dto.name }),
@@ -97,20 +97,20 @@ export class UserAddressService {
   }
 
   /** Soft delete. If it was the default, the most recent remaining address becomes the default. */
-  async remove(customerId: string, id: string) {
+  async remove(userId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
-      const current = await this.findOwn(tx, customerId, id);
-      await tx.customerAddress.update({
+      const current = await this.findOwn(tx, userId, id);
+      await tx.userAddress.update({
         where: { id: current.id },
         data: { deletedAt: new Date(), isDefault: false },
       });
       if (current.isDefault) {
-        const next = await tx.customerAddress.findFirst({
-          where: { customerId, deletedAt: null },
+        const next = await tx.userAddress.findFirst({
+          where: { userId, deletedAt: null },
           orderBy: { createdAt: 'desc' },
         });
         if (next)
-          await tx.customerAddress.update({
+          await tx.userAddress.update({
             where: { id: next.id },
             data: { isDefault: true },
           });
@@ -119,12 +119,12 @@ export class UserAddressService {
     });
   }
 
-  setDefault(customerId: string, id: string) {
+  setDefault(userId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
-      const current = await this.findOwn(tx, customerId, id);
+      const current = await this.findOwn(tx, userId, id);
       if (current.isDefault) return current;
-      await this.clearDefault(tx, customerId);
-      return tx.customerAddress.update({
+      await this.clearDefault(tx, userId);
+      return tx.userAddress.update({
         where: { id: current.id },
         data: { isDefault: true },
       });
@@ -135,19 +135,19 @@ export class UserAddressService {
 
   private async findOwn(
     db: Tx | PrismaService,
-    customerId: string,
+    userId: string,
     id: string,
-  ): Promise<CustomerAddress> {
-    const row = await db.customerAddress.findFirst({
-      where: { id, customerId, deletedAt: null },
+  ): Promise<UserAddress> {
+    const row = await db.userAddress.findFirst({
+      where: { id, userId, deletedAt: null },
     });
     if (!row) throw new AppError('ADDRESS_NOT_FOUND');
     return row;
   }
 
-  private clearDefault(tx: Tx, customerId: string) {
-    return tx.customerAddress.updateMany({
-      where: { customerId, isDefault: true },
+  private clearDefault(tx: Tx, userId: string) {
+    return tx.userAddress.updateMany({
+      where: { userId, isDefault: true },
       data: { isDefault: false },
     });
   }

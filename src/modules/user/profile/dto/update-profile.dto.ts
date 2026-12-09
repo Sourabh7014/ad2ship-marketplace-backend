@@ -1,4 +1,4 @@
-import { CustomerGender } from '@prisma/client';
+import { UserGender } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
@@ -33,8 +33,8 @@ export class UpdateProfileDto {
   /** 1 / 2 / 3, or "male" / "female" / "other" (any case). */
   @Transform(parseGenderInput)
   @IsOptional()
-  @IsEnum(CustomerGender, { message: 'Select a valid gender.' })
-  gender?: CustomerGender | null;
+  @IsEnum(UserGender, { message: 'Select a valid gender.' })
+  gender?: UserGender | null;
 
   /** DD-MM-YYYY (e.g. 15-05-1998); YYYY-MM-DD also works. Or send date / month / year. */
   @Transform(({ value }) => blankToNull(value))

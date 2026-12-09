@@ -13,6 +13,9 @@ export class AdminProfileResource extends BaseResource {
   email: string;
 
   @Expose()
+  role: string;
+
+  @Expose()
   roles: string[];
 
   @Expose()

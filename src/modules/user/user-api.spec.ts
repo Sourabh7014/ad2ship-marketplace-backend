@@ -2,7 +2,7 @@
 
 import { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
-import { AddressLabel, CustomerGender, CustomerStatus } from '@prisma/client';
+import { AddressLabel, UserGender, UserStatus } from '@prisma/client';
 import { AppError } from '@/common/messages/app-error';
 import { UserAuthService, hashToken } from './auth/auth.service';
 import { OtpSender } from './auth/otp-sender.service';
@@ -41,15 +41,19 @@ const config = (env: Record<string, string> = {}) =>
     },
   }) as unknown as ConfigService;
 
-const customerRow = (over: Record<string, unknown> = {}) => ({
-  id: 7n,
+/** Fixed UUIDs for fixtures: uid(7) → 00000000-0000-7000-8000-000000000007. */
+const uid = (n: number) =>
+  `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+
+const userRow = (over: Record<string, unknown> = {}) => ({
+  id: uid(7),
   phone: '9876543210',
   email: null,
   name: null,
   gender: null,
   alternatePhone: null,
   dateOfBirth: null,
-  status: CustomerStatus.ACTIVE,
+  status: UserStatus.ACTIVE,
   phoneVerifiedAt: new Date('2026-11-01T00:00:00Z'),
   emailVerifiedAt: null,
   lastLoginAt: null,
@@ -60,8 +64,8 @@ const customerRow = (over: Record<string, unknown> = {}) => ({
 });
 
 const addressRow = (over: Record<string, unknown> = {}) => ({
-  id: 1n,
-  customerId: 7n,
+  id: uid(1),
+  userId: uid(7),
   label: AddressLabel.HOME,
   name: 'Asha',
   phone: '9876543210',
@@ -84,21 +88,21 @@ const addressRow = (over: Record<string, unknown> = {}) => ({
 
 function mockPrisma() {
   const prisma: Record<string, any> = {
-    otpCode: {
+    otp: {
       count: jest.fn().mockResolvedValue(0),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       create: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
     },
-    customer: {
+    user: {
       findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
     },
-    customerAddress: {
+    userAddress: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
       count: jest.fn(),
@@ -131,7 +135,7 @@ describe('Customer app (/user)', () => {
     };
 
     it('sends a dev OTP, stores only its hash, and flags a new user', async () => {
-      prisma.customer.findUnique.mockResolvedValue(null);
+      prisma.user.findUnique.mockResolvedValue(null);
       const res = await service().sendOtp({ phone: '9876543210' });
 
       expect(res.data).toMatchObject({
@@ -140,7 +144,7 @@ describe('Customer app (/user)', () => {
         isNewUser: true,
         otp: '123456',
       });
-      const stored = prisma.otpCode.create.mock.calls[0][0].data;
+      const stored = prisma.otp.create.mock.calls[0][0].data;
       expect(stored.codeHash).not.toContain('123456');
       expect(stored.destination).toBe('9876543210');
     });
@@ -152,7 +156,7 @@ describe('Customer app (/user)', () => {
     });
 
     it('rate-limits OTP requests per phone', async () => {
-      prisma.otpCode.count.mockResolvedValue(5);
+      prisma.otp.count.mockResolvedValue(5);
       await expect(
         service().sendOtp({ phone: '9876543210' }),
       ).rejects.toMatchObject({ code: 'OTP_SEND_LIMIT' });
@@ -161,15 +165,15 @@ describe('Customer app (/user)', () => {
     it('registers a new customer and opens a session on a correct OTP', async () => {
       const svc = service();
       await svc.sendOtp({ phone: '9876543210' });
-      const { codeHash } = prisma.otpCode.create.mock.calls[0][0].data;
-      prisma.otpCode.findFirst.mockResolvedValue({
-        id: 1n,
+      const { codeHash } = prisma.otp.create.mock.calls[0][0].data;
+      prisma.otp.findFirst.mockResolvedValue({
+        id: uid(1),
         codeHash,
         attempts: 0,
         expiresAt: new Date(Date.now() + 60_000),
       });
-      prisma.customer.findUnique.mockResolvedValue(null);
-      prisma.customer.create.mockResolvedValue(customerRow());
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue(userRow());
 
       const res = await svc.verifyOtp(
         { phone: '9876543210', otp: '123456' },
@@ -177,38 +181,38 @@ describe('Customer app (/user)', () => {
       );
 
       expect(res.data.isNewUser).toBe(true);
-      expect(res.data.user.id).toBe(7n);
+      expect(res.data.user.id).toBe(uid(7));
       const session = prisma.refreshToken.create.mock.calls[0][0].data;
-      expect(session.customerId).toBe(7n);
+      expect(session.userId).toBe(uid(7));
       expect(session.tokenHash).toBe(hashToken(res.data.token));
     });
 
     it('logs in an existing customer and re-opens a deleted account', async () => {
       const svc = service();
       await svc.sendOtp({ phone: '9876543210' });
-      const { codeHash } = prisma.otpCode.create.mock.calls[0][0].data;
-      prisma.otpCode.findFirst.mockResolvedValue({
-        id: 1n,
+      const { codeHash } = prisma.otp.create.mock.calls[0][0].data;
+      prisma.otp.findFirst.mockResolvedValue({
+        id: uid(1),
         codeHash,
         attempts: 0,
         expiresAt: new Date(Date.now() + 60_000),
       });
-      prisma.customer.findUnique.mockResolvedValue(
-        customerRow({ deletedAt: new Date() }),
+      prisma.user.findUnique.mockResolvedValue(
+        userRow({ deletedAt: new Date() }),
       );
-      prisma.customer.update.mockResolvedValue(customerRow());
+      prisma.user.update.mockResolvedValue(userRow());
 
       const res = await svc.verifyOtp(
         { phone: '9876543210', otp: '123456' },
         {},
       );
       expect(res.data.isNewUser).toBe(false);
-      expect(prisma.customer.update.mock.calls[0][0].data.deletedAt).toBeNull();
+      expect(prisma.user.update.mock.calls[0][0].data.deletedAt).toBeNull();
     });
 
     it('rejects a wrong OTP and counts the attempt (no master code)', async () => {
-      prisma.otpCode.findFirst.mockResolvedValue({
-        id: 1n,
+      prisma.otp.findFirst.mockResolvedValue({
+        id: uid(1),
         codeHash: 'ab'.repeat(32),
         attempts: 0,
         expiresAt: new Date(Date.now() + 60_000),
@@ -216,16 +220,16 @@ describe('Customer app (/user)', () => {
       await expect(
         service().verifyOtp({ phone: '9876543210', otp: '123456' }, {}),
       ).rejects.toMatchObject({ code: 'OTP_INVALID' });
-      expect(prisma.otpCode.update).toHaveBeenCalledWith({
-        where: { id: 1n },
+      expect(prisma.otp.update).toHaveBeenCalledWith({
+        where: { id: uid(1) },
         data: { attempts: { increment: 1 } },
       });
-      expect(prisma.customer.create).not.toHaveBeenCalled();
+      expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
     it('blocks after too many wrong attempts', async () => {
-      prisma.otpCode.findFirst.mockResolvedValue({
-        id: 1n,
+      prisma.otp.findFirst.mockResolvedValue({
+        id: uid(1),
         codeHash: 'ab'.repeat(32),
         attempts: 5,
         expiresAt: new Date(Date.now() + 60_000),
@@ -240,18 +244,18 @@ describe('Customer app (/user)', () => {
     const service = () => new UserProfileService(prisma as never);
 
     it('returns the profile with the saved-address count and legacy gender code', async () => {
-      prisma.customer.findFirst.mockResolvedValue({
-        ...customerRow({
-          gender: CustomerGender.FEMALE,
+      prisma.user.findFirst.mockResolvedValue({
+        ...userRow({
+          gender: UserGender.FEMALE,
           dateOfBirth: new Date(Date.UTC(1998, 4, 15)),
         }),
         _count: { addresses: 2 },
       });
       const res = CustomerProfileResource.transform(
-        await service().getProfile(7n),
+        await service().getProfile(uid(7)),
       );
       expect(res).toMatchObject({
-        id: '7',
+        id: uid(7),
         gender: 2,
         genderKey: 'FEMALE',
         dateOfBirth: '15-05-1998',
@@ -260,27 +264,27 @@ describe('Customer app (/user)', () => {
     });
 
     it('rejects an email used by another customer', async () => {
-      prisma.customer.findFirst.mockResolvedValue({ id: 9n });
+      prisma.user.findFirst.mockResolvedValue({ id: uid(9) });
       await expect(
-        service().updateProfile(7n, { email: 'taken@example.com' }),
+        service().updateProfile(uid(7), { email: 'taken@example.com' }),
       ).rejects.toMatchObject({ code: 'CUSTOMER_EMAIL_IN_USE' });
     });
 
     it('rejects an impossible date of birth', async () => {
       await expect(
-        service().updateProfile(7n, { dateOfBirth: '31-02-1998' }),
+        service().updateProfile(uid(7), { dateOfBirth: '31-02-1998' }),
       ).rejects.toMatchObject({ code: 'DATE_OF_BIRTH_INVALID' });
     });
 
     it('closes the account, its addresses and every session', async () => {
-      prisma.customer.update.mockResolvedValue(customerRow());
-      await service().deleteAccount(7n, {});
-      expect(
-        prisma.customer.update.mock.calls[0][0].data.deletedAt,
-      ).toBeInstanceOf(Date);
-      expect(prisma.customerAddress.updateMany).toHaveBeenCalled();
+      prisma.user.update.mockResolvedValue(userRow());
+      await service().deleteAccount(uid(7), {});
+      expect(prisma.user.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(
+        Date,
+      );
+      expect(prisma.userAddress.updateMany).toHaveBeenCalled();
       expect(prisma.refreshToken.updateMany.mock.calls[0][0].where).toEqual({
-        customerId: 7n,
+        userId: uid(7),
         revokedAt: null,
       });
     });
@@ -298,55 +302,56 @@ describe('Customer app (/user)', () => {
     };
 
     it('makes the first address the default and fills the GST state code', async () => {
-      prisma.customerAddress.count.mockResolvedValue(0);
-      prisma.customerAddress.create.mockImplementation(
+      prisma.userAddress.count.mockResolvedValue(0);
+      prisma.userAddress.create.mockImplementation(
         ({ data }: { data: Record<string, unknown> }) =>
-          addressRow({ ...data, id: 1n }),
+          addressRow({ ...data, id: uid(1) }),
       );
-      const res = await service().create(7n, dto);
-      const data = prisma.customerAddress.create.mock.calls[0][0].data;
+      const res = await service().create(uid(7), dto);
+      const data = prisma.userAddress.create.mock.calls[0][0].data;
       expect(data.isDefault).toBe(true);
       expect(data.stateCode).toBe('08');
       expect(AddressResource.transform(res).addressType).toBe('HOME');
     });
 
     it('clears the old default before setting a new one', async () => {
-      prisma.customerAddress.findFirst.mockResolvedValue(
-        addressRow({ id: 2n }),
+      prisma.userAddress.findFirst.mockResolvedValue(
+        addressRow({ id: uid(2) }),
       );
-      prisma.customerAddress.update.mockResolvedValue(
-        addressRow({ id: 2n, isDefault: true }),
+      prisma.userAddress.update.mockResolvedValue(
+        addressRow({ id: uid(2), isDefault: true }),
       );
-      await service().setDefault(7n, 2n);
+      await service().setDefault(uid(7), uid(2));
       const clearOrder =
-        prisma.customerAddress.updateMany.mock.invocationCallOrder[0];
-      const setOrder =
-        prisma.customerAddress.update.mock.invocationCallOrder[0];
+        prisma.userAddress.updateMany.mock.invocationCallOrder[0];
+      const setOrder = prisma.userAddress.update.mock.invocationCallOrder[0];
       expect(clearOrder).toBeLessThan(setOrder);
     });
 
     it('promotes the newest remaining address when the default is deleted', async () => {
-      prisma.customerAddress.findFirst
-        .mockResolvedValueOnce(addressRow({ id: 1n, isDefault: true }))
-        .mockResolvedValueOnce(addressRow({ id: 3n }));
-      await service().remove(7n, 1n);
-      expect(prisma.customerAddress.update).toHaveBeenLastCalledWith({
-        where: { id: 3n },
+      prisma.userAddress.findFirst
+        .mockResolvedValueOnce(addressRow({ id: uid(1), isDefault: true }))
+        .mockResolvedValueOnce(addressRow({ id: uid(3) }));
+      await service().remove(uid(7), uid(1));
+      expect(prisma.userAddress.update).toHaveBeenLastCalledWith({
+        where: { id: uid(3) },
         data: { isDefault: true },
       });
     });
 
     it("does not touch another customer's address", async () => {
-      prisma.customerAddress.findFirst.mockResolvedValue(null);
-      await expect(service().remove(7n, 99n)).rejects.toBeInstanceOf(AppError);
+      prisma.userAddress.findFirst.mockResolvedValue(null);
+      await expect(service().remove(uid(7), uid(99))).rejects.toBeInstanceOf(
+        AppError,
+      );
     });
   });
 
   describe('input parsing', () => {
     it.each([
-      [1, CustomerGender.MALE],
-      ['female', CustomerGender.FEMALE],
-      ['O', CustomerGender.OTHER],
+      [1, UserGender.MALE],
+      ['female', UserGender.FEMALE],
+      ['O', UserGender.OTHER],
       ['', null],
     ])('gender %p → %p', (input, expected) => {
       expect(parseGenderInput({ value: input })).toBe(expected);

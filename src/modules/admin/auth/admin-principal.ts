@@ -1,33 +1,22 @@
-import { Prisma, RoleScope } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 
-export const adminUserInclude = {
-  platformRoles: {
-    include: {
-      role: { include: { permissions: { include: { permission: true } } } },
-    },
-  },
-} satisfies Prisma.UserInclude;
+export const adminInclude = {
+  role: { include: { permissions: { include: { permission: true } } } },
+} satisfies Prisma.AdminInclude;
 
-export type AdminUserWithRoles = Prisma.UserGetPayload<{
-  include: typeof adminUserInclude;
+export type AdminWithRole = Prisma.AdminGetPayload<{
+  include: typeof adminInclude;
 }>;
 
-export function toAdminPrincipal(
-  user: AdminUserWithRoles,
-): AuthenticatedAdminUser {
-  const roles = user.platformRoles
-    .map((ur) => ur.role)
-    .filter((r) => r.scope === RoleScope.PLATFORM);
+export function toAdminPrincipal(admin: AdminWithRole): AuthenticatedAdminUser {
   return {
-    id: user.id.toString(),
-    name: user.name,
-    email: user.email,
-    roles: roles.map((r) => r.code),
-    permissions: [
-      ...new Set(
-        roles.flatMap((r) => r.permissions.map((rp) => rp.permission.code)),
-      ),
-    ],
+    id: admin.id,
+    name: admin.name,
+    email: admin.email,
+    role: admin.role.code,
+    // Kept as a list for the admin panel, which already reads `roles`.
+    roles: [admin.role.code],
+    permissions: admin.role.permissions.map((rp) => rp.permission.code),
   };
 }

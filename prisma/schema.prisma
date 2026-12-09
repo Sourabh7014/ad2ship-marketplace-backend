@@ -7,17 +7,18 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum AccountType {
-  PLATFORM
-  SELLER
-
-  @@map("account_type")
-}
+// =====================================================================
+// 1. Identity & access — each panel has its own login table and its own roles:
+//    admins       → admin_roles  → admin_permissions   (ad2ship staff, admin panel)
+//    seller_users → seller_roles → seller_permissions  (seller team, seller panel; section 2)
+//    users        → no roles                           (shoppers / user app, phone OTP; section 7)
+// =====================================================================
 
 enum UserStatus {
   ACTIVE
   INACTIVE
   PENDING
+  BLOCKED // user app: blocked by ad2ship, cannot log in
 
   @@map("user_status")
 }
@@ -30,15 +31,9 @@ enum UserGender {
   @@map("user_gender")
 }
 
-enum RoleScope {
-  PLATFORM
-  SELLER
-
-  @@map("role_scope")
-}
-
-model User {
+model Admin {
   id                 String      @id @default(uuid(7)) @db.Uuid
+  roleId             String      @map("role_id") @db.Uuid
   name               String      @db.VarChar(120)
   email              String      @unique @db.VarChar(160)
   mobile             String?     @unique @db.VarChar(15)
@@ -57,85 +52,72 @@ model User {
   createdAt          DateTime    @default(now()) @map("created_at")
   deletedAt          DateTime?   @map("deleted_at")
   password           String
-  platform           AccountType
 
-  platformRoles UserRole[]
-  sellerUser    SellerUser?
+  role          AdminRole      @relation(fields: [roleId], references: [id])
   refreshTokens RefreshToken[]
 
-  @@map("users")
+  @@index([roleId])
+  @@map("admins")
 }
 
-model Role {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  code        String    @unique @db.VarChar(60)
-  name        String    @db.VarChar(120)
-  scope       RoleScope
+model AdminRole {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique @db.VarChar(60)
+  name        String   @db.VarChar(120)
   description String?
-  isSystem    Boolean   @default(false) @map("is_system")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 
-  permissions RolePermission[]
-  userRoles   UserRole[]
-  sellerUsers SellerUser[]
+  admins      Admin[]
+  permissions AdminRolePermission[]
 
-  @@map("roles")
+  @@map("admin_roles")
 }
 
-model Permission {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  code        String    @unique @db.VarChar(80)
-  scope       RoleScope
+model AdminPermission {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique @db.VarChar(80)
   description String?
-  createdAt   DateTime  @default(now()) @map("created_at")
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  roles RolePermission[]
+  roles AdminRolePermission[]
 
-  @@map("permissions")
+  @@map("admin_permissions")
 }
 
-model RolePermission {
+model AdminRolePermission {
   roleId       String @map("role_id") @db.Uuid
   permissionId String @map("permission_id") @db.Uuid
 
-  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role       AdminRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission AdminPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
   @@index([permissionId])
-  @@map("role_permissions")
+  @@map("admin_role_permissions")
 }
 
-model UserRole {
-  userId    String   @map("user_id") @db.Uuid
-  roleId    String   @map("role_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
-
-  @@id([userId, roleId])
-  @@index([roleId])
-  @@map("user_roles")
-}
-
+/// Exactly one owner column is set (admin, seller user or user).
 model RefreshToken {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String?   @map("user_id") @db.Uuid
-  customerId String?   @map("customer_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  userAgent  String?   @map("user_agent")
-  ipAddress  String?   @map("ip_address") @db.VarChar(45)
-  expiresAt  DateTime  @map("expires_at")
-  revokedAt  DateTime? @map("revoked_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
+  id           String    @id @default(uuid(7)) @db.Uuid
+  adminId      String?   @map("admin_id") @db.Uuid
+  sellerUserId String?   @map("seller_user_id") @db.Uuid
+  userId       String?   @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  userAgent    String?   @map("user_agent")
+  ipAddress    String?   @map("ip_address") @db.VarChar(45)
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
 
-  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  admin      Admin?      @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  sellerUser SellerUser? @relation(fields: [sellerUserId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([adminId])
+  @@index([sellerUserId])
   @@index([userId])
-  @@index([customerId])
   @@map("refresh_tokens")
 }
 
@@ -157,8 +139,7 @@ enum OtpPurpose {
   @@map("otp_purpose")
 }
 
-/// OTPs are stored hashed. Rate-limit on (destination, purpose, created_at).
-model OtpCode {
+model Otp {
   id          String     @id @default(uuid(7)) @db.Uuid
   channel     OtpChannel
   destination String     @db.VarChar(160) // phone or email
@@ -170,12 +151,8 @@ model OtpCode {
   createdAt   DateTime   @default(now()) @map("created_at")
 
   @@index([destination, purpose, createdAt])
-  @@map("otp_codes")
+  @@map("otps")
 }
-
-// =====================================================================
-// 2. Seller organisation & onboarding (KYC)
-// =====================================================================
 
 enum BusinessType {
   INDIVIDUAL
@@ -299,24 +276,76 @@ model SellerSetting {
   @@map("seller_settings")
 }
 
-/// Seller team membership. A login belongs to exactly one seller.
+/// Seller panel login (owner + team members). A login belongs to exactly one seller.
 model SellerUser {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  sellerId  String   @map("seller_id") @db.Uuid
-  userId    String   @unique @map("user_id") @db.Uuid
-  roleId    String   @map("role_id") @db.Uuid // Role with scope = SELLER
-  isOwner   Boolean  @default(false) @map("is_owner")
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  sellerId           String      @map("seller_id") @db.Uuid
+  roleId             String      @map("role_id") @db.Uuid
+  isOwner            Boolean     @default(false) @map("is_owner")
+  name               String      @db.VarChar(120)
+  email              String      @unique @db.VarChar(160)
+  mobile             String?     @unique @db.VarChar(15)
+  countryCode        String      @default("+91") @map("country_code") @db.VarChar(5)
+  gender             UserGender?
+  altMobile          String?     @map("alt_mobile") @db.VarChar(15)
+  dob                DateTime?   @db.Date
+  status             UserStatus  @default(ACTIVE)
+  softDelete         Boolean     @default(false) @map("soft_delete")
+  isEmailVerified    Boolean     @default(false) @map("is_email_verified")
+  isEmailVerifiedAt  DateTime?   @map("is_email_verified_at")
+  isMobileVerified   Boolean     @default(false) @map("is_mobile_verified")
+  isMobileVerifiedAt DateTime?   @map("is_mobile_verified_at")
+  lastLogin          DateTime?   @map("last_login")
+  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  deletedAt          DateTime?   @map("deleted_at")
+  password           String
 
-  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role   Role   @relation(fields: [roleId], references: [id])
+  seller        Seller         @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  role          SellerRole     @relation(fields: [roleId], references: [id])
+  refreshTokens RefreshToken[]
 
   @@index([sellerId])
   @@index([roleId])
   @@map("seller_users")
+}
+
+model SellerRole {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique @db.VarChar(60)
+  name        String   @db.VarChar(120)
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  sellerUsers SellerUser[]
+  permissions SellerRolePermission[]
+
+  @@map("seller_roles")
+}
+
+model SellerPermission {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique @db.VarChar(80)
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  roles SellerRolePermission[]
+
+  @@map("seller_permissions")
+}
+
+model SellerRolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       SellerRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission SellerPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("seller_role_permissions")
 }
 
 enum GstRegistrationType {
@@ -1220,49 +1249,34 @@ model InventoryMovement {
 }
 
 // =====================================================================
-// 7. Customers — shoppers (phone OTP), addresses with geo, cart, wishlist
+// 7. Users — shoppers of the user app (phone OTP), addresses with geo, cart, wishlist
 // =====================================================================
 
-enum CustomerStatus {
-  ACTIVE
-  BLOCKED
+/// A shopper (user app, /user). Staff logins are admins / seller_users (section 1).
+model User {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  phone           String      @unique @db.VarChar(15)
+  email           String?     @unique @db.VarChar(160)
+  name            String?     @db.VarChar(120)
+  gender          UserGender?
+  alternatePhone  String?     @map("alternate_phone") @db.VarChar(15)
+  dateOfBirth     DateTime?   @map("date_of_birth") @db.Date
+  status          UserStatus  @default(ACTIVE)
+  phoneVerifiedAt DateTime?   @map("phone_verified_at")
+  emailVerifiedAt DateTime?   @map("email_verified_at")
+  lastLoginAt     DateTime?   @map("last_login_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
 
-  @@map("customer_status")
-}
-
-/// A shopper's own gender (profile). Product gender is the separate Gender enum.
-enum CustomerGender {
-  MALE
-  FEMALE
-  OTHER
-
-  @@map("customer_gender")
-}
-
-model Customer {
-  id              String          @id @default(uuid(7)) @db.Uuid
-  phone           String          @unique @db.VarChar(15)
-  email           String?         @unique @db.VarChar(160)
-  name            String?         @db.VarChar(120)
-  gender          CustomerGender?
-  alternatePhone  String?         @map("alternate_phone") @db.VarChar(15)
-  dateOfBirth     DateTime?       @map("date_of_birth") @db.Date
-  status          CustomerStatus  @default(ACTIVE)
-  phoneVerifiedAt DateTime?       @map("phone_verified_at")
-  emailVerifiedAt DateTime?       @map("email_verified_at")
-  lastLoginAt     DateTime?       @map("last_login_at")
-  createdAt       DateTime        @default(now()) @map("created_at")
-  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at")
-  deletedAt       DateTime?       @map("deleted_at")
-
-  addresses      CustomerAddress[]
+  addresses      UserAddress[]
   cart           Cart?
   wishlistItems  WishlistItem[]
   orders         Order[]
   returnRequests ReturnRequest[]
   refreshTokens  RefreshToken[]
 
-  @@map("customers")
+  @@map("users")
 }
 
 enum AddressLabel {
@@ -1273,10 +1287,10 @@ enum AddressLabel {
   @@map("address_label")
 }
 
-/// Partial unique (migration): one default address per customer.
-model CustomerAddress {
+/// Partial unique (migration): one default address per user.
+model UserAddress {
   id           String       @id @default(uuid(7)) @db.Uuid
-  customerId   String       @map("customer_id") @db.Uuid
+  userId       String       @map("user_id") @db.Uuid
   label        AddressLabel @default(HOME)
   name         String       @db.VarChar(120)
   phone        String       @db.VarChar(15)
@@ -1295,19 +1309,19 @@ model CustomerAddress {
   updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at")
   deletedAt    DateTime?    @map("deleted_at")
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([customerId])
-  @@map("customer_addresses")
+  @@index([userId])
+  @@map("user_addresses")
 }
 
 model Cart {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  customerId String   @unique @map("customer_id") @db.Uuid
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  customer Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  items    CartItem[]
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
 
   @@map("carts")
 }
@@ -1330,20 +1344,20 @@ model CartItem {
 
 model WishlistItem {
   id               String   @id @default(uuid(7)) @db.Uuid
-  customerId       String   @map("customer_id") @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
   catalogProductId String   @map("catalog_product_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at")
 
-  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   catalogProduct CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
 
-  @@unique([customerId, catalogProductId])
+  @@unique([userId, catalogProductId])
   @@index([catalogProductId])
   @@map("wishlist_items")
 }
 
 // =====================================================================
-// 8. Orders — order (customer) → fulfillment orders (seller × node × speed) → shipments
+// 8. Orders — order (user) → fulfillment orders (seller × node × speed) → shipments
 // =====================================================================
 
 enum OrderStatus {
@@ -1379,11 +1393,11 @@ enum PaymentStatus {
 model Order {
   id              String        @id @default(uuid(7)) @db.Uuid
   orderNumber     String        @unique @map("order_number") @db.VarChar(30)
-  customerId      String        @map("customer_id") @db.Uuid
+  userId          String        @map("user_id") @db.Uuid
   status          OrderStatus   @default(PENDING_PAYMENT)
   paymentMethod   PaymentMethod @map("payment_method")
   paymentStatus   PaymentStatus @default(PENDING) @map("payment_status")
-  shippingAddress Json          @map("shipping_address") // snapshot of CustomerAddress incl. lat/lng
+  shippingAddress Json          @map("shipping_address") // snapshot of UserAddress incl. lat/lng
   shipPincode     String        @map("ship_pincode") @db.Char(6)
   shipStateCode   String?       @map("ship_state_code") @db.Char(2) // place of supply (GST)
   itemsTotal      Decimal       @map("items_total") @db.Decimal(12, 2)
@@ -1397,14 +1411,14 @@ model Order {
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at")
 
-  customer          Customer           @relation(fields: [customerId], references: [id])
+  user              User               @relation(fields: [userId], references: [id])
   items             OrderItem[]
   fulfillmentOrders FulfillmentOrder[]
   payments          Payment[]
   refunds           Refund[]
   events            OrderEvent[]
 
-  @@index([customerId, createdAt])
+  @@index([userId, createdAt])
   @@index([status, createdAt])
   @@map("orders")
 }
@@ -1741,7 +1755,7 @@ model ReturnRequest {
   id                String       @id @default(uuid(7)) @db.Uuid
   returnNumber      String       @unique @map("return_number") @db.VarChar(34)
   orderItemId       String       @map("order_item_id") @db.Uuid
-  customerId        String       @map("customer_id") @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
   sellerId          String       @map("seller_id") @db.Uuid
   type              ReturnType
   quantity          Int          @default(1) @db.SmallInt
@@ -1757,7 +1771,7 @@ model ReturnRequest {
   updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at")
 
   orderItem       OrderItem           @relation(fields: [orderItemId], references: [id])
-  customer        Customer            @relation(fields: [customerId], references: [id])
+  user            User                @relation(fields: [userId], references: [id])
   seller          Seller              @relation(fields: [sellerId], references: [id])
   exchangeVariant ProductVariant?     @relation("ExchangeVariant", fields: [exchangeVariantId], references: [id])
   shipments       Shipment[]
@@ -1766,7 +1780,7 @@ model ReturnRequest {
 
   @@index([orderItemId])
   @@index([sellerId, status])
-  @@index([customerId, createdAt])
+  @@index([userId, createdAt])
   @@index([exchangeVariantId])
   @@map("return_requests")
 }
@@ -1926,7 +1940,7 @@ model Payout {
 // =====================================================================
 
 /// Courier pincode directory (same layout as the ad2ship logistics platform's zone_mapping).
-/// Read-only here: used to fill city / state from a pincode on seller and customer forms.
+/// Read-only here: used to fill city / state from a pincode on seller and user forms.
 model ZoneMapping {
   id             Int     @id @default(autoincrement())
   partnerId      Int?    @map("partner_id")

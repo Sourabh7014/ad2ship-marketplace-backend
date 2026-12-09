@@ -119,7 +119,6 @@ export class SellerReviewService {
     const [owner, history, events, sameAccountElsewhere] = await Promise.all([
       this.prisma.sellerUser.findFirst({
         where: { sellerId, isOwner: true },
-        include: { user: true },
       }),
       this.prisma.sellerDocument.findMany({
         where: { sellerId, isCurrent: false },
@@ -149,7 +148,7 @@ export class SellerReviewService {
 
     return {
       seller: { ...seller, gstType: s.gstType },
-      owner: owner?.user ?? null,
+      owner: owner ?? null,
       checklist,
       steps,
       missingDocuments,

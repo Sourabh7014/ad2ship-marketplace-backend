@@ -6,9 +6,8 @@ import {
 } from '@/common/enums/legacy-status-codes';
 import { ONBOARDING_STATUS_LABEL } from '@/common/messages/labels';
 
-/** Everything needed to build request.user for a seller-panel login. */
+/** Everything needed to build request.user for a seller-panel login (a seller_users row). */
 export const sellerMemberInclude = {
-  user: true,
   seller: true,
   role: { include: { permissions: { include: { permission: true } } } },
 } satisfies Prisma.SellerUserInclude;
@@ -20,17 +19,17 @@ export type SellerMemberWithRelations = Prisma.SellerUserGetPayload<{
 export function toSellerPrincipal(
   member: SellerMemberWithRelations,
 ): AuthenticatedSellerUser {
-  const { user, seller, role } = member;
+  const { seller, role } = member;
   return {
-    id: user.id.toString(),
-    name: user.name,
-    email: user.email,
-    phone: user.phone,
+    id: member.id,
+    name: member.name,
+    email: member.email,
+    phone: member.mobile,
     sellerRole: role.code,
     isOwner: member.isOwner,
     permissions: role.permissions.map((rp) => rp.permission.code),
     seller: {
-      id: seller.id.toString(),
+      id: seller.id,
       legalName: seller.legalName,
       displayName: seller.displayName,
       slug: seller.slug,

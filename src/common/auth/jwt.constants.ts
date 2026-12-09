@@ -51,6 +51,8 @@ export interface AuthenticatedAdminUser {
   id: string;
   name: string;
   email: string;
+  /** admin_roles.code, e.g. "SUPER_ADMIN". */
+  role: string;
   roles: string[];
   permissions: string[];
 }

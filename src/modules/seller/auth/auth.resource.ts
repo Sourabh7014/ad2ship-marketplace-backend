@@ -17,7 +17,7 @@ import {
 
 /**
  * Seller-panel account responses. Sources are seller_users rows loaded with
- * `sellerMemberInclude` (user, seller, role + permissions).
+ * `sellerMemberInclude` (seller, role + permissions).
  */
 
 /** The store in a login / register answer. */
@@ -61,7 +61,7 @@ export class SellerSummaryResource extends BaseResource {
   onboardingStatusLabel: string;
 }
 
-/** The logged-in person in a login / register answer: users row + `sellerRole`. */
+/** The logged-in person in a login / register answer: seller_users row + `sellerRole`. */
 export class SellerAuthUserResource extends BaseResource {
   @Expose()
   id: string;
@@ -73,6 +73,7 @@ export class SellerAuthUserResource extends BaseResource {
   email: string;
 
   @Expose()
+  @Transform(({ obj }) => obj.mobile)
   phone: string | null;
 
   @Expose()
@@ -84,7 +85,10 @@ export class SellerAuthResource extends BaseResource {
   @Expose()
   @Transform(({ obj }) =>
     SellerAuthUserResource.transform({
-      ...obj.user,
+      id: obj.id,
+      name: obj.name,
+      email: obj.email,
+      mobile: obj.mobile,
       sellerRole: obj.role.code,
     }),
   )
@@ -134,19 +138,16 @@ export class CurrentSellerResource extends SellerSummaryResource {
 /** GET / PATCH auth/me. Source: the member row plus `{ gstin, category }`. */
 export class SellerMeResource extends BaseResource {
   @Expose()
-  @Transform(({ obj }) => obj.user.id)
   id: string;
 
   @Expose()
-  @Transform(({ obj }) => obj.user.name)
   name: string;
 
   @Expose()
-  @Transform(({ obj }) => obj.user.email)
   email: string;
 
   @Expose()
-  @Transform(({ obj }) => obj.user.phone)
+  @Transform(({ obj }) => obj.mobile)
   phone: string | null;
 
   @Expose()
@@ -155,7 +156,7 @@ export class SellerMeResource extends BaseResource {
 
   /** Legacy code: 0 active, 1 inactive. */
   @Expose()
-  @Transform(({ obj }) => (obj.user.status === UserStatus.ACTIVE ? 0 : 1))
+  @Transform(({ obj }) => (obj.status === UserStatus.ACTIVE ? 0 : 1))
   status: number;
 
   @Expose()

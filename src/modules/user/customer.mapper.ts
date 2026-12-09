@@ -1,31 +1,31 @@
-import { CustomerGender } from '@prisma/client';
+import { UserGender } from '@prisma/client';
 
 /**
  * Customer input parsing, and the codes / formats CustomerResource sends back.
  */
 
 /** Numeric gender codes kept for the customer app: 1 male, 2 female, 3 other. */
-export const GENDER_CODE: Record<CustomerGender, number> = {
+export const GENDER_CODE: Record<UserGender, number> = {
   MALE: 1,
   FEMALE: 2,
   OTHER: 3,
 };
-export const GENDER_LABEL: Record<CustomerGender, string> = {
+export const GENDER_LABEL: Record<UserGender, string> = {
   MALE: 'Male',
   FEMALE: 'Female',
   OTHER: 'Other',
 };
 
-const GENDER_INPUT: Record<string, CustomerGender> = {
-  '1': CustomerGender.MALE,
-  M: CustomerGender.MALE,
-  MALE: CustomerGender.MALE,
-  '2': CustomerGender.FEMALE,
-  F: CustomerGender.FEMALE,
-  FEMALE: CustomerGender.FEMALE,
-  '3': CustomerGender.OTHER,
-  O: CustomerGender.OTHER,
-  OTHER: CustomerGender.OTHER,
+const GENDER_INPUT: Record<string, UserGender> = {
+  '1': UserGender.MALE,
+  M: UserGender.MALE,
+  MALE: UserGender.MALE,
+  '2': UserGender.FEMALE,
+  F: UserGender.FEMALE,
+  FEMALE: UserGender.FEMALE,
+  '3': UserGender.OTHER,
+  O: UserGender.OTHER,
+  OTHER: UserGender.OTHER,
 };
 
 /**

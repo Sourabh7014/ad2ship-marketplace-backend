@@ -2,13 +2,10 @@
 CREATE SCHEMA IF NOT EXISTS "public";
 
 -- CreateEnum
-CREATE TYPE "account_type" AS ENUM ('PLATFORM', 'SELLER');
+CREATE TYPE "user_status" AS ENUM ('ACTIVE', 'INACTIVE', 'PENDING', 'BLOCKED');
 
 -- CreateEnum
-CREATE TYPE "user_status" AS ENUM ('ACTIVE', 'SUSPENDED');
-
--- CreateEnum
-CREATE TYPE "role_scope" AS ENUM ('PLATFORM', 'SELLER');
+CREATE TYPE "user_gender" AS ENUM ('MALE', 'FEMALE', 'OTHER');
 
 -- CreateEnum
 CREATE TYPE "otp_channel" AS ENUM ('SMS', 'EMAIL', 'WHATSAPP');
@@ -53,7 +50,7 @@ CREATE TYPE "kyc_check_type" AS ENUM ('PAN', 'GSTIN', 'BANK_PENNY_DROP', 'DOCUME
 CREATE TYPE "kyc_check_status" AS ENUM ('PENDING', 'SUCCESS', 'FAILED', 'ERROR');
 
 -- CreateEnum
-CREATE TYPE "onboarding_event_type" AS ENUM ('REGISTERED', 'PROFILE_UPDATED', 'GST_REGISTRATION_ADDED', 'GST_REGISTRATION_REMOVED', 'DOCUMENT_UPLOADED', 'BANK_ACCOUNT_ADDED', 'WAREHOUSE_SAVED', 'CATEGORIES_REQUESTED', 'AGREEMENT_ACCEPTED', 'SUBMITTED', 'REVIEW_STARTED', 'DOCUMENT_VERIFIED', 'DOCUMENT_REJECTED', 'BANK_ACCOUNT_VERIFIED', 'BANK_ACCOUNT_REJECTED', 'GST_REGISTRATION_VERIFIED', 'GST_REGISTRATION_REJECTED', 'CATEGORY_DECIDED', 'CORRECTION_REQUESTED', 'APPROVED', 'REJECTED', 'SAME_DAY_REQUESTED', 'SAME_DAY_DECIDED', 'SENSITIVE_DATA_VIEWED');
+CREATE TYPE "onboarding_event_type" AS ENUM ('REGISTERED', 'PROFILE_UPDATED', 'GST_REGISTRATION_ADDED', 'GST_REGISTRATION_REMOVED', 'DOCUMENT_UPLOADED', 'DOCUMENT_REMOVED', 'BANK_ACCOUNT_ADDED', 'WAREHOUSE_SAVED', 'CATEGORIES_REQUESTED', 'AGREEMENT_ACCEPTED', 'SUBMITTED', 'REVIEW_STARTED', 'DOCUMENT_VERIFIED', 'DOCUMENT_REJECTED', 'BANK_ACCOUNT_VERIFIED', 'BANK_ACCOUNT_REJECTED', 'GST_REGISTRATION_VERIFIED', 'GST_REGISTRATION_REJECTED', 'CATEGORY_DECIDED', 'CORRECTION_REQUESTED', 'APPROVED', 'REJECTED', 'SAME_DAY_REQUESTED', 'SAME_DAY_DECIDED', 'SENSITIVE_DATA_VIEWED');
 
 -- CreateEnum
 CREATE TYPE "category_level" AS ENUM ('MASTER', 'SUB', 'ARTICLE_TYPE');
@@ -90,9 +87,6 @@ CREATE TYPE "delivery_type" AS ENUM ('STANDARD', 'SAME_DAY');
 
 -- CreateEnum
 CREATE TYPE "inventory_movement_type" AS ENUM ('INITIAL', 'ADJUSTMENT', 'ORDER_RESERVED', 'ORDER_RELEASED', 'ORDER_SHIPPED', 'RETURN_RESTOCK', 'MARKED_DAMAGED', 'TRANSFER_IN', 'TRANSFER_OUT');
-
--- CreateEnum
-CREATE TYPE "customer_status" AS ENUM ('ACTIVE', 'BLOCKED');
 
 -- CreateEnum
 CREATE TYPE "address_label" AS ENUM ('HOME', 'WORK', 'OTHER');
@@ -155,71 +149,68 @@ CREATE TYPE "ledger_direction" AS ENUM ('CREDIT', 'DEBIT');
 CREATE TYPE "payout_status" AS ENUM ('PENDING', 'PROCESSING', 'PAID', 'FAILED', 'ON_HOLD');
 
 -- CreateTable
-CREATE TABLE "users" (
-    "id" BIGSERIAL NOT NULL,
-    "account_type" "account_type" NOT NULL,
+CREATE TABLE "admins" (
+    "id" UUID NOT NULL,
+    "role_id" UUID NOT NULL,
     "name" VARCHAR(120) NOT NULL,
     "email" VARCHAR(160) NOT NULL,
-    "phone" VARCHAR(15),
-    "password_hash" TEXT NOT NULL,
+    "mobile" VARCHAR(15),
+    "country_code" VARCHAR(5) NOT NULL DEFAULT '+91',
+    "gender" "user_gender",
+    "alt_mobile" VARCHAR(15),
+    "dob" DATE,
     "status" "user_status" NOT NULL DEFAULT 'ACTIVE',
-    "email_verified_at" TIMESTAMP(3),
-    "phone_verified_at" TIMESTAMP(3),
-    "last_login_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "soft_delete" BOOLEAN NOT NULL DEFAULT false,
+    "is_email_verified" BOOLEAN NOT NULL DEFAULT false,
+    "is_email_verified_at" TIMESTAMP(3),
+    "is_mobile_verified" BOOLEAN NOT NULL DEFAULT false,
+    "is_mobile_verified_at" TIMESTAMP(3),
+    "last_login" TIMESTAMP(3),
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "deleted_at" TIMESTAMP(3),
+    "password" TEXT NOT NULL,
 
-    CONSTRAINT "users_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "admins_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "roles" (
-    "id" BIGSERIAL NOT NULL,
+CREATE TABLE "admin_roles" (
+    "id" UUID NOT NULL,
     "code" VARCHAR(60) NOT NULL,
     "name" VARCHAR(120) NOT NULL,
-    "scope" "role_scope" NOT NULL,
     "description" TEXT,
     "is_system" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "roles_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "admin_roles_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "permissions" (
-    "id" BIGSERIAL NOT NULL,
+CREATE TABLE "admin_permissions" (
+    "id" UUID NOT NULL,
     "code" VARCHAR(80) NOT NULL,
-    "scope" "role_scope" NOT NULL,
     "description" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "permissions_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "admin_permissions_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "role_permissions" (
-    "role_id" BIGINT NOT NULL,
-    "permission_id" BIGINT NOT NULL,
+CREATE TABLE "admin_role_permissions" (
+    "role_id" UUID NOT NULL,
+    "permission_id" UUID NOT NULL,
 
-    CONSTRAINT "role_permissions_pkey" PRIMARY KEY ("role_id","permission_id")
-);
-
--- CreateTable
-CREATE TABLE "user_roles" (
-    "user_id" BIGINT NOT NULL,
-    "role_id" BIGINT NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "user_roles_pkey" PRIMARY KEY ("user_id","role_id")
+    CONSTRAINT "admin_role_permissions_pkey" PRIMARY KEY ("role_id","permission_id")
 );
 
 -- CreateTable
 CREATE TABLE "refresh_tokens" (
-    "id" BIGSERIAL NOT NULL,
-    "user_id" BIGINT,
-    "customer_id" BIGINT,
+    "id" UUID NOT NULL,
+    "admin_id" UUID,
+    "seller_user_id" UUID,
+    "user_id" UUID,
     "token_hash" TEXT NOT NULL,
     "user_agent" TEXT,
     "ip_address" VARCHAR(45),
@@ -231,8 +222,8 @@ CREATE TABLE "refresh_tokens" (
 );
 
 -- CreateTable
-CREATE TABLE "otp_codes" (
-    "id" BIGSERIAL NOT NULL,
+CREATE TABLE "otps" (
+    "id" UUID NOT NULL,
     "channel" "otp_channel" NOT NULL,
     "destination" VARCHAR(160) NOT NULL,
     "purpose" "otp_purpose" NOT NULL,
@@ -242,12 +233,12 @@ CREATE TABLE "otp_codes" (
     "consumed_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "otp_codes_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "otps_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "sellers" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "legal_name" VARCHAR(200) NOT NULL,
     "display_name" VARCHAR(120) NOT NULL,
     "slug" VARCHAR(140) NOT NULL,
@@ -262,7 +253,7 @@ CREATE TABLE "sellers" (
     "submitted_at" TIMESTAMP(3),
     "approved_at" TIMESTAMP(3),
     "decided_at" TIMESTAMP(3),
-    "decided_by_id" BIGINT,
+    "decided_by_id" UUID,
     "decision_reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -272,23 +263,81 @@ CREATE TABLE "sellers" (
 );
 
 -- CreateTable
-CREATE TABLE "seller_users" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "user_id" BIGINT NOT NULL,
-    "role_id" BIGINT NOT NULL,
-    "is_owner" BOOLEAN NOT NULL DEFAULT false,
-    "is_active" BOOLEAN NOT NULL DEFAULT true,
+CREATE TABLE "seller_settings" (
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "new_order_alerts" BOOLEAN NOT NULL DEFAULT true,
+    "dispatch_sla_reminders" BOOLEAN NOT NULL DEFAULT true,
+    "settlement_payout_confirmations" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "seller_settings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "seller_users" (
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "role_id" UUID NOT NULL,
+    "is_owner" BOOLEAN NOT NULL DEFAULT false,
+    "name" VARCHAR(120) NOT NULL,
+    "email" VARCHAR(160) NOT NULL,
+    "mobile" VARCHAR(15),
+    "country_code" VARCHAR(5) NOT NULL DEFAULT '+91',
+    "gender" "user_gender",
+    "alt_mobile" VARCHAR(15),
+    "dob" DATE,
+    "status" "user_status" NOT NULL DEFAULT 'ACTIVE',
+    "soft_delete" BOOLEAN NOT NULL DEFAULT false,
+    "is_email_verified" BOOLEAN NOT NULL DEFAULT false,
+    "is_email_verified_at" TIMESTAMP(3),
+    "is_mobile_verified" BOOLEAN NOT NULL DEFAULT false,
+    "is_mobile_verified_at" TIMESTAMP(3),
+    "last_login" TIMESTAMP(3),
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deleted_at" TIMESTAMP(3),
+    "password" TEXT NOT NULL,
 
     CONSTRAINT "seller_users_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
+CREATE TABLE "seller_roles" (
+    "id" UUID NOT NULL,
+    "code" VARCHAR(60) NOT NULL,
+    "name" VARCHAR(120) NOT NULL,
+    "description" TEXT,
+    "is_system" BOOLEAN NOT NULL DEFAULT false,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "seller_roles_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "seller_permissions" (
+    "id" UUID NOT NULL,
+    "code" VARCHAR(80) NOT NULL,
+    "description" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "seller_permissions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "seller_role_permissions" (
+    "role_id" UUID NOT NULL,
+    "permission_id" UUID NOT NULL,
+
+    CONSTRAINT "seller_role_permissions_pkey" PRIMARY KEY ("role_id","permission_id")
+);
+
+-- CreateTable
 CREATE TABLE "seller_gst_registrations" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "type" "gst_registration_type" NOT NULL,
     "gstin" VARCHAR(15),
     "enrolment_id" VARCHAR(20),
@@ -298,7 +347,7 @@ CREATE TABLE "seller_gst_registrations" (
     "verification_status" "verification_status" NOT NULL DEFAULT 'PENDING',
     "rejection_reason" TEXT,
     "verified_at" TIMESTAMP(3),
-    "verified_by_id" BIGINT,
+    "verified_by_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -307,22 +356,22 @@ CREATE TABLE "seller_gst_registrations" (
 
 -- CreateTable
 CREATE TABLE "seller_documents" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "document_type" "document_type" NOT NULL,
     "document_number" VARCHAR(40),
     "file_key" TEXT NOT NULL,
     "file_mime" VARCHAR(80),
     "file_size_bytes" INTEGER,
-    "gst_registration_id" BIGINT,
-    "brand_id" BIGINT,
+    "gst_registration_id" UUID,
+    "brand_id" UUID,
     "version" INTEGER NOT NULL DEFAULT 1,
     "is_current" BOOLEAN NOT NULL DEFAULT true,
     "verification_status" "verification_status" NOT NULL DEFAULT 'PENDING',
     "rejection_reason" TEXT,
     "expiry_date" DATE,
-    "uploaded_by_id" BIGINT,
-    "reviewed_by_id" BIGINT,
+    "uploaded_by_id" UUID,
+    "reviewed_by_id" UUID,
     "reviewed_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -332,8 +381,8 @@ CREATE TABLE "seller_documents" (
 
 -- CreateTable
 CREATE TABLE "seller_bank_accounts" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "beneficiary_name" VARCHAR(200) NOT NULL,
     "bank_name" VARCHAR(120) NOT NULL,
     "ifsc_code" CHAR(11) NOT NULL,
@@ -346,11 +395,11 @@ CREATE TABLE "seller_bank_accounts" (
     "verification_status" "verification_status" NOT NULL DEFAULT 'PENDING',
     "rejection_reason" TEXT,
     "verified_at" TIMESTAMP(3),
-    "verified_by_id" BIGINT,
+    "verified_by_id" UUID,
     "is_primary" BOOLEAN NOT NULL DEFAULT false,
     "payouts_enabled_from" TIMESTAMP(3),
     "superseded_at" TIMESTAMP(3),
-    "created_by_id" BIGINT,
+    "created_by_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -359,8 +408,8 @@ CREATE TABLE "seller_bank_accounts" (
 
 -- CreateTable
 CREATE TABLE "seller_addresses" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "address_type" "seller_address_type" NOT NULL,
     "address_line1" VARCHAR(200) NOT NULL,
     "address_line2" VARCHAR(200),
@@ -376,10 +425,10 @@ CREATE TABLE "seller_addresses" (
 
 -- CreateTable
 CREATE TABLE "seller_agreements" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "agreement_version" VARCHAR(20) NOT NULL,
-    "accepted_by_id" BIGINT NOT NULL,
+    "accepted_by_id" UUID NOT NULL,
     "accepted_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "ip_address" VARCHAR(45),
     "user_agent" TEXT,
@@ -389,15 +438,15 @@ CREATE TABLE "seller_agreements" (
 
 -- CreateTable
 CREATE TABLE "kyc_verifications" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "check_type" "kyc_check_type" NOT NULL,
-    "subject_id" BIGINT,
+    "subject_id" UUID,
     "provider" VARCHAR(40) NOT NULL,
     "status" "kyc_check_status" NOT NULL,
     "request_ref" VARCHAR(120),
     "response" JSONB,
-    "created_by_id" BIGINT,
+    "created_by_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "kyc_verifications_pkey" PRIMARY KEY ("id")
@@ -405,7 +454,7 @@ CREATE TABLE "kyc_verifications" (
 
 -- CreateTable
 CREATE TABLE "kyc_document_requirements" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "business_type" "business_type" NOT NULL,
     "gst_type" "gst_registration_type" NOT NULL,
     "document_type" "document_type" NOT NULL,
@@ -418,12 +467,12 @@ CREATE TABLE "kyc_document_requirements" (
 
 -- CreateTable
 CREATE TABLE "seller_onboarding_events" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "event_type" "onboarding_event_type" NOT NULL,
     "from_status" "seller_onboarding_status",
     "to_status" "seller_onboarding_status",
-    "actor_id" BIGINT,
+    "actor_id" UUID,
     "reason" TEXT,
     "metadata" JSONB,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -433,8 +482,8 @@ CREATE TABLE "seller_onboarding_events" (
 
 -- CreateTable
 CREATE TABLE "categories" (
-    "id" BIGSERIAL NOT NULL,
-    "parent_id" BIGINT,
+    "id" UUID NOT NULL,
+    "parent_id" UUID,
     "level" "category_level" NOT NULL,
     "name" VARCHAR(120) NOT NULL,
     "slug" VARCHAR(140) NOT NULL,
@@ -453,9 +502,49 @@ CREATE TABLE "categories" (
 );
 
 -- CreateTable
+CREATE TABLE "size_groups" (
+    "id" UUID NOT NULL,
+    "code" VARCHAR(60) NOT NULL,
+    "name" VARCHAR(120) NOT NULL,
+    "description" TEXT,
+    "size_chart_config" JSONB,
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "size_groups_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "sizes" (
+    "id" UUID NOT NULL,
+    "size_group_id" UUID NOT NULL,
+    "code" VARCHAR(20) NOT NULL,
+    "name" VARCHAR(20) NOT NULL,
+    "sort_order" SMALLINT NOT NULL DEFAULT 0,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+
+    CONSTRAINT "sizes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "category_size_groups" (
+    "id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
+    "size_group_id" UUID NOT NULL,
+    "gender" "gender",
+    "is_default" BOOLEAN NOT NULL DEFAULT false,
+    "size_chart_config" JSONB,
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "category_size_groups_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "category_attributes" (
-    "id" BIGSERIAL NOT NULL,
-    "category_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
     "code" VARCHAR(60) NOT NULL,
     "label" VARCHAR(80) NOT NULL,
     "input_type" "attribute_input_type" NOT NULL,
@@ -469,12 +558,12 @@ CREATE TABLE "category_attributes" (
 
 -- CreateTable
 CREATE TABLE "brands" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "name" VARCHAR(150) NOT NULL,
     "slug" VARCHAR(170) NOT NULL,
     "logo_key" TEXT,
     "description" TEXT,
-    "owner_seller_id" BIGINT,
+    "owner_seller_id" UUID,
     "verification_status" "verification_status" NOT NULL DEFAULT 'VERIFIED',
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -485,12 +574,12 @@ CREATE TABLE "brands" (
 
 -- CreateTable
 CREATE TABLE "seller_brands" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "brand_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "brand_id" UUID NOT NULL,
     "approval_status" "approval_status" NOT NULL DEFAULT 'PENDING',
     "valid_until" DATE,
-    "decided_by_id" BIGINT,
+    "decided_by_id" UUID,
     "decided_at" TIMESTAMP(3),
     "decision_reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -501,11 +590,11 @@ CREATE TABLE "seller_brands" (
 
 -- CreateTable
 CREATE TABLE "seller_categories" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "category_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
     "approval_status" "approval_status" NOT NULL DEFAULT 'PENDING',
-    "decided_by_id" BIGINT,
+    "decided_by_id" UUID,
     "decided_at" TIMESTAMP(3),
     "decision_reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -516,13 +605,13 @@ CREATE TABLE "seller_categories" (
 
 -- CreateTable
 CREATE TABLE "brand_requests" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "proposed_brand_name" VARCHAR(150) NOT NULL,
     "evidence_key" TEXT,
     "request_status" "approval_status" NOT NULL DEFAULT 'PENDING',
-    "created_brand_id" BIGINT,
-    "decided_by_id" BIGINT,
+    "created_brand_id" UUID,
+    "decided_by_id" UUID,
     "decided_at" TIMESTAMP(3),
     "decision_reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -533,13 +622,13 @@ CREATE TABLE "brand_requests" (
 
 -- CreateTable
 CREATE TABLE "category_requests" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "parent_category_id" BIGINT,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "parent_category_id" UUID,
     "proposed_name" VARCHAR(120) NOT NULL,
     "rationale" TEXT,
     "request_status" "approval_status" NOT NULL DEFAULT 'PENDING',
-    "decided_by_id" BIGINT,
+    "decided_by_id" UUID,
     "decided_at" TIMESTAMP(3),
     "decision_reason" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -550,10 +639,10 @@ CREATE TABLE "category_requests" (
 
 -- CreateTable
 CREATE TABLE "catalog_products" (
-    "id" BIGSERIAL NOT NULL,
-    "brand_id" BIGINT NOT NULL,
-    "category_id" BIGINT NOT NULL,
-    "created_by_seller_id" BIGINT,
+    "id" UUID NOT NULL,
+    "brand_id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
+    "created_by_seller_id" UUID,
     "style_group_code" VARCHAR(60),
     "brand_style_code" VARCHAR(100),
     "title" VARCHAR(250) NOT NULL,
@@ -566,7 +655,7 @@ CREATE TABLE "catalog_products" (
     "packer_details" TEXT,
     "importer_details" TEXT,
     "attributes" JSONB NOT NULL DEFAULT '{}',
-    "size_chart_id" BIGINT,
+    "size_chart_id" UUID,
     "is_returnable" BOOLEAN,
     "is_exchangeable" BOOLEAN,
     "return_window_days" SMALLINT,
@@ -576,7 +665,7 @@ CREATE TABLE "catalog_products" (
     "package_height_cm" DECIMAL(6,1),
     "catalog_status" "catalog_status" NOT NULL DEFAULT 'DRAFT',
     "qc_rejection_reason" TEXT,
-    "qc_reviewed_by_id" BIGINT,
+    "qc_reviewed_by_id" UUID,
     "qc_reviewed_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -587,8 +676,8 @@ CREATE TABLE "catalog_products" (
 
 -- CreateTable
 CREATE TABLE "product_media" (
-    "id" BIGSERIAL NOT NULL,
-    "catalog_product_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "catalog_product_id" UUID NOT NULL,
     "media_type" "media_type" NOT NULL DEFAULT 'IMAGE',
     "file_key" TEXT NOT NULL,
     "alt_text" VARCHAR(200),
@@ -600,10 +689,10 @@ CREATE TABLE "product_media" (
 
 -- CreateTable
 CREATE TABLE "size_charts" (
-    "id" BIGSERIAL NOT NULL,
-    "category_id" BIGINT NOT NULL,
-    "brand_id" BIGINT,
-    "created_by_seller_id" BIGINT,
+    "id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
+    "brand_id" UUID,
+    "created_by_seller_id" UUID,
     "name" VARCHAR(120) NOT NULL,
     "unit" "measurement_unit" NOT NULL DEFAULT 'INCH',
     "measurements" JSONB NOT NULL,
@@ -615,8 +704,8 @@ CREATE TABLE "size_charts" (
 
 -- CreateTable
 CREATE TABLE "product_variants" (
-    "id" BIGSERIAL NOT NULL,
-    "catalog_product_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "catalog_product_id" UUID NOT NULL,
     "variant_code" VARCHAR(60) NOT NULL,
     "size" VARCHAR(20) NOT NULL,
     "size_sort_order" SMALLINT NOT NULL DEFAULT 0,
@@ -630,9 +719,9 @@ CREATE TABLE "product_variants" (
 
 -- CreateTable
 CREATE TABLE "seller_listings" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "product_variant_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "product_variant_id" UUID NOT NULL,
     "seller_sku" VARCHAR(120) NOT NULL,
     "mrp" DECIMAL(12,2) NOT NULL,
     "selling_price" DECIMAL(12,2) NOT NULL,
@@ -647,7 +736,7 @@ CREATE TABLE "seller_listings" (
 
 -- CreateTable
 CREATE TABLE "tax_rules" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "hsn_prefix" VARCHAR(8) NOT NULL,
     "min_unit_price" DECIMAL(12,2),
     "max_unit_price" DECIMAL(12,2),
@@ -662,9 +751,9 @@ CREATE TABLE "tax_rules" (
 
 -- CreateTable
 CREATE TABLE "warehouses" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT,
-    "gst_registration_id" BIGINT,
+    "id" UUID NOT NULL,
+    "seller_id" UUID,
+    "gst_registration_id" UUID,
     "type" "node_type" NOT NULL DEFAULT 'SELLER_WAREHOUSE',
     "status" "node_status" NOT NULL DEFAULT 'PENDING_VERIFICATION',
     "name" VARCHAR(120) NOT NULL,
@@ -692,10 +781,10 @@ CREATE TABLE "warehouses" (
     "same_day_cutoff" VARCHAR(5),
     "same_day_handling_minutes" SMALLINT NOT NULL DEFAULT 60,
     "same_day_daily_capacity" INTEGER,
-    "same_day_decided_by_id" BIGINT,
+    "same_day_decided_by_id" UUID,
     "same_day_decided_at" TIMESTAMP(3),
     "same_day_decision_reason" TEXT,
-    "verified_by_id" BIGINT,
+    "verified_by_id" UUID,
     "verified_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -706,8 +795,8 @@ CREATE TABLE "warehouses" (
 
 -- CreateTable
 CREATE TABLE "node_service_areas" (
-    "id" BIGSERIAL NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "warehouse_id" UUID NOT NULL,
     "pincode" CHAR(6) NOT NULL,
     "delivery_type" "delivery_type" NOT NULL,
     "tat_hours" SMALLINT NOT NULL,
@@ -722,8 +811,8 @@ CREATE TABLE "node_service_areas" (
 
 -- CreateTable
 CREATE TABLE "node_capacity" (
-    "id" BIGSERIAL NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "warehouse_id" UUID NOT NULL,
     "date" DATE NOT NULL,
     "delivery_type" "delivery_type" NOT NULL,
     "max_orders" INTEGER NOT NULL,
@@ -735,9 +824,9 @@ CREATE TABLE "node_capacity" (
 
 -- CreateTable
 CREATE TABLE "inventory_balances" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_listing_id" BIGINT NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_listing_id" UUID NOT NULL,
+    "warehouse_id" UUID NOT NULL,
     "on_hand" INTEGER NOT NULL DEFAULT 0,
     "reserved" INTEGER NOT NULL DEFAULT 0,
     "damaged" INTEGER NOT NULL DEFAULT 0,
@@ -749,15 +838,15 @@ CREATE TABLE "inventory_balances" (
 
 -- CreateTable
 CREATE TABLE "inventory_movements" (
-    "id" BIGSERIAL NOT NULL,
-    "inventory_balance_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "inventory_balance_id" UUID NOT NULL,
     "movement_type" "inventory_movement_type" NOT NULL,
     "on_hand_delta" INTEGER NOT NULL DEFAULT 0,
     "reserved_delta" INTEGER NOT NULL DEFAULT 0,
     "damaged_delta" INTEGER NOT NULL DEFAULT 0,
-    "order_item_id" BIGINT,
-    "return_request_id" BIGINT,
-    "actor_id" BIGINT,
+    "order_item_id" UUID,
+    "return_request_id" UUID,
+    "actor_id" UUID,
     "note" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -765,14 +854,16 @@ CREATE TABLE "inventory_movements" (
 );
 
 -- CreateTable
-CREATE TABLE "customers" (
-    "id" BIGSERIAL NOT NULL,
+CREATE TABLE "users" (
+    "id" UUID NOT NULL,
     "phone" VARCHAR(15) NOT NULL,
     "email" VARCHAR(160),
     "name" VARCHAR(120),
-    "gender" "gender",
+    "gender" "user_gender",
+    "alternate_phone" VARCHAR(15),
     "date_of_birth" DATE,
-    "status" "customer_status" NOT NULL DEFAULT 'ACTIVE',
+    "photo_key" TEXT,
+    "status" "user_status" NOT NULL DEFAULT 'ACTIVE',
     "phone_verified_at" TIMESTAMP(3),
     "email_verified_at" TIMESTAMP(3),
     "last_login_at" TIMESTAMP(3),
@@ -780,13 +871,13 @@ CREATE TABLE "customers" (
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "deleted_at" TIMESTAMP(3),
 
-    CONSTRAINT "customers_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "customer_addresses" (
-    "id" BIGSERIAL NOT NULL,
-    "customer_id" BIGINT NOT NULL,
+CREATE TABLE "user_addresses" (
+    "id" UUID NOT NULL,
+    "user_id" UUID NOT NULL,
     "label" "address_label" NOT NULL DEFAULT 'HOME',
     "name" VARCHAR(120) NOT NULL,
     "phone" VARCHAR(15) NOT NULL,
@@ -805,13 +896,13 @@ CREATE TABLE "customer_addresses" (
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "deleted_at" TIMESTAMP(3),
 
-    CONSTRAINT "customer_addresses_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "user_addresses_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "carts" (
-    "id" BIGSERIAL NOT NULL,
-    "customer_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "user_id" UUID NOT NULL,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "carts_pkey" PRIMARY KEY ("id")
@@ -819,9 +910,9 @@ CREATE TABLE "carts" (
 
 -- CreateTable
 CREATE TABLE "cart_items" (
-    "id" BIGSERIAL NOT NULL,
-    "cart_id" BIGINT NOT NULL,
-    "seller_listing_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "cart_id" UUID NOT NULL,
+    "seller_listing_id" UUID NOT NULL,
     "quantity" SMALLINT NOT NULL DEFAULT 1,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -831,9 +922,9 @@ CREATE TABLE "cart_items" (
 
 -- CreateTable
 CREATE TABLE "wishlist_items" (
-    "id" BIGSERIAL NOT NULL,
-    "customer_id" BIGINT NOT NULL,
-    "catalog_product_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "user_id" UUID NOT NULL,
+    "catalog_product_id" UUID NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "wishlist_items_pkey" PRIMARY KEY ("id")
@@ -841,9 +932,9 @@ CREATE TABLE "wishlist_items" (
 
 -- CreateTable
 CREATE TABLE "orders" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "order_number" VARCHAR(30) NOT NULL,
-    "customer_id" BIGINT NOT NULL,
+    "user_id" UUID NOT NULL,
     "status" "order_status" NOT NULL DEFAULT 'PENDING_PAYMENT',
     "payment_method" "payment_method" NOT NULL,
     "payment_status" "payment_status" NOT NULL DEFAULT 'PENDING',
@@ -866,11 +957,11 @@ CREATE TABLE "orders" (
 
 -- CreateTable
 CREATE TABLE "fulfillment_orders" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "fulfillment_number" VARCHAR(34) NOT NULL,
-    "order_id" BIGINT NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "order_id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "warehouse_id" UUID NOT NULL,
     "delivery_type" "delivery_type" NOT NULL,
     "status" "fulfillment_status" NOT NULL DEFAULT 'CREATED',
     "promised_by" TIMESTAMP(3) NOT NULL,
@@ -895,12 +986,12 @@ CREATE TABLE "fulfillment_orders" (
 
 -- CreateTable
 CREATE TABLE "order_items" (
-    "id" BIGSERIAL NOT NULL,
-    "order_id" BIGINT NOT NULL,
-    "fulfillment_order_id" BIGINT NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "seller_listing_id" BIGINT NOT NULL,
-    "product_variant_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "order_id" UUID NOT NULL,
+    "fulfillment_order_id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "seller_listing_id" UUID NOT NULL,
+    "product_variant_id" UUID NOT NULL,
     "product_title" VARCHAR(250) NOT NULL,
     "brand_name" VARCHAR(150) NOT NULL,
     "size" VARCHAR(20) NOT NULL,
@@ -927,9 +1018,9 @@ CREATE TABLE "order_items" (
 
 -- CreateTable
 CREATE TABLE "shipments" (
-    "id" BIGSERIAL NOT NULL,
-    "fulfillment_order_id" BIGINT,
-    "return_request_id" BIGINT,
+    "id" UUID NOT NULL,
+    "fulfillment_order_id" UUID,
+    "return_request_id" UUID,
     "direction" "shipment_direction" NOT NULL DEFAULT 'FORWARD',
     "partner_code" VARCHAR(40) NOT NULL,
     "ad2ship_reference" VARCHAR(60),
@@ -950,8 +1041,8 @@ CREATE TABLE "shipments" (
 
 -- CreateTable
 CREATE TABLE "shipment_events" (
-    "id" BIGSERIAL NOT NULL,
-    "shipment_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "shipment_id" UUID NOT NULL,
     "status" "shipment_status" NOT NULL,
     "raw_status" VARCHAR(120),
     "location" VARCHAR(120),
@@ -964,14 +1055,14 @@ CREATE TABLE "shipment_events" (
 
 -- CreateTable
 CREATE TABLE "order_events" (
-    "id" BIGSERIAL NOT NULL,
-    "order_id" BIGINT NOT NULL,
-    "fulfillment_order_id" BIGINT,
+    "id" UUID NOT NULL,
+    "order_id" UUID NOT NULL,
+    "fulfillment_order_id" UUID,
     "event_type" VARCHAR(40) NOT NULL,
     "from_status" VARCHAR(30),
     "to_status" VARCHAR(30),
     "actor_type" "actor_type" NOT NULL,
-    "actor_id" BIGINT,
+    "actor_id" UUID,
     "note" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -980,8 +1071,8 @@ CREATE TABLE "order_events" (
 
 -- CreateTable
 CREATE TABLE "payments" (
-    "id" BIGSERIAL NOT NULL,
-    "order_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "order_id" UUID NOT NULL,
     "gateway" "payment_gateway" NOT NULL,
     "gateway_order_id" VARCHAR(80) NOT NULL,
     "gateway_payment_id" VARCHAR(80),
@@ -999,11 +1090,11 @@ CREATE TABLE "payments" (
 
 -- CreateTable
 CREATE TABLE "refunds" (
-    "id" BIGSERIAL NOT NULL,
-    "order_id" BIGINT NOT NULL,
-    "payment_id" BIGINT,
-    "order_item_id" BIGINT,
-    "return_request_id" BIGINT,
+    "id" UUID NOT NULL,
+    "order_id" UUID NOT NULL,
+    "payment_id" UUID,
+    "order_item_id" UUID,
+    "return_request_id" UUID,
     "amount" DECIMAL(12,2) NOT NULL,
     "mode" "refund_mode" NOT NULL DEFAULT 'SOURCE',
     "status" "refund_status" NOT NULL DEFAULT 'PENDING',
@@ -1018,17 +1109,17 @@ CREATE TABLE "refunds" (
 
 -- CreateTable
 CREATE TABLE "return_requests" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "return_number" VARCHAR(34) NOT NULL,
-    "order_item_id" BIGINT NOT NULL,
-    "customer_id" BIGINT NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "order_item_id" UUID NOT NULL,
+    "user_id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "type" "return_type" NOT NULL,
     "quantity" SMALLINT NOT NULL DEFAULT 1,
     "reason_code" VARCHAR(40) NOT NULL,
     "reason_text" TEXT,
     "image_keys" TEXT[] DEFAULT ARRAY[]::TEXT[],
-    "exchange_variant_id" BIGINT,
+    "exchange_variant_id" UUID,
     "status" "return_status" NOT NULL DEFAULT 'REQUESTED',
     "qc_notes" TEXT,
     "decided_at" TIMESTAMP(3),
@@ -1041,11 +1132,11 @@ CREATE TABLE "return_requests" (
 
 -- CreateTable
 CREATE TABLE "commission_rules" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "scope" "commission_scope" NOT NULL,
-    "category_id" BIGINT,
-    "brand_id" BIGINT,
-    "seller_id" BIGINT,
+    "category_id" UUID,
+    "brand_id" UUID,
+    "seller_id" UUID,
     "min_selling_price" DECIMAL(12,2),
     "max_selling_price" DECIMAL(12,2),
     "commission_percent" DECIMAL(5,2) NOT NULL,
@@ -1053,7 +1144,7 @@ CREATE TABLE "commission_rules" (
     "priority" INTEGER NOT NULL DEFAULT 0,
     "effective_from" TIMESTAMP(3) NOT NULL,
     "effective_to" TIMESTAMP(3),
-    "created_by_id" BIGINT,
+    "created_by_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "commission_rules_pkey" PRIMARY KEY ("id")
@@ -1061,7 +1152,7 @@ CREATE TABLE "commission_rules" (
 
 -- CreateTable
 CREATE TABLE "statutory_rates" (
-    "id" BIGSERIAL NOT NULL,
+    "id" UUID NOT NULL,
     "code" "statutory_rate_code" NOT NULL,
     "rate_percent" DECIMAL(6,3) NOT NULL,
     "effective_from" DATE NOT NULL,
@@ -1074,17 +1165,17 @@ CREATE TABLE "statutory_rates" (
 
 -- CreateTable
 CREATE TABLE "seller_ledger_entries" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
     "entry_type" "ledger_entry_type" NOT NULL,
     "direction" "ledger_direction" NOT NULL,
     "amount" DECIMAL(12,2) NOT NULL,
-    "order_item_id" BIGINT,
-    "return_request_id" BIGINT,
-    "payout_id" BIGINT,
+    "order_item_id" UUID,
+    "return_request_id" UUID,
+    "payout_id" UUID,
     "eligible_at" TIMESTAMP(3),
     "note" TEXT,
-    "created_by_id" BIGINT,
+    "created_by_id" UUID,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "seller_ledger_entries_pkey" PRIMARY KEY ("id")
@@ -1092,9 +1183,9 @@ CREATE TABLE "seller_ledger_entries" (
 
 -- CreateTable
 CREATE TABLE "payouts" (
-    "id" BIGSERIAL NOT NULL,
-    "seller_id" BIGINT NOT NULL,
-    "bank_account_id" BIGINT NOT NULL,
+    "id" UUID NOT NULL,
+    "seller_id" UUID NOT NULL,
+    "bank_account_id" UUID NOT NULL,
     "amount" DECIMAL(12,2) NOT NULL,
     "status" "payout_status" NOT NULL DEFAULT 'PENDING',
     "period_from" TIMESTAMP(3) NOT NULL,
@@ -1109,35 +1200,57 @@ CREATE TABLE "payouts" (
     CONSTRAINT "payouts_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
+-- CreateTable
+CREATE TABLE "zone_mapping" (
+    "id" SERIAL NOT NULL,
+    "partner_id" INTEGER,
+    "courier_partner" VARCHAR,
+    "city" VARCHAR,
+    "state" VARCHAR,
+    "has_cod" VARCHAR,
+    "has_dg" VARCHAR,
+    "has_prepaid" VARCHAR,
+    "has_reverse" VARCHAR,
+    "picker_zone" VARCHAR,
+    "pincode" VARCHAR,
+    "routing_code" VARCHAR,
+    "cod_limit" VARCHAR,
+
+    CONSTRAINT "zone_mapping_pkey" PRIMARY KEY ("id")
+);
 
 -- CreateIndex
-CREATE UNIQUE INDEX "users_phone_key" ON "users"("phone");
+CREATE UNIQUE INDEX "admins_email_key" ON "admins"("email");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "roles_code_key" ON "roles"("code");
+CREATE UNIQUE INDEX "admins_mobile_key" ON "admins"("mobile");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "permissions_code_key" ON "permissions"("code");
+CREATE INDEX "admins_role_id_idx" ON "admins"("role_id");
 
 -- CreateIndex
-CREATE INDEX "role_permissions_permission_id_idx" ON "role_permissions"("permission_id");
+CREATE UNIQUE INDEX "admin_roles_code_key" ON "admin_roles"("code");
 
 -- CreateIndex
-CREATE INDEX "user_roles_role_id_idx" ON "user_roles"("role_id");
+CREATE UNIQUE INDEX "admin_permissions_code_key" ON "admin_permissions"("code");
+
+-- CreateIndex
+CREATE INDEX "admin_role_permissions_permission_id_idx" ON "admin_role_permissions"("permission_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "refresh_tokens_token_hash_key" ON "refresh_tokens"("token_hash");
 
 -- CreateIndex
+CREATE INDEX "refresh_tokens_admin_id_idx" ON "refresh_tokens"("admin_id");
+
+-- CreateIndex
+CREATE INDEX "refresh_tokens_seller_user_id_idx" ON "refresh_tokens"("seller_user_id");
+
+-- CreateIndex
 CREATE INDEX "refresh_tokens_user_id_idx" ON "refresh_tokens"("user_id");
 
 -- CreateIndex
-CREATE INDEX "refresh_tokens_customer_id_idx" ON "refresh_tokens"("customer_id");
-
--- CreateIndex
-CREATE INDEX "otp_codes_destination_purpose_created_at_idx" ON "otp_codes"("destination", "purpose", "created_at");
+CREATE INDEX "otps_destination_purpose_created_at_idx" ON "otps"("destination", "purpose", "created_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "sellers_slug_key" ON "sellers"("slug");
@@ -1152,13 +1265,28 @@ CREATE UNIQUE INDEX "sellers_pan_key" ON "sellers"("pan");
 CREATE INDEX "sellers_onboarding_status_submitted_at_idx" ON "sellers"("onboarding_status", "submitted_at");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "seller_users_user_id_key" ON "seller_users"("user_id");
+CREATE UNIQUE INDEX "seller_settings_seller_id_key" ON "seller_settings"("seller_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "seller_users_email_key" ON "seller_users"("email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "seller_users_mobile_key" ON "seller_users"("mobile");
 
 -- CreateIndex
 CREATE INDEX "seller_users_seller_id_idx" ON "seller_users"("seller_id");
 
 -- CreateIndex
 CREATE INDEX "seller_users_role_id_idx" ON "seller_users"("role_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "seller_roles_code_key" ON "seller_roles"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "seller_permissions_code_key" ON "seller_permissions"("code");
+
+-- CreateIndex
+CREATE INDEX "seller_role_permissions_permission_id_idx" ON "seller_role_permissions"("permission_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "seller_gst_registrations_gstin_key" ON "seller_gst_registrations"("gstin");
@@ -1204,6 +1332,18 @@ CREATE UNIQUE INDEX "categories_slug_key" ON "categories"("slug");
 
 -- CreateIndex
 CREATE INDEX "categories_parent_id_idx" ON "categories"("parent_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "size_groups_code_key" ON "size_groups"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "sizes_size_group_id_code_key" ON "sizes"("size_group_id", "code");
+
+-- CreateIndex
+CREATE INDEX "category_size_groups_size_group_id_idx" ON "category_size_groups"("size_group_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "category_size_groups_category_id_size_group_id_gender_key" ON "category_size_groups"("category_id", "size_group_id", "gender");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "category_attributes_category_id_code_key" ON "category_attributes"("category_id", "code");
@@ -1311,16 +1451,16 @@ CREATE INDEX "inventory_movements_inventory_balance_id_created_at_idx" ON "inven
 CREATE INDEX "inventory_movements_order_item_id_idx" ON "inventory_movements"("order_item_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "customers_phone_key" ON "customers"("phone");
+CREATE UNIQUE INDEX "users_phone_key" ON "users"("phone");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "customers_email_key" ON "customers"("email");
+CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 
 -- CreateIndex
-CREATE INDEX "customer_addresses_customer_id_idx" ON "customer_addresses"("customer_id");
+CREATE INDEX "user_addresses_user_id_idx" ON "user_addresses"("user_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "carts_customer_id_key" ON "carts"("customer_id");
+CREATE UNIQUE INDEX "carts_user_id_key" ON "carts"("user_id");
 
 -- CreateIndex
 CREATE INDEX "cart_items_seller_listing_id_idx" ON "cart_items"("seller_listing_id");
@@ -1332,13 +1472,13 @@ CREATE UNIQUE INDEX "cart_items_cart_id_seller_listing_id_key" ON "cart_items"("
 CREATE INDEX "wishlist_items_catalog_product_id_idx" ON "wishlist_items"("catalog_product_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "wishlist_items_customer_id_catalog_product_id_key" ON "wishlist_items"("customer_id", "catalog_product_id");
+CREATE UNIQUE INDEX "wishlist_items_user_id_catalog_product_id_key" ON "wishlist_items"("user_id", "catalog_product_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "orders_order_number_key" ON "orders"("order_number");
 
 -- CreateIndex
-CREATE INDEX "orders_customer_id_created_at_idx" ON "orders"("customer_id", "created_at");
+CREATE INDEX "orders_user_id_created_at_idx" ON "orders"("user_id", "created_at");
 
 -- CreateIndex
 CREATE INDEX "orders_status_created_at_idx" ON "orders"("status", "created_at");
@@ -1428,7 +1568,7 @@ CREATE INDEX "return_requests_order_item_id_idx" ON "return_requests"("order_ite
 CREATE INDEX "return_requests_seller_id_status_idx" ON "return_requests"("seller_id", "status");
 
 -- CreateIndex
-CREATE INDEX "return_requests_customer_id_created_at_idx" ON "return_requests"("customer_id", "created_at");
+CREATE INDEX "return_requests_user_id_created_at_idx" ON "return_requests"("user_id", "created_at");
 
 -- CreateIndex
 CREATE INDEX "return_requests_exchange_variant_id_idx" ON "return_requests"("exchange_variant_id");
@@ -1466,32 +1606,41 @@ CREATE INDEX "payouts_seller_id_created_at_idx" ON "payouts"("seller_id", "creat
 -- CreateIndex
 CREATE INDEX "payouts_bank_account_id_idx" ON "payouts"("bank_account_id");
 
--- AddForeignKey
-ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- CreateIndex
+CREATE INDEX "zone_mapping_pincode_idx" ON "zone_mapping"("pincode");
 
 -- AddForeignKey
-ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_permission_id_fkey" FOREIGN KEY ("permission_id") REFERENCES "permissions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "admins" ADD CONSTRAINT "admins_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "admin_roles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_roles" ADD CONSTRAINT "user_roles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "admin_role_permissions" ADD CONSTRAINT "admin_role_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "admin_roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "user_roles" ADD CONSTRAINT "user_roles_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "admin_role_permissions" ADD CONSTRAINT "admin_role_permissions_permission_id_fkey" FOREIGN KEY ("permission_id") REFERENCES "admin_permissions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_admin_id_fkey" FOREIGN KEY ("admin_id") REFERENCES "admins"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_seller_user_id_fkey" FOREIGN KEY ("seller_user_id") REFERENCES "seller_users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "seller_settings" ADD CONSTRAINT "seller_settings_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "sellers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "seller_users" ADD CONSTRAINT "seller_users_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "sellers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "seller_users" ADD CONSTRAINT "seller_users_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "seller_users" ADD CONSTRAINT "seller_users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "seller_roles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "seller_users" ADD CONSTRAINT "seller_users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "seller_role_permissions" ADD CONSTRAINT "seller_role_permissions_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "seller_roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "seller_role_permissions" ADD CONSTRAINT "seller_role_permissions_permission_id_fkey" FOREIGN KEY ("permission_id") REFERENCES "seller_permissions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "seller_gst_registrations" ADD CONSTRAINT "seller_gst_registrations_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "sellers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1522,6 +1671,15 @@ ALTER TABLE "seller_onboarding_events" ADD CONSTRAINT "seller_onboarding_events_
 
 -- AddForeignKey
 ALTER TABLE "categories" ADD CONSTRAINT "categories_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "sizes" ADD CONSTRAINT "sizes_size_group_id_fkey" FOREIGN KEY ("size_group_id") REFERENCES "size_groups"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "category_size_groups" ADD CONSTRAINT "category_size_groups_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "categories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "category_size_groups" ADD CONSTRAINT "category_size_groups_size_group_id_fkey" FOREIGN KEY ("size_group_id") REFERENCES "size_groups"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "category_attributes" ADD CONSTRAINT "category_attributes_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "categories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1605,10 +1763,10 @@ ALTER TABLE "inventory_balances" ADD CONSTRAINT "inventory_balances_warehouse_id
 ALTER TABLE "inventory_movements" ADD CONSTRAINT "inventory_movements_inventory_balance_id_fkey" FOREIGN KEY ("inventory_balance_id") REFERENCES "inventory_balances"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "customer_addresses" ADD CONSTRAINT "customer_addresses_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "user_addresses" ADD CONSTRAINT "user_addresses_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "carts" ADD CONSTRAINT "carts_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "carts" ADD CONSTRAINT "carts_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_cart_id_fkey" FOREIGN KEY ("cart_id") REFERENCES "carts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1617,13 +1775,13 @@ ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_cart_id_fkey" FOREIGN KEY ("
 ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_seller_listing_id_fkey" FOREIGN KEY ("seller_listing_id") REFERENCES "seller_listings"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "wishlist_items" ADD CONSTRAINT "wishlist_items_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "wishlist_items" ADD CONSTRAINT "wishlist_items_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "wishlist_items" ADD CONSTRAINT "wishlist_items_catalog_product_id_fkey" FOREIGN KEY ("catalog_product_id") REFERENCES "catalog_products"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "orders" ADD CONSTRAINT "orders_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "orders" ADD CONSTRAINT "orders_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "fulfillment_orders" ADD CONSTRAINT "fulfillment_orders_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "orders"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1683,7 +1841,7 @@ ALTER TABLE "refunds" ADD CONSTRAINT "refunds_return_request_id_fkey" FOREIGN KE
 ALTER TABLE "return_requests" ADD CONSTRAINT "return_requests_order_item_id_fkey" FOREIGN KEY ("order_item_id") REFERENCES "order_items"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "return_requests" ADD CONSTRAINT "return_requests_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "return_requests" ADD CONSTRAINT "return_requests_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "return_requests" ADD CONSTRAINT "return_requests_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "sellers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1717,98 +1875,3 @@ ALTER TABLE "payouts" ADD CONSTRAINT "payouts_seller_id_fkey" FOREIGN KEY ("sell
 
 -- AddForeignKey
 ALTER TABLE "payouts" ADD CONSTRAINT "payouts_bank_account_id_fkey" FOREIGN KEY ("bank_account_id") REFERENCES "seller_bank_accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
-
--- =====================================================================
--- Manual constraints — Prisma schema cannot express these.
--- If you ever regenerate this baseline, keep this block.
--- =====================================================================
-
--- refresh_tokens: belongs to exactly one principal (staff user OR customer)
-ALTER TABLE "refresh_tokens"
-  ADD CONSTRAINT "refresh_tokens_one_principal_chk" CHECK (num_nonnulls("user_id", "customer_id") = 1);
-
--- sellers: PAN format
-ALTER TABLE "sellers"
-  ADD CONSTRAINT "sellers_pan_format_chk" CHECK ("pan" IS NULL OR "pan" ~ '^[A-Z]{5}[0-9]{4}[A-Z]$');
-
--- seller_gst_registrations: GSTIN for REGULAR/COMPOSITION, enrolment ID for non-GST sellers
-ALTER TABLE "seller_gst_registrations"
-  ADD CONSTRAINT "seller_gst_registrations_identifier_chk" CHECK (
-    ("type" = 'UNREGISTERED_ENROLLED' AND "enrolment_id" IS NOT NULL AND "gstin" IS NULL)
-    OR ("type" <> 'UNREGISTERED_ENROLLED' AND "gstin" IS NOT NULL AND "enrolment_id" IS NULL)
-  ),
-  ADD CONSTRAINT "seller_gst_registrations_gstin_format_chk" CHECK (
-    "gstin" IS NULL OR "gstin" ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
-  ),
-  ADD CONSTRAINT "seller_gst_registrations_state_code_chk" CHECK ("state_code" ~ '^[0-9]{2}$');
-
--- seller_documents: one CURRENT document per (seller, type, gst registration, brand)
-CREATE UNIQUE INDEX "seller_documents_one_current_uq"
-  ON "seller_documents" ("seller_id", "document_type", COALESCE("gst_registration_id", 0), COALESCE("brand_id", 0))
-  WHERE "is_current";
-
--- seller_bank_accounts: one primary account per seller; IFSC format
-CREATE UNIQUE INDEX "seller_bank_accounts_one_primary_uq"
-  ON "seller_bank_accounts" ("seller_id")
-  WHERE "is_primary";
-ALTER TABLE "seller_bank_accounts"
-  ADD CONSTRAINT "seller_bank_accounts_ifsc_format_chk" CHECK ("ifsc_code" ~ '^[A-Z]{4}0[A-Z0-9]{6}$');
-
--- warehouses: one default node per seller; same-day needs geo + cutoff; formats
-CREATE UNIQUE INDEX "warehouses_one_default_per_seller_uq"
-  ON "warehouses" ("seller_id")
-  WHERE "is_default" AND "deleted_at" IS NULL AND "seller_id" IS NOT NULL;
-ALTER TABLE "warehouses"
-  ADD CONSTRAINT "warehouses_same_day_ready_chk" CHECK (
-    "same_day_status" <> 'APPROVED'
-    OR ("latitude" IS NOT NULL AND "longitude" IS NOT NULL AND "same_day_cutoff" IS NOT NULL)
-  ),
-  ADD CONSTRAINT "warehouses_time_format_chk" CHECK (
-    "open_time" ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-    AND "close_time" ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-    AND ("same_day_cutoff" IS NULL OR "same_day_cutoff" ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
-  ),
-  ADD CONSTRAINT "warehouses_pincode_format_chk" CHECK ("pincode" ~ '^[1-9][0-9]{5}$'),
-  ADD CONSTRAINT "warehouses_geo_range_chk" CHECK (
-    ("latitude" IS NULL OR "latitude" BETWEEN -90 AND 90)
-    AND ("longitude" IS NULL OR "longitude" BETWEEN -180 AND 180)
-  );
-
--- customer_addresses: one default address per customer
-CREATE UNIQUE INDEX "customer_addresses_one_default_uq"
-  ON "customer_addresses" ("customer_id")
-  WHERE "is_default" AND "deleted_at" IS NULL;
-
--- seller_listings: cannot sell above MRP
-ALTER TABLE "seller_listings"
-  ADD CONSTRAINT "seller_listings_price_chk" CHECK ("selling_price" > 0 AND "selling_price" <= "mrp");
-
--- inventory_balances: never negative, reserved never above on hand
-ALTER TABLE "inventory_balances"
-  ADD CONSTRAINT "inventory_balances_non_negative_chk" CHECK (
-    "on_hand" >= 0 AND "reserved" >= 0 AND "damaged" >= 0 AND "safety_stock" >= 0 AND "reserved" <= "on_hand"
-  );
-
--- node_capacity
-ALTER TABLE "node_capacity"
-  ADD CONSTRAINT "node_capacity_non_negative_chk" CHECK ("max_orders" >= 0 AND "booked_orders" >= 0);
-
--- quantities
-ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_quantity_chk" CHECK ("quantity" > 0);
-ALTER TABLE "order_items" ADD CONSTRAINT "order_items_quantity_chk" CHECK ("quantity" > 0);
-ALTER TABLE "return_requests" ADD CONSTRAINT "return_requests_quantity_chk" CHECK ("quantity" > 0);
-
--- seller ledger: direction carries the sign, amount is always positive
-ALTER TABLE "seller_ledger_entries"
-  ADD CONSTRAINT "seller_ledger_entries_amount_chk" CHECK ("amount" > 0);
-
--- commission_rules: scope must match the id that is set
-ALTER TABLE "commission_rules"
-  ADD CONSTRAINT "commission_rules_scope_chk" CHECK (
-    ("scope" = 'DEFAULT' AND "category_id" IS NULL AND "brand_id" IS NULL AND "seller_id" IS NULL)
-    OR ("scope" = 'CATEGORY' AND "category_id" IS NOT NULL AND "brand_id" IS NULL AND "seller_id" IS NULL)
-    OR ("scope" = 'BRAND' AND "brand_id" IS NOT NULL AND "seller_id" IS NULL)
-    OR ("scope" = 'SELLER' AND "seller_id" IS NOT NULL)
-  ),
-  ADD CONSTRAINT "commission_rules_percent_chk" CHECK ("commission_percent" >= 0 AND "commission_percent" <= 100);

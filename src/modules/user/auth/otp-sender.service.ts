@@ -25,7 +25,7 @@ export class OtpSender {
         : config.get<string>('NODE_ENV') !== 'production';
     if (this.devMode)
       this.logger.warn(
-        'OTP development mode is ON: every customer OTP is 123456. Never enable this in production.',
+        'OTP development mode is ON: every user OTP is 123456. Never enable this in production.',
       );
   }
 

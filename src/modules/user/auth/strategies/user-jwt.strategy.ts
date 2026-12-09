@@ -6,15 +6,15 @@ import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '@/database/prisma.service';
 import {
-  AuthenticatedCustomer,
-  CUSTOMER_JWT_AUDIENCE,
+  AuthenticatedUser,
+  USER_JWT_AUDIENCE,
   JWT_ISSUER,
 } from '@/common/auth/jwt.constants';
 import { AppError } from '@/common/messages/app-error';
 import { isUuid } from '@/common/utils/ids';
 import { hashToken } from '../auth.service';
 
-interface CustomerJwtPayload {
+interface UserJwtPayload {
   sub: string;
   phone?: string;
 }
@@ -22,15 +22,12 @@ interface CustomerJwtPayload {
 const extractBearer = ExtractJwt.fromAuthHeaderAsBearerToken();
 
 /**
- * Customer-app tokens only (audience "ad2ship-customer"). Bearer header only — no cookie
+ * User-app tokens only (audience "ad2ship-user"). Bearer header only — no cookie
  * fallback, so a cross-site request can never ride on a browser cookie.
  * Every request checks the session row, so logout and account deletion take effect at once.
  */
 @Injectable()
-export class UserJwtStrategy extends PassportStrategy(
-  Strategy,
-  'customer-jwt',
-) {
+export class UserJwtStrategy extends PassportStrategy(Strategy, 'user-jwt') {
   constructor(
     config: ConfigService,
     private readonly prisma: PrismaService,
@@ -39,7 +36,7 @@ export class UserJwtStrategy extends PassportStrategy(
       jwtFromRequest: extractBearer,
       ignoreExpiration: false,
       secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
-      audience: CUSTOMER_JWT_AUDIENCE,
+      audience: USER_JWT_AUDIENCE,
       issuer: JWT_ISSUER,
       passReqToCallback: true,
     });
@@ -47,8 +44,8 @@ export class UserJwtStrategy extends PassportStrategy(
 
   async validate(
     req: Request,
-    payload: CustomerJwtPayload,
-  ): Promise<AuthenticatedCustomer> {
+    payload: UserJwtPayload,
+  ): Promise<AuthenticatedUser> {
     if (!isUuid(payload?.sub)) throw new AppError('SESSION_INVALID');
     const token = extractBearer(req);
     if (!token) throw new AppError('AUTH_REQUIRED');
@@ -67,8 +64,7 @@ export class UserJwtStrategy extends PassportStrategy(
     )
       throw new AppError('SESSION_EXPIRED');
     if (user.deletedAt) throw new AppError('SESSION_INVALID');
-    if (user.status === UserStatus.BLOCKED)
-      throw new AppError('CUSTOMER_BLOCKED');
+    if (user.status === UserStatus.BLOCKED) throw new AppError('USER_BLOCKED');
 
     return {
       id: user.id.toString(),

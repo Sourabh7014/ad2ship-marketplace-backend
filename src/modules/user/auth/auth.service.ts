@@ -4,11 +4,11 @@ import { JwtService } from '@nestjs/jwt';
 import { OtpChannel, OtpPurpose, User, UserStatus } from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
-import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
+import { AuthenticatedUser } from '@/common/auth/jwt.constants';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
 import { MessageResult } from '@/common/utils/response-builder';
-import { CUSTOMER_COUNTRY_CODE } from '../customer.resource';
+import { USER_COUNTRY_CODE } from '../user.resource';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { OtpSender } from './otp-sender.service';
@@ -17,15 +17,15 @@ export const OTP_TTL_SECONDS = 10 * 60;
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_SEND_WINDOW_MINUTES = 15;
 export const OTP_SEND_LIMIT = 5;
-const COUNTRY_CODE = CUSTOMER_COUNTRY_CODE;
+const COUNTRY_CODE = USER_COUNTRY_CODE;
 
 export interface ClientMeta {
   ip?: string;
   userAgent?: string;
 }
 
-/** A customer login (shaped by OtpLoginResource; `token` is also sent as `auth_token`). */
-export interface CustomerSession {
+/** A user login (shaped by OtpLoginResource; `token` is also sent as `auth_token`). */
+export interface UserSession {
   countryCode: string;
   isNewUser: boolean;
   token: string;
@@ -37,7 +37,7 @@ export const hashToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 
 /**
- * Customer app login: one OTP flow for both sign-up and login (phone is the identity).
+ * User app login: one OTP flow for both sign-up and login (phone is the identity).
  * OTPs are stored as HMACs, expire after 10 minutes, allow 5 wrong tries, and at most
  * 5 can be requested per phone per 15 minutes. Each login is a session row (refresh_tokens)
  * that logout revokes. Returns rows; the controller shapes them with resources.
@@ -118,7 +118,7 @@ export class UserAuthService {
   async verifyOtp(
     dto: VerifyOtpDto,
     meta: ClientMeta,
-  ): Promise<MessageResult<CustomerSession>> {
+  ): Promise<MessageResult<UserSession>> {
     const phone = dto.phone;
     const row = await this.prisma.otp.findFirst({
       where: {
@@ -157,7 +157,7 @@ export class UserAuthService {
       where: { phone },
     });
     if (existing?.status === UserStatus.BLOCKED)
-      throw new AppError('CUSTOMER_BLOCKED');
+      throw new AppError('USER_BLOCKED');
     const isNewUser = !existing;
     // A deleted account is re-opened by logging in again with the same number.
     const user = existing
@@ -186,20 +186,20 @@ export class UserAuthService {
     });
 
     return {
-      message: successText(isNewUser ? 'CUSTOMER_REGISTERED' : 'LOGGED_IN'),
+      message: successText(isNewUser ? 'USER_REGISTERED' : 'LOGGED_IN'),
       data: { countryCode: COUNTRY_CODE, isNewUser, token, user },
     };
   }
 
-  me(customer: AuthenticatedCustomer) {
+  me(user: AuthenticatedUser) {
     return this.prisma.user.findUniqueOrThrow({
-      where: { id: customer.id },
+      where: { id: user.id },
     });
   }
 
-  async logout(customer: AuthenticatedCustomer): Promise<void> {
+  async logout(user: AuthenticatedUser): Promise<void> {
     await this.prisma.refreshToken.updateMany({
-      where: { id: customer.sessionId, revokedAt: null },
+      where: { id: user.sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
   }

@@ -6,4 +6,3 @@ export const CurrentSeller = createParamDecorator(
     return request.user?.seller;
   },
 );
-

@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 import { IntField, TextField } from '@/common/validation/fields';
 import { normalizeIndianMobile } from '@/common/utils/india';
-import { parseGenderInput } from '../../customer.mapper';
+import { parseGenderInput } from '../../user.mapper';
 
 /** "" → null so a field can be cleared from a form. */
 const blankToNull = (value: unknown) =>

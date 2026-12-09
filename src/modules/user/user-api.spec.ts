@@ -9,8 +9,8 @@ import { OtpSender } from './auth/otp-sender.service';
 import { UserProfileService } from './profile/profile.service';
 import { UserAddressService } from './address/address.service';
 import { AddressResource } from './address/address.resource';
-import { CustomerProfileResource } from './profile/profile.resource';
-import { parseDateOfBirth, parseGenderInput } from './customer.mapper';
+import { UserProfileResource } from './profile/profile.resource';
+import { parseDateOfBirth, parseGenderInput } from './user.mapper';
 
 // @nestjs/jwt v12 ships ES modules only, which ts-jest (CommonJS) cannot load. Unit tests only
 // need sign → token and decode → { exp }, so a stand-in is enough.
@@ -118,7 +118,7 @@ function mockPrisma() {
   return prisma;
 }
 
-describe('Customer app (/user)', () => {
+describe('User app (/user)', () => {
   let prisma: ReturnType<typeof mockPrisma>;
   let jwt: JwtService;
 
@@ -162,7 +162,7 @@ describe('Customer app (/user)', () => {
       ).rejects.toMatchObject({ code: 'OTP_SEND_LIMIT' });
     });
 
-    it('registers a new customer and opens a session on a correct OTP', async () => {
+    it('registers a new user and opens a session on a correct OTP', async () => {
       const svc = service();
       await svc.sendOtp({ phone: '9876543210' });
       const { codeHash } = prisma.otp.create.mock.calls[0][0].data;
@@ -187,7 +187,7 @@ describe('Customer app (/user)', () => {
       expect(session.tokenHash).toBe(hashToken(res.data.token));
     });
 
-    it('logs in an existing customer and re-opens a deleted account', async () => {
+    it('logs in an existing user and re-opens a deleted account', async () => {
       const svc = service();
       await svc.sendOtp({ phone: '9876543210' });
       const { codeHash } = prisma.otp.create.mock.calls[0][0].data;
@@ -251,7 +251,7 @@ describe('Customer app (/user)', () => {
         }),
         _count: { addresses: 2 },
       });
-      const res = CustomerProfileResource.transform(
+      const res = UserProfileResource.transform(
         await service().getProfile(uid(7)),
       );
       expect(res).toMatchObject({
@@ -263,11 +263,11 @@ describe('Customer app (/user)', () => {
       });
     });
 
-    it('rejects an email used by another customer', async () => {
+    it('rejects an email used by another user', async () => {
       prisma.user.findFirst.mockResolvedValue({ id: uid(9) });
       await expect(
         service().updateProfile(uid(7), { email: 'taken@example.com' }),
-      ).rejects.toMatchObject({ code: 'CUSTOMER_EMAIL_IN_USE' });
+      ).rejects.toMatchObject({ code: 'USER_EMAIL_IN_USE' });
     });
 
     it('rejects an impossible date of birth', async () => {
@@ -339,7 +339,7 @@ describe('Customer app (/user)', () => {
       });
     });
 
-    it("does not touch another customer's address", async () => {
+    it("does not touch another user's address", async () => {
       prisma.userAddress.findFirst.mockResolvedValue(null);
       await expect(service().remove(uid(7), uid(99))).rejects.toBeInstanceOf(
         AppError,

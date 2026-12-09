@@ -513,7 +513,7 @@ export const ERRORS = {
     message: 'This category was not found. Please refresh and try again.',
   },
 
-  // ------------------------------------------------- customer app login
+  // ----------------------------------------------------- user app login
   OTP_INVALID: {
     status: HttpStatus.BAD_REQUEST,
     message:
@@ -533,11 +533,11 @@ export const ERRORS = {
     message:
       'We could not send the OTP right now. Please try again in a little while.',
   },
-  CUSTOMER_BLOCKED: {
+  USER_BLOCKED: {
     status: HttpStatus.FORBIDDEN,
-    message: 'This account has been blocked. Please contact customer support.',
+    message: 'This account has been blocked. Please contact support.',
   },
-  CUSTOMER_EMAIL_IN_USE: {
+  USER_EMAIL_IN_USE: {
     status: HttpStatus.CONFLICT,
     message: 'This email is already used by another account.',
   },
@@ -612,13 +612,13 @@ export const SUCCESS = {
   SIZE_GROUPS_LOADED: 'Size groups loaded.',
   CATEGORY_SIZES_LOADED: 'Sizes loaded.',
 
-  // customer app
+  // user app
   OTP_SENT: (p: MessageParams) => `OTP sent to ${p.phone}.`,
-  CUSTOMER_REGISTERED: 'Welcome! Your account has been created.',
+  USER_REGISTERED: 'Welcome! Your account has been created.',
   LOGGED_OUT: 'You have been logged out.',
   PROFILE_LOADED: 'Profile loaded.',
   PROFILE_UPDATED: 'Profile updated.',
-  CUSTOMER_ACCOUNT_DELETED: 'Your account has been deleted.',
+  USER_ACCOUNT_DELETED: 'Your account has been deleted.',
   ADDRESSES_LOADED: 'Addresses loaded.',
   ADDRESS_LOADED: 'Address loaded.',
   ADDRESS_ADDED: 'Address added.',

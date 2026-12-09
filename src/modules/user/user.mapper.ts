@@ -1,10 +1,10 @@
 import { UserGender } from '@prisma/client';
 
 /**
- * Customer input parsing, and the codes / formats CustomerResource sends back.
+ * User input parsing, and the codes / formats UserResource sends back.
  */
 
-/** Numeric gender codes kept for the customer app: 1 male, 2 female, 3 other. */
+/** Numeric gender codes kept for the user app: 1 male, 2 female, 3 other. */
 export const GENDER_CODE: Record<UserGender, number> = {
   MALE: 1,
   FEMALE: 2,
@@ -83,7 +83,7 @@ export function parseDateOfBirth(input: {
   return date;
 }
 
-/** DD-MM-YYYY, the format the customer app shows and sends. */
+/** DD-MM-YYYY, the format the user app shows and sends. */
 export function formatDateOfBirth(dob: Date | null): string | null {
   if (!dob) return null;
   const d = String(dob.getUTCDate()).padStart(2, '0');

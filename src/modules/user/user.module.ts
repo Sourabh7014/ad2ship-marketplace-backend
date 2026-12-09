@@ -4,7 +4,7 @@ import { UserProfileModule } from './profile/profile.module';
 import { UserAddressModule } from './address/address.module';
 
 /**
- * Every customer-app module. Their controllers are served under /user (see app.routes.ts),
+ * Every user-app module. Their controllers are served under /user (see app.routes.ts),
  * so a controller only writes its own path: @Controller('addresses') → /user/addresses.
  * New user module? Add it here — nothing else to wire.
  */

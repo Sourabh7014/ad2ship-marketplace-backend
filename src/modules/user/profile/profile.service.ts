@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
-import { parseDateOfBirth } from '../customer.mapper';
+import { parseDateOfBirth } from '../user.mapper';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
@@ -40,8 +40,7 @@ export class UserProfileService {
           where: { email: dto.email, id: { not: userId } },
           select: { id: true },
         });
-        if (taken)
-          throw new AppError('CUSTOMER_EMAIL_IN_USE', { field: 'email' });
+        if (taken) throw new AppError('USER_EMAIL_IN_USE', { field: 'email' });
       }
       const current = await this.prisma.user.findUnique({
         where: { id: userId },

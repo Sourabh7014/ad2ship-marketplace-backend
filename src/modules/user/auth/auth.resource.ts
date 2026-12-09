@@ -1,6 +1,6 @@
 import { Expose, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
-import { CustomerResource } from '../customer.resource';
+import { UserResource } from '../user.resource';
 
 /** POST auth/send-otp and auth/resend-otp. */
 export class OtpSentResource extends BaseResource {
@@ -36,6 +36,6 @@ export class OtpLoginResource extends BaseResource {
   token: string;
 
   @Expose()
-  @Type(() => CustomerResource)
-  user: CustomerResource;
+  @Type(() => UserResource)
+  user: UserResource;
 }

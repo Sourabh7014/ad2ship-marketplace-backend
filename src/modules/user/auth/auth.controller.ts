@@ -11,11 +11,11 @@ import {
 } from '@nestjs/common';
 import { NoFilesInterceptor } from '@nestjs/platform-express';
 import { Request } from 'express';
-import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
+import { AuthenticatedUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { ResponseBuilder } from '@/common/utils/response-builder';
-import { CustomerResource } from '../customer.resource';
+import { UserResource } from '../user.resource';
 import { OtpLoginResource, OtpSentResource } from './auth.resource';
 import { UserAuthService } from './auth.service';
 import { ResendOtpDto } from './dto/resend-otp.dto';
@@ -24,7 +24,7 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { UserJwtAuthGuard } from './guards/user-jwt-auth.guard';
 
 /**
- * Customer app login by mobile OTP (sign-up and login are the same flow).
+ * User app login by mobile OTP (sign-up and login are the same flow).
  * Bodies may be JSON or multipart/form-data (text fields only).
  */
 @Controller('auth')
@@ -66,17 +66,17 @@ export class UserAuthController {
   @UseGuards(UserJwtAuthGuard)
   @Get('me')
   @SuccessMessage('PROFILE_LOADED')
-  async me(@CurrentUser() customer: AuthenticatedCustomer) {
-    const row = await this.auth.me(customer);
-    return ResponseBuilder.success(CustomerResource.transform(row));
+  async me(@CurrentUser() user: AuthenticatedUser) {
+    const row = await this.auth.me(user);
+    return ResponseBuilder.success(UserResource.transform(row));
   }
 
   @UseGuards(UserJwtAuthGuard)
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('LOGGED_OUT')
-  async logout(@CurrentUser() customer: AuthenticatedCustomer) {
-    await this.auth.logout(customer);
+  async logout(@CurrentUser() user: AuthenticatedUser) {
+    await this.auth.logout(user);
     return ResponseBuilder.success(null);
   }
 }

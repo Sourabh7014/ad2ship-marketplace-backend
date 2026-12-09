@@ -1388,7 +1388,7 @@ enum PaymentStatus {
   @@map("payment_status")
 }
 
-/// Customer-facing order: one checkout = one order = one payment.
+/// User-facing order: one checkout = one order = one payment.
 /// Split into FulfillmentOrders — one per (seller × warehouse × delivery type).
 model Order {
   id              String        @id @default(uuid(7)) @db.Uuid
@@ -1439,7 +1439,7 @@ enum FulfillmentStatus {
 }
 
 enum ActorType {
-  CUSTOMER
+  USER
   SELLER
   PLATFORM
   SYSTEM
@@ -1448,7 +1448,7 @@ enum ActorType {
 }
 
 /// What a seller sees and ships: one seller × one warehouse × one delivery type.
-/// SLA: accept_by / pack_by come from the node's handling time; promised_by is what the customer saw.
+/// SLA: accept_by / pack_by come from the node's handling time; promised_by is what the user saw.
 model FulfillmentOrder {
   id                String            @id @default(uuid(7)) @db.Uuid
   fulfillmentNumber String            @unique @map("fulfillment_number") @db.VarChar(34)

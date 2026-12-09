@@ -13,7 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { NoFilesInterceptor } from '@nestjs/platform-express';
-import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
+import { AuthenticatedUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { AppError, SuccessMessage } from '@/common/messages/app-error';
 import { IdResource } from '@/common/resources/id.resource';
@@ -28,7 +28,7 @@ import {
   UpdateAddressDto,
 } from './dto/create-address.dto';
 
-const customerId = (c: AuthenticatedCustomer) => c.id;
+const userId = (c: AuthenticatedUser) => c.id;
 
 function refId(dto: AddressRefDto): string {
   const raw = dto.id ?? dto.addressId;
@@ -37,7 +37,7 @@ function refId(dto: AddressRefDto): string {
 }
 
 /**
- * Customer delivery addresses. The POST …/delete, …/remove, …/default and …/set-default
+ * User delivery addresses. The POST …/delete, …/remove, …/default and …/set-default
  * aliases are kept for existing app builds; new code should use DELETE /:id and PATCH /:id/default.
  */
 @UseGuards(UserJwtAuthGuard)
@@ -47,18 +47,15 @@ export class UserAddressController {
 
   @Get()
   @SuccessMessage('ADDRESSES_LOADED')
-  async list(@CurrentUser() customer: AuthenticatedCustomer) {
-    const rows = await this.addresses.list(customerId(customer));
+  async list(@CurrentUser() user: AuthenticatedUser) {
+    const rows = await this.addresses.list(userId(user));
     return ResponseBuilder.success(AddressResource.collection(rows));
   }
 
   @Get(':id')
   @SuccessMessage('ADDRESS_LOADED')
-  async get(
-    @CurrentUser() customer: AuthenticatedCustomer,
-    @Param('id') id: string,
-  ) {
-    const row = await this.addresses.get(customerId(customer), parseId(id));
+  async get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    const row = await this.addresses.get(userId(user), parseId(id));
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 
@@ -66,10 +63,10 @@ export class UserAddressController {
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('ADDRESS_ADDED')
   async create(
-    @CurrentUser() customer: AuthenticatedCustomer,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateAddressDto,
   ) {
-    const row = await this.addresses.create(customerId(customer), dto);
+    const row = await this.addresses.create(userId(user), dto);
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 
@@ -77,41 +74,38 @@ export class UserAddressController {
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('ADDRESS_UPDATED')
   update(
-    @CurrentUser() customer: AuthenticatedCustomer,
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: UpdateAddressDto,
   ) {
-    return this.saveAddress(customer, parseId(id), dto);
+    return this.saveAddress(user, parseId(id), dto);
   }
 
   @Put(':id')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('ADDRESS_UPDATED')
   updatePut(
-    @CurrentUser() customer: AuthenticatedCustomer,
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: UpdateAddressDto,
   ) {
-    return this.saveAddress(customer, parseId(id), dto);
+    return this.saveAddress(user, parseId(id), dto);
   }
 
   @Delete(':id')
   @SuccessMessage('ADDRESS_DELETED')
-  remove(
-    @CurrentUser() customer: AuthenticatedCustomer,
-    @Param('id') id: string,
-  ) {
-    return this.removeAddress(customer, parseId(id));
+  remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.removeAddress(user, parseId(id));
   }
 
   @Post(':id/delete')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('ADDRESS_DELETED')
   removeByPath(
-    @CurrentUser() customer: AuthenticatedCustomer,
+    @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
   ) {
-    return this.removeAddress(customer, parseId(id));
+    return this.removeAddress(user, parseId(id));
   }
 
   @Post(['delete', 'remove'])
@@ -119,19 +113,16 @@ export class UserAddressController {
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('ADDRESS_DELETED')
   removeByBody(
-    @CurrentUser() customer: AuthenticatedCustomer,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: AddressRefDto,
   ) {
-    return this.removeAddress(customer, refId(dto));
+    return this.removeAddress(user, refId(dto));
   }
 
   @Patch(':id/default')
   @SuccessMessage('DEFAULT_ADDRESS_SET')
-  setDefault(
-    @CurrentUser() customer: AuthenticatedCustomer,
-    @Param('id') id: string,
-  ) {
-    return this.makeDefault(customer, parseId(id));
+  setDefault(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.makeDefault(user, parseId(id));
   }
 
   @Post(['default', 'set-default'])
@@ -139,30 +130,30 @@ export class UserAddressController {
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('DEFAULT_ADDRESS_SET')
   setDefaultByBody(
-    @CurrentUser() customer: AuthenticatedCustomer,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: AddressRefDto,
   ) {
-    return this.makeDefault(customer, refId(dto));
+    return this.makeDefault(user, refId(dto));
   }
 
   // -------------------------------------------------------------------------
 
   private async saveAddress(
-    customer: AuthenticatedCustomer,
+    user: AuthenticatedUser,
     id: string,
     dto: UpdateAddressDto,
   ) {
-    const row = await this.addresses.update(customerId(customer), id, dto);
+    const row = await this.addresses.update(userId(user), id, dto);
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 
-  private async removeAddress(customer: AuthenticatedCustomer, id: string) {
-    const row = await this.addresses.remove(customerId(customer), id);
+  private async removeAddress(user: AuthenticatedUser, id: string) {
+    const row = await this.addresses.remove(userId(user), id);
     return ResponseBuilder.success(IdResource.transform(row));
   }
 
-  private async makeDefault(customer: AuthenticatedCustomer, id: string) {
-    const row = await this.addresses.setDefault(customerId(customer), id);
+  private async makeDefault(user: AuthenticatedUser, id: string) {
+    const row = await this.addresses.setDefault(userId(user), id);
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 }

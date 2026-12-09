@@ -10,11 +10,6 @@ export class AddressResource extends BaseResource {
   @Expose()
   userId: string;
 
-  /** Same as userId, kept for app builds that read customerId. */
-  @Expose()
-  @Transform(({ obj }) => obj.userId)
-  customerId: string;
-
   @Expose()
   name: string;
 

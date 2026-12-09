@@ -1,9 +1,9 @@
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
-import { CustomerResource } from '../customer.resource';
+import { UserResource } from '../user.resource';
 
 /** GET / POST / PATCH / PUT profile — a users row loaded with `_count.addresses`. */
-export class CustomerProfileResource extends CustomerResource {
+export class UserProfileResource extends UserResource {
   @Expose()
   @Transform(({ obj }) => obj._count?.addresses ?? 0)
   savedAddressesCount: number;

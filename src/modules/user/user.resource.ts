@@ -1,17 +1,13 @@
 import { UserGender } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
-import {
-  GENDER_CODE,
-  GENDER_LABEL,
-  formatDateOfBirth,
-} from './customer.mapper';
+import { GENDER_CODE, GENDER_LABEL, formatDateOfBirth } from './user.mapper';
 
-/** The only country the customer app serves. */
-export const CUSTOMER_COUNTRY_CODE = '+91';
+/** The only country the user app serves. */
+export const USER_COUNTRY_CODE = '+91';
 
-/** A users row as the customer app reads it. */
-export class CustomerResource extends BaseResource {
+/** A users row as the user app reads it. */
+export class UserResource extends BaseResource {
   @Expose()
   id: string;
 
@@ -26,7 +22,7 @@ export class CustomerResource extends BaseResource {
   phone: string;
 
   @Expose()
-  @Transform(() => CUSTOMER_COUNTRY_CODE)
+  @Transform(() => USER_COUNTRY_CODE)
   countryCode: string;
 
   /** Legacy numeric code: 1 male, 2 female, 3 other. */

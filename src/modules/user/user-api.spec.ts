@@ -12,12 +12,15 @@ import {
 } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
+import { Readable } from 'node:stream';
 import { FieldEncryptionService } from '@/common/crypto/field-encryption.service';
 import { AppError } from '@/common/messages/app-error';
-import { ProfilePhotoStorageService } from '@/common/storage/profile-photo-storage.service';
+import {
+  ProfilePhotoStorageService,
+  photoTimestamp,
+} from '@/common/storage/profile-photo-storage.service';
+import type { R2Object } from '@/common/storage/r2-storage.service';
 import { UserAuthController } from './auth/auth.controller';
 import {
   EmailOtpSentResource,
@@ -269,11 +272,30 @@ function useUserRow(prisma: Fake, over: Record<string, unknown> = {}) {
   return row;
 }
 
-/** Profile photos are written to a throw-away folder. */
-const uploadDir = mkdtempSync(join(tmpdir(), 'ad2ship-user-photos-'));
-afterAll(() => rmSync(uploadDir, { recursive: true, force: true }));
-const photoStorage = () =>
-  new ProfilePhotoStorageService(config({ UPLOAD_DIR: uploadDir }));
+/** Profile photos go to an in-memory stand-in for the Cloudflare R2 bucket. */
+class FakeR2 {
+  readonly objects = new Map<string, { body: Buffer; contentType: string }>();
+
+  async put(key: string, body: Buffer, contentType: string) {
+    this.objects.set(key, { body, contentType });
+  }
+
+  async get(key: string): Promise<R2Object | null> {
+    const object = this.objects.get(key);
+    return object
+      ? {
+          stream: Readable.from([object.body]),
+          contentType: object.contentType,
+        }
+      : null;
+  }
+
+  async delete(key: string) {
+    this.objects.delete(key);
+  }
+}
+const r2 = new FakeR2();
+const photoStorage = () => new ProfilePhotoStorageService(r2 as never);
 
 const PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -473,9 +495,11 @@ describe('Customer app (/user)', () => {
       expect(prisma.userSavedCard.deleteMany).toHaveBeenCalledWith({
         where: { userId: uid(7) },
       });
-      expect(prisma.userUpiId.deleteMany).toHaveBeenCalledWith({
-        where: { userId: uid(7) },
-      });
+      expect(prisma.userUpiId.deleteMany).not.toHaveBeenCalled();
+      const upiClose = prisma.userUpiId.updateMany.mock.calls[0][0];
+      expect(upiClose.where).toEqual({ userId: uid(7), deletedAt: null });
+      expect(upiClose.data.deletedAt).toBeInstanceOf(Date);
+      expect(upiClose.data.isDefault).toBe(false);
       expect(prisma.refreshToken.updateMany.mock.calls[0][0].where).toEqual({
         userId: uid(7),
         revokedAt: null,
@@ -494,19 +518,63 @@ describe('Customer app (/user)', () => {
       await svc.updatePhoto(uid(7), upload(PNG));
       const firstKey = user.photoKey;
       expect(firstKey).toMatch(
-        new RegExp(`^users/${uid(7)}/photo/[0-9a-f-]{36}\\.png$`),
+        new RegExp(
+          `^users/photo/${uid(7)}_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}\\.png$`,
+        ),
       );
-      expect(existsSync(join(uploadDir, firstKey))).toBe(true);
+      expect(r2.objects.get(firstKey)?.contentType).toBe('image/png');
 
       const res = CustomerProfileResource.transform(
         await svc.updatePhoto(uid(7), upload(JPEG)),
       );
       expect(user.photoKey).toMatch(/\.jpg$/);
-      expect(existsSync(join(uploadDir, user.photoKey))).toBe(true);
-      expect(existsSync(join(uploadDir, firstKey))).toBe(false);
-      expect(res.photoUrl).toBe(
-        `/user/profile/me/photo?v=${basename(user.photoKey, '.jpg')}`,
+      expect(r2.objects.get(user.photoKey)?.contentType).toBe('image/jpeg');
+      expect(r2.objects.has(firstKey)).toBe(false);
+      // `v` is the date and time only: the URL does not repeat the user ID.
+      const dateTime = basename(user.photoKey, '.jpg').slice(
+        `${uid(7)}_`.length,
       );
+      expect(res.photoUrl).toBe(`/user/profile/me/photo?v=${dateTime}`);
+    });
+
+    it('names the photo after the user and the Indian date and time', async () => {
+      // 11:05:12.123 UTC is 16:35:12.123 in India.
+      expect(photoTimestamp(new Date('2026-12-10T11:05:12.123Z'))).toBe(
+        '2026-12-10_16-35-12-123',
+      );
+      // 19:00 UTC on 31 Dec is already New Year in India.
+      expect(photoTimestamp(new Date('2026-12-31T19:00:00.000Z'))).toBe(
+        '2027-01-01_00-30-00-000',
+      );
+      const key = await photoStorage().save(
+        uid(7),
+        upload(PNG),
+        new Date('2026-12-10T11:05:12.123Z'),
+      );
+      expect(key).toBe(`users/photo/${uid(7)}_2026-12-10_16-35-12-123.png`);
+    });
+
+    it('keeps the photo when the new upload got the same name as the old one', async () => {
+      const user = useUserRow(prisma);
+      const photos = photoStorage();
+      const sameName = `users/photo/${uid(7)}_2026-12-10_16-35-12-123.png`;
+      user.photoKey = sameName;
+      jest.spyOn(photos, 'save').mockResolvedValue(sameName);
+      const remove = jest.spyOn(photos, 'remove');
+      await new UserProfileService(prisma as never, photos).updatePhoto(
+        uid(7),
+        upload(PNG),
+      );
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('still gives a photoUrl for photos saved with the old key format', () => {
+      expect(
+        CustomerResource.transform({
+          ...userRow(),
+          photoKey: `users/${uid(7)}/photo/0193f0c2-1111-7222-8333-944455556666.png`,
+        }).photoUrl,
+      ).toBe('/user/profile/me/photo?v=0193f0c2-1111-7222-8333-944455556666');
     });
 
     it('streams the photo back with its image type', async () => {
@@ -1172,7 +1240,14 @@ describe('Customer app (/user)', () => {
       ).toBe('asha.rao@okhdfcbank');
       expect(await upiIdErrors('asha.rao@okhdfcbank')).toBe(0);
       expect(await upiIdErrors('9876543210@kotak811')).toBe(0);
-      for (const bad of ['asha', 'asha@', '@ybl', 'asha@@ybl', 'asha@1bank', ''])
+      for (const bad of [
+        'asha',
+        'asha@',
+        '@ybl',
+        'asha@@ybl',
+        'asha@1bank',
+        '',
+      ])
         expect(await upiIdErrors(bad)).toBeGreaterThan(0);
     });
 
@@ -1227,6 +1302,7 @@ describe('Customer app (/user)', () => {
       expect(prisma.userUpiId.findFirst.mock.calls[0][0].where).toEqual({
         userId: uid(7),
         vpaHash: encryption.blindIndex('asha@okhdfcbank'),
+        deletedAt: null,
       });
 
       prisma.userUpiId.findFirst
@@ -1278,9 +1354,62 @@ describe('Customer app (/user)', () => {
         upiRow({ id: uid(2), isDefault: true }),
       );
       await service().setDefault(uid(7), uid(2));
-      const clearOrder = prisma.userUpiId.updateMany.mock.invocationCallOrder[0];
+      const clearOrder =
+        prisma.userUpiId.updateMany.mock.invocationCallOrder[0];
       const setOrder = prisma.userUpiId.update.mock.invocationCallOrder[0];
       expect(clearOrder).toBeLessThan(setOrder);
+    });
+
+    it('soft-deletes a UPI ID and promotes the newest remaining one when it was the default', async () => {
+      prisma.userUpiId.findFirst
+        .mockResolvedValueOnce(upiRow({ id: uid(1), isDefault: true }))
+        .mockResolvedValueOnce(upiRow({ id: uid(3) }));
+      await service().remove(uid(7), uid(1));
+
+      expect(prisma.userUpiId.delete).not.toHaveBeenCalled();
+      const removed = prisma.userUpiId.update.mock.calls[0][0];
+      expect(removed.where).toEqual({ id: uid(1) });
+      expect(removed.data.deletedAt).toBeInstanceOf(Date);
+      expect(removed.data.isDefault).toBe(false);
+
+      expect(prisma.userUpiId.findFirst.mock.calls[1][0].where).toEqual({
+        userId: uid(7),
+        deletedAt: null,
+      });
+      expect(prisma.userUpiId.update).toHaveBeenLastCalledWith({
+        where: { id: uid(3) },
+        data: { isDefault: true },
+      });
+    });
+
+    it('hides removed UPI IDs and does not count them towards the limit', async () => {
+      prisma.userUpiId.findMany.mockResolvedValue([]);
+      await service().list(uid(7));
+      expect(prisma.userUpiId.findMany.mock.calls[0][0].where).toEqual({
+        userId: uid(7),
+        deletedAt: null,
+      });
+
+      prisma.userUpiId.findFirst.mockResolvedValue(null);
+      prisma.userUpiId.create.mockResolvedValue(upiRow());
+      await service().create(uid(7), { upiId: 'asha@okhdfcbank' });
+      expect(prisma.userUpiId.count.mock.calls[0][0].where).toEqual({
+        userId: uid(7),
+        deletedAt: null,
+      });
+    });
+
+    it("does not touch another customer's or an already removed UPI ID", async () => {
+      prisma.userUpiId.findFirst.mockResolvedValue(null);
+      await expect(service().remove(uid(7), uid(99))).rejects.toMatchObject({
+        code: 'UPI_NOT_FOUND',
+      });
+      expect(prisma.userUpiId.findFirst.mock.calls[0][0].where).toEqual({
+        id: uid(99),
+        userId: uid(7),
+        deletedAt: null,
+      });
+      expect(prisma.userUpiId.update).not.toHaveBeenCalled();
     });
   });
 

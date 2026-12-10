@@ -85,11 +85,15 @@ export function parseDateOfBirth(input: {
 
 /**
  * Path of the customer's photo, relative to the API base URL (load it with the bearer token).
- * `v` changes with every new photo, so image caches pick up the new one.
+ * `v` changes with every new photo, so image caches pick up the new one: it is the date and
+ * time in the file name ("users/photo/<userId>_<date>_<time>.<ext>"), so the URL does not
+ * repeat the user ID. Older keys ("users/<userId>/photo/<uuid>.<ext>") give the uuid.
  */
 export function profilePhotoPath(photoKey: string | null): string | null {
   if (!photoKey) return null;
-  const version = photoKey.split('/').pop()?.split('.')[0];
+  const name = (photoKey.split('/').pop() ?? '').split('.')[0];
+  const separator = name.indexOf('_');
+  const version = separator === -1 ? name : name.slice(separator + 1);
   return `/user/profile/me/photo?v=${version}`;
 }
 

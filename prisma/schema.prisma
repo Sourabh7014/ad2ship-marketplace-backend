@@ -1369,20 +1369,22 @@ model UserSavedCard {
 /// A UPI ID (VPA) saved for checkout (Payments → UPI). Stored encrypted, like bank account
 /// numbers: the API decrypts it for its owner. The UPI ID is lower-cased before it is encrypted
 /// and hashed, so "Asha@OkHdfc" and "asha@okhdfc" count as the same UPI ID.
-/// Deleting is a hard delete. Partial unique (migration): one default UPI ID per user.
+/// Deleting is soft (deleted_at). Partial uniques (migration): one default UPI ID per user, and
+/// one not-deleted row per (user, vpa_hash), so a removed UPI ID can be added again.
 model UserUpiId {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  vpaEncrypted String   @map("vpa_encrypted") // AES-256-GCM (FieldEncryptionService), e.g. asha@okhdfcbank
-  vpaHash      String   @map("vpa_hash") @db.Char(64) // HMAC (blind index) — finds a UPI ID saved twice without decrypting
-  nickname     String?  @db.VarChar(40)
-  isDefault    Boolean  @default(false) @map("is_default")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  vpaEncrypted String    @map("vpa_encrypted") // AES-256-GCM (FieldEncryptionService), e.g. asha@okhdfcbank
+  vpaHash      String    @map("vpa_hash") @db.Char(64) // HMAC (blind index) — finds a UPI ID saved twice without decrypting
+  nickname     String?   @db.VarChar(40)
+  isDefault    Boolean   @default(false) @map("is_default")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, vpaHash])
+  @@index([userId])
   @@map("user_upi_ids")
 }
 

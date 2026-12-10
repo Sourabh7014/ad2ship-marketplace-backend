@@ -19,7 +19,8 @@ export const MAX_UPI_IDS = 10;
  * The owner gets the UPI ID back decrypted (UpiIdView).
  *
  * One default per user (partial unique index in the migration); the first one becomes the default.
- * Deleting is a hard delete.
+ * Deleting is soft (deletedAt): a removed UPI ID is hidden everywhere here, does not count towards
+ * MAX_UPI_IDS, and can be added again (the vpaHash unique index only covers rows not deleted).
  *
  * TODO when a gateway is wired: check the UPI ID exists (and fetch the account holder's name)
  * before saving — that is what the app's "Verify" button needs.
@@ -33,7 +34,7 @@ export class UserUpiService {
 
   async list(userId: string): Promise<UpiIdView[]> {
     const rows = await this.prisma.userUpiId.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
     });
     return rows.map((row) => this.toView(row));
@@ -48,7 +49,9 @@ export class UserUpiService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.assertNotSaved(tx, userId, vpaHash);
 
-      const existing = await tx.userUpiId.count({ where: { userId } });
+      const existing = await tx.userUpiId.count({
+        where: { userId, deletedAt: null },
+      });
       if (existing >= MAX_UPI_IDS)
         throw new AppError('UPI_LIMIT_REACHED', {
           params: { max: MAX_UPI_IDS },
@@ -99,14 +102,17 @@ export class UserUpiService {
     return this.toView(row);
   }
 
-  /** If it was the default, the most recent remaining UPI ID becomes the default. */
+  /** Soft delete. If it was the default, the most recent remaining UPI ID becomes the default. */
   remove(userId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.findOwn(tx, userId, id);
-      await tx.userUpiId.delete({ where: { id: current.id } });
+      await tx.userUpiId.update({
+        where: { id: current.id },
+        data: { deletedAt: new Date(), isDefault: false },
+      });
       if (current.isDefault) {
         const next = await tx.userUpiId.findFirst({
-          where: { userId },
+          where: { userId, deletedAt: null },
           orderBy: { createdAt: 'desc' },
         });
         if (next)
@@ -143,14 +149,16 @@ export class UserUpiService {
     userId: string,
     id: string,
   ): Promise<UserUpiId> {
-    const row = await db.userUpiId.findFirst({ where: { id, userId } });
+    const row = await db.userUpiId.findFirst({
+      where: { id, userId, deletedAt: null },
+    });
     if (!row) throw new AppError('UPI_NOT_FOUND');
     return row;
   }
 
   private async assertNotSaved(tx: Tx, userId: string, vpaHash: string) {
     const taken = await tx.userUpiId.findFirst({
-      where: { userId, vpaHash },
+      where: { userId, vpaHash, deletedAt: null },
       select: { id: true },
     });
     if (taken) throw new AppError('UPI_ALREADY_SAVED', { field: 'upiId' });

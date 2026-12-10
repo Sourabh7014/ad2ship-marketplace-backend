@@ -56,7 +56,10 @@ export class UserProfileService {
     return this.getProfile(userId);
   }
 
-  /** Saves a new photo in place of the current one, whose file is then deleted. */
+  /**
+   * Saves a new photo in place of the current one, whose file is then deleted — unless both
+   * got the same name (same user, same millisecond): then the upload replaced it in place.
+   */
   async updatePhoto(userId: string, file: UploadedFileLike | undefined) {
     const { photoKey: oldKey } = await this.getProfile(userId);
     const photoKey = await this.photos.save(userId, file);
@@ -69,7 +72,7 @@ export class UserProfileService {
       await this.photos.remove(photoKey);
       throw err;
     }
-    if (oldKey) await this.photos.remove(oldKey);
+    if (oldKey && oldKey !== photoKey) await this.photos.remove(oldKey);
     return this.getProfile(userId);
   }
 
@@ -85,7 +88,7 @@ export class UserProfileService {
   }
 
   /**
-   * Closes the account: hides it and its addresses, deletes its saved cards and UPI IDs,
+   * Closes the account: hides it, its addresses and its UPI IDs, deletes its saved cards,
    * and ends every login. Logging in again with the same number re-opens it.
    */
   async deleteAccount(userId: string, dto: DeleteAccountDto) {
@@ -100,7 +103,10 @@ export class UserProfileService {
         data: { deletedAt: now, isDefault: false },
       }),
       this.prisma.userSavedCard.deleteMany({ where: { userId } }),
-      this.prisma.userUpiId.deleteMany({ where: { userId } }),
+      this.prisma.userUpiId.updateMany({
+        where: { userId, deletedAt: null },
+        data: { deletedAt: now, isDefault: false },
+      }),
       this.prisma.refreshToken.updateMany({
         where: { userId, revokedAt: null },
         data: { revokedAt: now },

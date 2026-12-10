@@ -541,6 +541,35 @@ export const ERRORS = {
     status: HttpStatus.CONFLICT,
     message: 'This email is already used by another account.',
   },
+  EMAIL_NOT_ADDED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Add your email address to your profile first.',
+  },
+  EMAIL_ALREADY_VERIFIED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Your email address is already verified.',
+  },
+  CUSTOMER_PHONE_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This mobile number is already registered with another account.',
+  },
+  PHONE_UNCHANGED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This is already your mobile number. Enter a different number.',
+  },
+  PHONE_CHANGE_EXPIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Your verification has expired. Please verify your current mobile number again.',
+  },
+  PHOTO_TYPE_NOT_ALLOWED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Only JPG, PNG or WEBP images can be uploaded.',
+  },
+  PHOTO_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'You have not added a profile photo yet.',
+  },
   DATE_OF_BIRTH_INVALID: {
     status: HttpStatus.BAD_REQUEST,
     message: 'Enter a valid date of birth, for example 15-05-1998.',
@@ -618,6 +647,11 @@ export const SUCCESS = {
   LOGGED_OUT: 'You have been logged out.',
   PROFILE_LOADED: 'Profile loaded.',
   PROFILE_UPDATED: 'Profile updated.',
+  PHOTO_UPDATED: 'Profile photo updated.',
+  EMAIL_OTP_SENT: (p: MessageParams) => `OTP sent to ${p.email}.`,
+  EMAIL_VERIFIED: 'Your email address has been verified.',
+  MOBILE_VERIFIED: 'Mobile number verified. Now enter your new mobile number.',
+  MOBILE_NUMBER_CHANGED: 'Your mobile number has been changed.',
   CUSTOMER_ACCOUNT_DELETED: 'Your account has been deleted.',
   ADDRESSES_LOADED: 'Addresses loaded.',
   ADDRESS_LOADED: 'Address loaded.',

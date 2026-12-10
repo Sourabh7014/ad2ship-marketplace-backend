@@ -1,25 +1,24 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
+import { UploadedFileLike } from '@/common/storage/file-type';
+import { ProfilePhotoStorageService } from '@/common/storage/profile-photo-storage.service';
 import { parseDateOfBirth } from '../customer.mapper';
+import { findCustomerProfile } from '../customer.query';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 /** Returns rows; the controller shapes them with ./profile.resource.ts. */
 @Injectable()
 export class UserProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly photos: ProfilePhotoStorageService,
+  ) {}
 
-  async getProfile(userId: string) {
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      include: {
-        _count: { select: { addresses: { where: { deletedAt: null } } } },
-      },
-    });
-    if (!user) throw new AppError('SESSION_INVALID');
-    return user;
+  getProfile(userId: string) {
+    return findCustomerProfile(this.prisma, userId);
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
@@ -55,6 +54,34 @@ export class UserProfileService {
 
     await this.prisma.user.update({ where: { id: userId }, data });
     return this.getProfile(userId);
+  }
+
+  /** Saves a new photo in place of the current one, whose file is then deleted. */
+  async updatePhoto(userId: string, file: UploadedFileLike | undefined) {
+    const { photoKey: oldKey } = await this.getProfile(userId);
+    const photoKey = await this.photos.save(userId, file);
+    try {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { photoKey },
+      });
+    } catch (err) {
+      await this.photos.remove(photoKey);
+      throw err;
+    }
+    if (oldKey) await this.photos.remove(oldKey);
+    return this.getProfile(userId);
+  }
+
+  /** The customer's own photo, streamed to them. */
+  async getPhoto(userId: string): Promise<StreamableFile> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { photoKey: true },
+    });
+    if (!user?.photoKey) throw new AppError('PHOTO_NOT_FOUND');
+    const { stream, mime } = await this.photos.open(user.photoKey);
+    return new StreamableFile(stream, { type: mime, disposition: 'inline' });
   }
 
   /**

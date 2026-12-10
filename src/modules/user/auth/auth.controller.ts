@@ -16,51 +16,107 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CustomerResource } from '../customer.resource';
-import { OtpLoginResource, OtpSentResource } from './auth.resource';
+import { CustomerProfileResource } from '../profile/profile.resource';
+import {
+  EmailOtpSentResource,
+  MobileChangeTokenResource,
+  OtpLoginResource,
+  OtpSentResource,
+} from './auth.resource';
 import { UserAuthService } from './auth.service';
-import { ResendOtpDto } from './dto/resend-otp.dto';
+import { UserContactService } from './contact.service';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { UserJwtAuthGuard } from './guards/user-jwt-auth.guard';
+import { UserSessionService } from './user-session.service';
 
 /**
- * Customer app login by mobile OTP (sign-up and login are the same flow).
+ * The customer app's one OTP API (send-otp / verify-otp), plus who-am-I and logout.
+ * `method` says what the OTP is for — LOGIN (default), EMAIL, MOBILE, NEW_MOBILE; see
+ * OTP_METHODS in ./dto/send-otp.dto.ts. Every method but LOGIN needs the bearer token.
  * Bodies may be JSON or multipart/form-data (text fields only).
  */
 @Controller('auth')
 export class UserAuthController {
-  constructor(private readonly auth: UserAuthService) {}
+  constructor(
+    private readonly auth: UserAuthService,
+    private readonly contact: UserContactService,
+    private readonly sessions: UserSessionService,
+  ) {}
 
-  @Post('send-otp')
+  /** resend-otp is the same call, kept for app builds that use it. */
+  @Post(['send-otp', 'resend-otp'])
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)
-  async sendOtp(@Body() dto: SendOtpDto) {
-    const { message, data } = await this.auth.sendOtp(dto);
+  async sendOtp(@Body() dto: SendOtpDto, @Req() req: Request) {
+    if (dto.method === 'LOGIN') {
+      const { message, data } = await this.auth.sendOtp(dto);
+      return ResponseBuilder.success(OtpSentResource.transform(data), message);
+    }
+
+    const customer = await this.sessions.authenticate(req);
+    if (dto.method === 'EMAIL') {
+      const { message, data } = await this.contact.sendEmailOtp(customer.id);
+      return ResponseBuilder.success(
+        EmailOtpSentResource.transform(data),
+        message,
+      );
+    }
+    const { message, data } =
+      dto.method === 'MOBILE'
+        ? await this.contact.sendCurrentMobileOtp(customer.id)
+        : await this.contact.sendNewMobileOtp(
+            customer.id,
+            dto.phone,
+            dto.changeToken,
+          );
     return ResponseBuilder.success(OtpSentResource.transform(data), message);
   }
 
-  @Post('resend-otp')
-  @UseInterceptors(NoFilesInterceptor())
-  @HttpCode(HttpStatus.OK)
-  async resendOtp(@Body() dto: ResendOtpDto) {
-    const { message, data } = await this.auth.resendOtp(dto);
-    return ResponseBuilder.success(OtpSentResource.transform(data), message);
-  }
-
-  /** The token is in `data.token` and, like the seller panel's login, in `auth_token`. */
+  /**
+   * LOGIN answers with the session token (in `data.token` and, like the seller panel's login,
+   * in `auth_token`); MOBILE with the changeToken; EMAIL and NEW_MOBILE with the updated profile.
+   */
   @Post('verify-otp')
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)
   async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request) {
-    const { message, data } = await this.auth.verifyOtp(dto, {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-    return ResponseBuilder.asSuccess()
-      .withMessage(message)
-      .withData(OtpLoginResource.transform(data))
-      .with('auth_token', data.token)
-      .build();
+    if (dto.method === 'LOGIN') {
+      const { message, data } = await this.auth.verifyOtp(dto, {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      });
+      return ResponseBuilder.asSuccess()
+        .withMessage(message)
+        .withData(OtpLoginResource.transform(data))
+        .with('auth_token', data.token)
+        .build();
+    }
+
+    const customer = await this.sessions.authenticate(req);
+    if (dto.method === 'MOBILE') {
+      const { message, data } = await this.contact.verifyCurrentMobile(
+        customer.id,
+        dto.otp,
+      );
+      return ResponseBuilder.success(
+        MobileChangeTokenResource.transform(data),
+        message,
+      );
+    }
+    const { message, data } =
+      dto.method === 'EMAIL'
+        ? await this.contact.verifyEmail(customer.id, dto.otp)
+        : await this.contact.changeMobile(
+            customer.id,
+            dto.phone,
+            dto.otp,
+            dto.changeToken,
+          );
+    return ResponseBuilder.success(
+      CustomerProfileResource.transform(data),
+      message,
+    );
   }
 
   @UseGuards(UserJwtAuthGuard)

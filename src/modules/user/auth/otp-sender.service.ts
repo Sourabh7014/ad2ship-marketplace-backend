@@ -1,16 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { OtpChannel } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import { AppError } from '@/common/messages/app-error';
 
 const DEV_OTP = '123456';
 
 /**
- * Creates and delivers login OTPs.
+ * Creates and delivers customer-app OTPs (login and mobile number change by SMS, email verification by email).
  * Development mode (OTP_DEV_MODE=true, or NODE_ENV is not "production" when OTP_DEV_MODE is unset):
- * the code is always 123456, nothing is sent, and the code is returned in the API response.
- * Otherwise codes are random and must be delivered by SMS — no provider is wired yet, so sending
- * fails loudly instead of pretending a code was sent.
+ * the code is always 123456 and nothing is sent.
+ * Otherwise codes are random and must really be delivered — no SMS or email provider is wired yet,
+ * so sending fails loudly instead of pretending a code was sent.
  */
 @Injectable()
 export class OtpSender {
@@ -33,12 +34,19 @@ export class OtpSender {
     return this.devMode ? DEV_OTP : randomInt(100000, 1000000).toString();
   }
 
-  async deliver(phone: string, code: string): Promise<void> {
+  /** destination: a 10-digit phone for SMS / WhatsApp, an email address for EMAIL. */
+  async deliver(
+    channel: OtpChannel,
+    destination: string,
+    code: string,
+  ): Promise<void> {
     if (this.devMode) return;
-    // TODO: plug in the SMS / WhatsApp provider here (DLT-approved template).
-    void phone;
+    // TODO: plug in the providers here — SMS / WhatsApp (DLT-approved template) and email.
+    void destination;
     void code;
-    this.logger.error('No SMS provider configured — cannot deliver an OTP.');
+    this.logger.error(
+      `No ${channel === OtpChannel.EMAIL ? 'email' : 'SMS'} provider configured — cannot deliver an OTP.`,
+    );
     throw new AppError('OTP_DELIVERY_UNAVAILABLE');
   }
 }

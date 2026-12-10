@@ -2,25 +2,56 @@
 
 import { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
-import { AddressLabel, UserGender, UserStatus } from '@prisma/client';
+import {
+  AddressLabel,
+  OtpChannel,
+  OtpPurpose,
+  Prisma,
+  UserGender,
+  UserStatus,
+} from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { AppError } from '@/common/messages/app-error';
+import { ProfilePhotoStorageService } from '@/common/storage/profile-photo-storage.service';
+import { UserAuthController } from './auth/auth.controller';
+import {
+  EmailOtpSentResource,
+  OtpLoginResource,
+  OtpSentResource,
+} from './auth/auth.resource';
 import { UserAuthService, hashToken } from './auth/auth.service';
+import { UserContactService } from './auth/contact.service';
+import { SendOtpDto } from './auth/dto/send-otp.dto';
+import { VerifyOtpDto } from './auth/dto/verify-otp.dto';
 import { OtpSender } from './auth/otp-sender.service';
+import { UserOtpService } from './auth/otp.service';
+import { UserSessionService } from './auth/user-session.service';
 import { UserProfileService } from './profile/profile.service';
 import { UserAddressService } from './address/address.service';
 import { AddressResource } from './address/address.resource';
 import { CustomerProfileResource } from './profile/profile.resource';
+import { CustomerResource } from './customer.resource';
 import { parseDateOfBirth, parseGenderInput } from './customer.mapper';
 
-// @nestjs/jwt v12 ships ES modules only, which ts-jest (CommonJS) cannot load. Unit tests only
-// need sign → token and decode → { exp }, so a stand-in is enough.
+// @nestjs/jwt v12 ships ES modules only, which ts-jest (CommonJS) cannot load. Unit tests need
+// sign → token, decode → claims, and a verify that fails like jsonwebtoken does (same error
+// names) on a malformed token, a wrong audience or an expired token, so a stand-in is enough.
 jest.mock('@nestjs/jwt', () => ({
   JwtService: class {
-    sign(payload: object) {
-      const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
-      const body = Buffer.from(JSON.stringify({ ...payload, exp })).toString(
-        'base64url',
-      );
+    sign(
+      payload: object,
+      options: { audience?: string; expiresIn?: number } = {},
+    ) {
+      const exp =
+        Math.floor(Date.now() / 1000) + (options.expiresIn ?? 365 * 86400);
+      const aud = options.audience ?? 'ad2ship-customer';
+      const body = Buffer.from(
+        JSON.stringify({ ...payload, aud, exp }),
+      ).toString('base64url');
       return `test.${body}.sig`;
     }
     decode(token: string) {
@@ -28,7 +59,28 @@ jest.mock('@nestjs/jwt', () => ({
         Buffer.from(token.split('.')[1], 'base64url').toString(),
       );
     }
+    verify(token: string, options: { audience?: string } = {}) {
+      const fail = (name: string, message: string) =>
+        Object.assign(new Error(message), { name });
+      let claims;
+      try {
+        claims = this.decode(token);
+      } catch {
+        throw fail('JsonWebTokenError', 'jwt malformed');
+      }
+      if (options.audience && claims.aud !== options.audience)
+        throw fail('JsonWebTokenError', 'jwt audience invalid');
+      if (claims.exp <= Date.now() / 1000)
+        throw fail('TokenExpiredError', 'jwt expired');
+      return claims;
+    }
   },
+}));
+
+// @nestjs/passport is ES modules only too. Controller tests call the handlers directly, so the
+// route guard never runs and AuthGuard can be an empty base class.
+jest.mock('@nestjs/passport', () => ({
+  AuthGuard: () => class {},
 }));
 
 const SECRET = 'test-secret-for-unit-tests-only';
@@ -101,6 +153,7 @@ function mockPrisma() {
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     userAddress: {
       findMany: jest.fn(),
@@ -110,13 +163,90 @@ function mockPrisma() {
       update: jest.fn(),
       updateMany: jest.fn(),
     },
-    refreshToken: { create: jest.fn(), updateMany: jest.fn() },
+    refreshToken: {
+      create: jest.fn(),
+      updateMany: jest.fn(),
+      findUnique: jest.fn(),
+    },
   };
   prisma.$transaction = jest.fn((arg: unknown) =>
     typeof arg === 'function' ? arg(prisma) : Promise.all(arg as unknown[]),
   );
   return prisma;
 }
+
+/** A loosely typed fake: a table row, a where clause or a Prisma client. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Fake = Record<string, any>;
+
+/** An in-memory otps table, for flows that send a code and check it in a later request. */
+function useOtpTable(prisma: Fake) {
+  const rows: Fake[] = [];
+  const matches = (row: Fake, where: Fake) =>
+    Object.entries(where).every(([key, value]) =>
+      key === 'createdAt' ? row.createdAt > value.gt : row[key] === value,
+    );
+  const pick = (where: Fake) => rows.filter((row) => matches(row, where));
+  prisma.otp = {
+    count: jest.fn(async ({ where }) => pick(where).length),
+    updateMany: jest.fn(async ({ where, data }) => {
+      const hit = pick(where);
+      hit.forEach((row) => Object.assign(row, data));
+      return { count: hit.length };
+    }),
+    create: jest.fn(async ({ data }) => {
+      const row = {
+        id: uid(100 + rows.length),
+        attempts: 0,
+        consumedAt: null,
+        createdAt: new Date(),
+        ...data,
+      };
+      rows.push(row);
+      return row;
+    }),
+    findFirst: jest.fn(async ({ where }) => pick(where).at(-1) ?? null),
+    update: jest.fn(async ({ where, data }) => {
+      const row = rows.find((r) => r.id === where.id)!;
+      row.attempts += data.attempts?.increment ?? 0;
+      return row;
+    }),
+  };
+  return rows;
+}
+
+/** One users row that the services read and update, so multi-step flows see their own changes. */
+function useUserRow(prisma: Fake, over: Record<string, unknown> = {}) {
+  const row: Fake = {
+    ...userRow({ photoKey: null, ...over }),
+    _count: { addresses: 0 },
+  };
+  type Change = { where: Record<string, unknown>; data: object };
+  prisma.user.findFirst.mockImplementation(async () => row);
+  prisma.user.update.mockImplementation(async ({ data }: Change) =>
+    Object.assign(row, data),
+  );
+  prisma.user.updateMany.mockImplementation(async ({ where, data }: Change) => {
+    const hit = Object.entries(where).every(
+      ([key, value]) => row[key] === value,
+    );
+    if (hit) Object.assign(row, data);
+    return { count: hit ? 1 : 0 };
+  });
+  return row;
+}
+
+/** Profile photos are written to a throw-away folder. */
+const uploadDir = mkdtempSync(join(tmpdir(), 'ad2ship-user-photos-'));
+afterAll(() => rmSync(uploadDir, { recursive: true, force: true }));
+const photoStorage = () =>
+  new ProfilePhotoStorageService(config({ UPLOAD_DIR: uploadDir }));
+
+const PNG = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+const upload = (buffer: Buffer) => ({ buffer, size: buffer.length });
 
 describe('Customer app (/user)', () => {
   let prisma: ReturnType<typeof mockPrisma>;
@@ -131,7 +261,8 @@ describe('Customer app (/user)', () => {
   describe('OTP login', () => {
     const service = (env: Record<string, string> = {}) => {
       const cfg = config({ NODE_ENV: 'development', ...env });
-      return new UserAuthService(prisma as never, jwt, new OtpSender(cfg), cfg);
+      const otp = new UserOtpService(prisma as never, new OtpSender(cfg), cfg);
+      return new UserAuthService(prisma as never, jwt, otp);
     };
 
     it('sends a dev OTP, stores only its hash, and flags a new user', async () => {
@@ -140,13 +271,27 @@ describe('Customer app (/user)', () => {
 
       expect(res.data).toMatchObject({
         phone: '9876543210',
-        fullPhone: '+919876543210',
         isNewUser: true,
         otp: '123456',
       });
       const stored = prisma.otp.create.mock.calls[0][0].data;
       expect(stored.codeHash).not.toContain('123456');
       expect(stored.destination).toBe('9876543210');
+    });
+
+    it('adds the country code to a sent OTP in OtpSentResource', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const res = await service().sendOtp({ phone: '9876543210' });
+
+      expect(res.data).not.toHaveProperty('countryCode');
+      expect(res.data).not.toHaveProperty('fullPhone');
+      expect(OtpSentResource.transform(res.data)).toMatchObject({
+        countryCode: '+91',
+        phone: '9876543210',
+        fullPhone: '+919876543210',
+        isNewUser: true,
+        expiresInSeconds: 600,
+      });
     });
 
     it('never returns the code and refuses to pretend it was sent in production', async () => {
@@ -185,6 +330,14 @@ describe('Customer app (/user)', () => {
       const session = prisma.refreshToken.create.mock.calls[0][0].data;
       expect(session.userId).toBe(uid(7));
       expect(session.tokenHash).toBe(hashToken(res.data.token));
+
+      const body = OtpLoginResource.transform(res.data);
+      expect(body).toMatchObject({
+        countryCode: '+91',
+        isNewUser: true,
+        token: res.data.token,
+        user: { id: uid(7), countryCode: '+91' },
+      });
     });
 
     it('logs in an existing customer and re-opens a deleted account', async () => {
@@ -241,7 +394,8 @@ describe('Customer app (/user)', () => {
   });
 
   describe('Profile', () => {
-    const service = () => new UserProfileService(prisma as never);
+    const service = () =>
+      new UserProfileService(prisma as never, photoStorage());
 
     it('returns the profile with the saved-address count and legacy gender code', async () => {
       prisma.user.findFirst.mockResolvedValue({
@@ -287,6 +441,477 @@ describe('Customer app (/user)', () => {
         userId: uid(7),
         revokedAt: null,
       });
+    });
+  });
+
+  describe('Profile photo', () => {
+    const service = () =>
+      new UserProfileService(prisma as never, photoStorage());
+
+    it('stores a new photo, points photoUrl at it and deletes the old file', async () => {
+      const user = useUserRow(prisma);
+      const svc = service();
+
+      await svc.updatePhoto(uid(7), upload(PNG));
+      const firstKey = user.photoKey;
+      expect(firstKey).toMatch(
+        new RegExp(`^users/${uid(7)}/photo/[0-9a-f-]{36}\\.png$`),
+      );
+      expect(existsSync(join(uploadDir, firstKey))).toBe(true);
+
+      const res = CustomerProfileResource.transform(
+        await svc.updatePhoto(uid(7), upload(JPEG)),
+      );
+      expect(user.photoKey).toMatch(/\.jpg$/);
+      expect(existsSync(join(uploadDir, user.photoKey))).toBe(true);
+      expect(existsSync(join(uploadDir, firstKey))).toBe(false);
+      expect(res.photoUrl).toBe(
+        `/user/profile/me/photo?v=${basename(user.photoKey, '.jpg')}`,
+      );
+    });
+
+    it('streams the photo back with its image type', async () => {
+      useUserRow(prisma);
+      const svc = service();
+      await svc.updatePhoto(uid(7), upload(PNG));
+
+      const file = await svc.getPhoto(uid(7));
+      expect(file.getHeaders().type).toBe('image/png');
+      const chunks: Buffer[] = [];
+      for await (const chunk of file.getStream()) chunks.push(chunk as Buffer);
+      expect(Buffer.concat(chunks)).toEqual(PNG);
+    });
+
+    it('accepts only JPG, PNG or WEBP images and saves nothing otherwise', async () => {
+      useUserRow(prisma);
+      await expect(
+        service().updatePhoto(uid(7), upload(Buffer.from('%PDF-1.7 file'))),
+      ).rejects.toMatchObject({ code: 'PHOTO_TYPE_NOT_ALLOWED' });
+      await expect(
+        service().updatePhoto(uid(7), undefined),
+      ).rejects.toMatchObject({ code: 'FILE_REQUIRED' });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('has no photo until one is uploaded', async () => {
+      const user = useUserRow(prisma);
+      await expect(service().getPhoto(uid(7))).rejects.toMatchObject({
+        code: 'PHOTO_NOT_FOUND',
+      });
+      expect(CustomerResource.transform(user).photoUrl).toBeNull();
+    });
+  });
+
+  /** OTP methods EMAIL, MOBILE and NEW_MOBILE share one service. */
+  const contactService = () => {
+    const cfg = config({ NODE_ENV: 'development' });
+    const otp = new UserOtpService(prisma as never, new OtpSender(cfg), cfg);
+    return new UserContactService(prisma as never, otp, jwt);
+  };
+
+  describe('Email verification', () => {
+    beforeEach(() => useOtpTable(prisma));
+
+    it('sends an OTP by email to the saved address, then marks it verified', async () => {
+      const user = useUserRow(prisma, { email: 'asha@example.com' });
+      const svc = contactService();
+
+      const sent = await svc.sendEmailOtp(uid(7));
+      expect(sent.message).toBe('OTP sent to asha@example.com.');
+      expect(EmailOtpSentResource.transform(sent.data)).toEqual({
+        email: 'asha@example.com',
+        expiresInSeconds: 600,
+      });
+      expect(prisma.otp.create.mock.calls[0][0].data).toMatchObject({
+        channel: OtpChannel.EMAIL,
+        destination: 'asha@example.com',
+        purpose: OtpPurpose.EMAIL_VERIFY,
+      });
+
+      const verified = await svc.verifyEmail(uid(7), '123456');
+      expect(verified.message).toBe('Your email address has been verified.');
+      expect(user.emailVerifiedAt).toBeInstanceOf(Date);
+      expect(
+        CustomerProfileResource.transform(verified.data).emailVerifiedAt,
+      ).toBeInstanceOf(Date);
+    });
+
+    it('rejects a wrong code and leaves the email unverified', async () => {
+      const user = useUserRow(prisma, { email: 'asha@example.com' });
+      const svc = contactService();
+      await svc.sendEmailOtp(uid(7));
+
+      await expect(svc.verifyEmail(uid(7), '000000')).rejects.toMatchObject({
+        code: 'OTP_INVALID',
+      });
+      expect(user.emailVerifiedAt).toBeNull();
+    });
+
+    it('does not verify an address that was changed after the code was sent', async () => {
+      const user = useUserRow(prisma, { email: 'asha@example.com' });
+      const svc = contactService();
+      await svc.sendEmailOtp(uid(7));
+      user.email = 'other@example.com'; // PATCH profile/me in between
+
+      await expect(svc.verifyEmail(uid(7), '123456')).rejects.toMatchObject({
+        code: 'OTP_INVALID',
+      });
+      expect(user.emailVerifiedAt).toBeNull();
+    });
+
+    it('needs a saved email that is not verified yet', async () => {
+      useUserRow(prisma, { email: null });
+      await expect(contactService().sendEmailOtp(uid(7))).rejects.toMatchObject(
+        { code: 'EMAIL_NOT_ADDED' },
+      );
+      useUserRow(prisma, {
+        email: 'asha@example.com',
+        emailVerifiedAt: new Date(),
+      });
+      await expect(contactService().sendEmailOtp(uid(7))).rejects.toMatchObject(
+        { code: 'EMAIL_ALREADY_VERIFIED' },
+      );
+    });
+  });
+
+  describe('Change mobile number', () => {
+    beforeEach(() => {
+      useOtpTable(prisma);
+      prisma.user.findUnique.mockResolvedValue(null); // the new number is free
+    });
+
+    /** Steps 1 and 2: verify the current number, get the change token. */
+    async function verifyCurrent(svc: UserContactService) {
+      await svc.sendCurrentMobileOtp(uid(7));
+      const { data } = await svc.verifyCurrentMobile(uid(7), '123456');
+      return data.changeToken;
+    }
+
+    it('verifies the current number, then the new one, and saves it', async () => {
+      const user = useUserRow(prisma);
+      const verifiedBefore = user.phoneVerifiedAt.getTime();
+      const svc = contactService();
+
+      const step1 = await svc.sendCurrentMobileOtp(uid(7));
+      expect(step1.message).toBe('OTP sent to +91 9876543210.');
+      expect(OtpSentResource.transform(step1.data)).toEqual({
+        countryCode: '+91',
+        phone: '9876543210',
+        fullPhone: '+919876543210',
+        expiresInSeconds: 600,
+      });
+
+      const ticket = await svc.verifyCurrentMobile(uid(7), '123456');
+      expect(ticket.message).toBe(
+        'Mobile number verified. Now enter your new mobile number.',
+      );
+      expect(ticket.data.expiresInSeconds).toBe(900);
+      const { changeToken } = ticket.data;
+
+      const step3 = await svc.sendNewMobileOtp(
+        uid(7),
+        '9123456789',
+        changeToken,
+      );
+      expect(step3.message).toBe('OTP sent to +91 9123456789.');
+
+      const changed = await svc.changeMobile(
+        uid(7),
+        '9123456789',
+        '123456',
+        changeToken,
+      );
+      expect(changed.message).toBe('Your mobile number has been changed.');
+      expect(CustomerProfileResource.transform(changed.data).phone).toBe(
+        '9123456789',
+      );
+      expect(user.phone).toBe('9123456789');
+      expect(user.phoneVerifiedAt.getTime()).toBeGreaterThan(verifiedBefore);
+      expect(
+        prisma.otp.create.mock.calls.map(([{ data }]: [{ data: Fake }]) => [
+          data.channel,
+          data.destination,
+          data.purpose,
+        ]),
+      ).toEqual([
+        [OtpChannel.SMS, '9876543210', OtpPurpose.PHONE_VERIFY],
+        [OtpChannel.SMS, '9123456789', OtpPurpose.PHONE_VERIFY],
+      ]);
+    });
+
+    it('needs the change token from verifying the current number', async () => {
+      useUserRow(prisma);
+      const svc = contactService();
+      const loginToken = jwt.sign({ sub: uid(7), phone: '9876543210' });
+
+      for (const token of ['not-a-token', loginToken])
+        await expect(
+          svc.sendNewMobileOtp(uid(7), '9123456789', token),
+        ).rejects.toMatchObject({ code: 'PHONE_CHANGE_EXPIRED' });
+      expect(prisma.otp.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a change token issued to another customer', async () => {
+      useUserRow(prisma, { id: uid(9) });
+      const svc = contactService();
+      await svc.sendCurrentMobileOtp(uid(9));
+      const { changeToken } = (await svc.verifyCurrentMobile(uid(9), '123456'))
+        .data;
+
+      useUserRow(prisma); // customer uid(7)
+      await expect(
+        svc.sendNewMobileOtp(uid(7), '9123456789', changeToken),
+      ).rejects.toMatchObject({ code: 'PHONE_CHANGE_EXPIRED' });
+    });
+
+    it('expires the change token after 15 minutes', async () => {
+      useUserRow(prisma);
+      const svc = contactService();
+      const changeToken = await verifyCurrent(svc);
+
+      const clock = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.now() + 16 * 60_000);
+      try {
+        await expect(
+          svc.sendNewMobileOtp(uid(7), '9123456789', changeToken),
+        ).rejects.toMatchObject({ code: 'PHONE_CHANGE_EXPIRED' });
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('stops accepting the token once the number has changed', async () => {
+      useUserRow(prisma);
+      const svc = contactService();
+      const changeToken = await verifyCurrent(svc);
+      await svc.sendNewMobileOtp(uid(7), '9123456789', changeToken);
+      await svc.changeMobile(uid(7), '9123456789', '123456', changeToken);
+
+      await expect(
+        svc.sendNewMobileOtp(uid(7), '9000000001', changeToken),
+      ).rejects.toMatchObject({ code: 'PHONE_CHANGE_EXPIRED' });
+    });
+
+    it("does not accept the current number's code for the new number", async () => {
+      const user = useUserRow(prisma);
+      const svc = contactService();
+      const changeToken = await verifyCurrent(svc);
+
+      // Step 3 skipped: no code was ever sent to the new number.
+      await expect(
+        svc.changeMobile(uid(7), '9123456789', '123456', changeToken),
+      ).rejects.toMatchObject({ code: 'OTP_INVALID' });
+      expect(user.phone).toBe('9876543210');
+    });
+
+    it('refuses the current number and numbers registered to another account', async () => {
+      const user = useUserRow(prisma);
+      const svc = contactService();
+      const changeToken = await verifyCurrent(svc);
+
+      await expect(
+        svc.sendNewMobileOtp(uid(7), '9876543210', changeToken),
+      ).rejects.toMatchObject({ code: 'PHONE_UNCHANGED' });
+
+      prisma.user.findUnique.mockResolvedValue({ id: uid(9) });
+      await expect(
+        svc.sendNewMobileOtp(uid(7), '9123456789', changeToken),
+      ).rejects.toMatchObject({ code: 'CUSTOMER_PHONE_IN_USE' });
+
+      // Registered by someone else between the check and the save.
+      prisma.user.findUnique.mockResolvedValue(null);
+      await svc.sendNewMobileOtp(uid(7), '9123456789', changeToken);
+      prisma.user.updateMany.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        svc.changeMobile(uid(7), '9123456789', '123456', changeToken),
+      ).rejects.toMatchObject({ code: 'CUSTOMER_PHONE_IN_USE' });
+      expect(user.phone).toBe('9876543210');
+    });
+  });
+
+  describe('One OTP API: auth/send-otp and auth/verify-otp', () => {
+    const controller = () => {
+      const cfg = config({ NODE_ENV: 'development' });
+      const otp = new UserOtpService(prisma as never, new OtpSender(cfg), cfg);
+      return new UserAuthController(
+        new UserAuthService(prisma as never, jwt, otp),
+        new UserContactService(prisma as never, otp, jwt),
+        new UserSessionService(prisma as never, jwt),
+      );
+    };
+    const request = (token?: string) =>
+      ({
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        ip: '127.0.0.1',
+      }) as never;
+    const body = <T extends object>(cls: new () => T, plain: object) =>
+      plainToInstance(cls, plain);
+    const fieldsWithErrors = async (cls: new () => object, plain: object) =>
+      (await validate(plainToInstance(cls, plain)))
+        .map((error) => error.property)
+        .sort();
+
+    beforeEach(() => useOtpTable(prisma));
+
+    it('checks the body per method: LOGIN by default, phone and changeToken only where needed', async () => {
+      expect(body(SendOtpDto, { phone: '9876543210' }).method).toBe('LOGIN');
+      expect(await fieldsWithErrors(SendOtpDto, {})).toEqual(['phone']);
+      expect(await fieldsWithErrors(SendOtpDto, { method: 'email' })).toEqual(
+        [],
+      );
+      expect(await fieldsWithErrors(SendOtpDto, { method: 'Mobile' })).toEqual(
+        [],
+      );
+      expect(
+        await fieldsWithErrors(SendOtpDto, { method: 'new_mobile' }),
+      ).toEqual(['changeToken', 'phone']);
+      expect(
+        await fieldsWithErrors(VerifyOtpDto, {
+          method: 'new-mobile',
+          phone: '+91 91234 56789',
+          changeToken: 'token',
+          otp: 123456,
+        }),
+      ).toEqual([]);
+      expect(await fieldsWithErrors(VerifyOtpDto, { method: 'email' })).toEqual(
+        ['otp'],
+      );
+      expect(
+        await fieldsWithErrors(SendOtpDto, {
+          method: 'whatsapp',
+          phone: '9876543210',
+        }),
+      ).toEqual(['method']);
+    });
+
+    it('sends a login OTP without a token', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const res = await controller().sendOtp(
+        body(SendOtpDto, { phone: '9876543210' }),
+        request(),
+      );
+      expect(res.data).toMatchObject({
+        phone: '9876543210',
+        fullPhone: '+919876543210',
+        isNewUser: true,
+      });
+    });
+
+    it('refuses the logged-in methods without a token, before any code is sent or checked', async () => {
+      for (const method of ['email', 'mobile', 'new_mobile']) {
+        const fields = {
+          method,
+          phone: '9123456789',
+          changeToken: 'token',
+          otp: '123456',
+        };
+        await expect(
+          controller().sendOtp(body(SendOtpDto, fields), request()),
+        ).rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
+        await expect(
+          controller().verifyOtp(body(VerifyOtpDto, fields), request()),
+        ).rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
+      }
+      expect(prisma.otp.create).not.toHaveBeenCalled();
+      expect(prisma.otp.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("verifies the logged-in customer's email through the same two routes", async () => {
+      const user = useUserRow(prisma, { email: 'asha@example.com' });
+      const token = jwt.sign({ sub: uid(7), phone: '9876543210' });
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        id: uid(50),
+        userId: uid(7),
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+        user,
+      });
+
+      const sent = await controller().sendOtp(
+        body(SendOtpDto, { method: 'email' }),
+        request(token),
+      );
+      expect(sent).toMatchObject({
+        message: 'OTP sent to asha@example.com.',
+        data: { email: 'asha@example.com', expiresInSeconds: 600 },
+      });
+      const verified = await controller().verifyOtp(
+        body(VerifyOtpDto, { method: 'email', otp: '123456' }),
+        request(token),
+      );
+      expect(verified.message).toBe('Your email address has been verified.');
+      expect(user.emailVerifiedAt).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('Sessions (the guard and the OTP API share these checks)', () => {
+    const sessions = () => new UserSessionService(prisma as never, jwt);
+    const request = (token?: string) =>
+      ({
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      }) as never;
+    const session = (over: Fake = {}) => ({
+      id: uid(50),
+      userId: uid(7),
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: userRow(),
+      ...over,
+    });
+
+    it('accepts a live login and names the customer and the session', async () => {
+      const token = jwt.sign({ sub: uid(7), phone: '9876543210' });
+      prisma.refreshToken.findUnique.mockResolvedValue(session());
+
+      await expect(sessions().authenticate(request(token))).resolves.toEqual({
+        id: uid(7),
+        phone: '9876543210',
+        name: null,
+        email: null,
+        sessionId: uid(50),
+      });
+      expect(prisma.refreshToken.findUnique.mock.calls[0][0].where).toEqual({
+        tokenHash: hashToken(token),
+      });
+    });
+
+    it('rejects a missing, malformed, foreign, logged-out or expired token', async () => {
+      const token = jwt.sign({ sub: uid(7) });
+      await expect(sessions().authenticate(request())).rejects.toMatchObject({
+        code: 'AUTH_REQUIRED',
+      });
+      await expect(
+        sessions().authenticate(request('not-a-token')),
+      ).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+      await expect(
+        sessions().authenticate(
+          request(jwt.sign({ sub: uid(7) }, { audience: 'another-app' })),
+        ),
+      ).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+
+      prisma.refreshToken.findUnique.mockResolvedValue(
+        session({ revokedAt: new Date() }),
+      );
+      await expect(
+        sessions().authenticate(request(token)),
+      ).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+
+      const clock = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.now() + 366 * 86_400_000);
+      try {
+        await expect(
+          sessions().authenticate(request(token)),
+        ).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+      } finally {
+        clock.mockRestore();
+      }
     });
   });
 

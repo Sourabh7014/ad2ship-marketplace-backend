@@ -136,6 +136,17 @@ export function MobileField(label = 'Mobile number', opts: FieldOptions = {}) {
   );
 }
 
+/** A 6-digit one-time code, sent as text or a number. */
+export function OtpField() {
+  return applyDecorators(
+    Transform(({ value }) =>
+      typeof value === 'number' ? String(value) : value?.toString().trim(),
+    ),
+    IsNotEmpty({ message: 'OTP is required.' }),
+    Matches(/^[0-9]{6}$/, { message: 'Enter the 6-digit OTP.' }),
+  );
+}
+
 export function PincodeField(opts: FieldOptions = {}) {
   return applyDecorators(
     Transform(({ value }) =>

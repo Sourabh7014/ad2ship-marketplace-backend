@@ -1261,6 +1261,7 @@ model User {
   gender          UserGender?
   alternatePhone  String?     @map("alternate_phone") @db.VarChar(15)
   dateOfBirth     DateTime?   @map("date_of_birth") @db.Date
+  photoKey        String?     @map("photo_key") // profile photo, private storage (UPLOAD_DIR)
   status          UserStatus  @default(ACTIVE)
   phoneVerifiedAt DateTime?   @map("phone_verified_at")
   emailVerifiedAt DateTime?   @map("email_verified_at")

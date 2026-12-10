@@ -5,9 +5,12 @@ import { PassportModule } from '@nestjs/passport';
 import { CUSTOMER_JWT_AUDIENCE, JWT_ISSUER } from '@/common/auth/jwt.constants';
 import { UserAuthController } from './auth.controller';
 import { UserAuthService } from './auth.service';
+import { UserContactService } from './contact.service';
 import { UserJwtAuthGuard } from './guards/user-jwt-auth.guard';
 import { OtpSender } from './otp-sender.service';
+import { UserOtpService } from './otp.service';
 import { UserJwtStrategy } from './strategies/user-jwt.strategy';
+import { UserSessionService } from './user-session.service';
 
 @Module({
   imports: [
@@ -28,7 +31,15 @@ import { UserJwtStrategy } from './strategies/user-jwt.strategy';
     }),
   ],
   controllers: [UserAuthController],
-  providers: [UserAuthService, OtpSender, UserJwtStrategy, UserJwtAuthGuard],
+  providers: [
+    UserAuthService,
+    UserContactService,
+    OtpSender,
+    UserOtpService,
+    UserSessionService,
+    UserJwtStrategy,
+    UserJwtAuthGuard,
+  ],
   exports: [UserJwtAuthGuard],
 })
 export class UserAuthModule {}

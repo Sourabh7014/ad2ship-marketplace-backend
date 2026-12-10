@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { OtpChannel, OtpPurpose, User, UserStatus } from '@prisma/client';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
 import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
 import { AppError } from '@/common/messages/app-error';
@@ -11,12 +10,8 @@ import { MessageResult } from '@/common/utils/response-builder';
 import { CUSTOMER_COUNTRY_CODE } from '../customer.resource';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
-import { OtpSender } from './otp-sender.service';
+import { OTP_TTL_SECONDS, UserOtpService } from './otp.service';
 
-export const OTP_TTL_SECONDS = 10 * 60;
-export const OTP_MAX_ATTEMPTS = 5;
-export const OTP_SEND_WINDOW_MINUTES = 15;
-export const OTP_SEND_LIMIT = 5;
 const COUNTRY_CODE = CUSTOMER_COUNTRY_CODE;
 
 export interface ClientMeta {
@@ -24,9 +19,16 @@ export interface ClientMeta {
   userAgent?: string;
 }
 
+/** An OTP that was sent (shaped by OtpSentResource, which adds countryCode / fullPhone). */
+export interface OtpSent {
+  phone: string;
+  isNewUser: boolean;
+  expiresInSeconds: number;
+  otp?: string;
+}
+
 /** A customer login (shaped by OtpLoginResource; `token` is also sent as `auth_token`). */
 export interface CustomerSession {
-  countryCode: string;
   isNewUser: boolean;
   token: string;
   user: User;
@@ -38,60 +40,26 @@ export const hashToken = (token: string) =>
 
 /**
  * Customer app login: one OTP flow for both sign-up and login (phone is the identity).
- * OTPs are stored as HMACs, expire after 10 minutes, allow 5 wrong tries, and at most
- * 5 can be requested per phone per 15 minutes. Each login is a session row (refresh_tokens)
- * that logout revokes. Returns rows; the controller shapes them with resources.
+ * The OTP rules (expiry, wrong tries, request limit) are UserOtpService's. Each login is a
+ * session row (refresh_tokens) that logout revokes. Returns rows; the controller shapes them
+ * with resources.
  */
 @Injectable()
 export class UserAuthService {
-  private readonly otpKey: string;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
-    private readonly otp: OtpSender,
-    config: ConfigService,
-  ) {
-    this.otpKey = config.getOrThrow<string>('JWT_SECRET');
-  }
+    private readonly otp: UserOtpService,
+  ) {}
 
-  async sendOtp(dto: SendOtpDto) {
+  async sendOtp(
+    dto: Pick<SendOtpDto, 'phone'>,
+  ): Promise<MessageResult<OtpSent>> {
     const phone = dto.phone;
-    const since = new Date(Date.now() - OTP_SEND_WINDOW_MINUTES * 60_000);
-    const recent = await this.prisma.otp.count({
-      where: {
-        destination: phone,
-        purpose: OtpPurpose.LOGIN,
-        createdAt: { gt: since },
-      },
+    await this.otp.issue(OtpChannel.SMS, {
+      destination: phone,
+      purpose: OtpPurpose.LOGIN,
     });
-    if (recent >= OTP_SEND_LIMIT)
-      throw new AppError('OTP_SEND_LIMIT', {
-        params: { minutes: OTP_SEND_WINDOW_MINUTES },
-      });
-
-    const code = this.otp.newCode();
-    await this.prisma.$transaction([
-      // Only the newest code is valid.
-      this.prisma.otp.updateMany({
-        where: {
-          destination: phone,
-          purpose: OtpPurpose.LOGIN,
-          consumedAt: null,
-        },
-        data: { consumedAt: new Date() },
-      }),
-      this.prisma.otp.create({
-        data: {
-          channel: OtpChannel.SMS,
-          destination: phone,
-          purpose: OtpPurpose.LOGIN,
-          codeHash: this.hashOtp(phone, code),
-          expiresAt: new Date(Date.now() + OTP_TTL_SECONDS * 1000),
-        },
-      }),
-    ]);
-    await this.otp.deliver(phone, code);
 
     const existing = await this.prisma.user.findUnique({
       where: { phone },
@@ -100,57 +68,24 @@ export class UserAuthService {
     return {
       message: successText('OTP_SENT', { phone: `${COUNTRY_CODE} ${phone}` }),
       data: {
-        countryCode: COUNTRY_CODE,
         phone,
-        fullPhone: `${COUNTRY_CODE}${phone}`,
         isNewUser: !existing,
         expiresInSeconds: OTP_TTL_SECONDS,
         // Development only, so app / web developers can log in without SMS.
-        ...(this.otp.devMode ? { otp: code } : {}),
+        // ...(this.otp.devMode ? { otp: code } : {}),
       },
     };
   }
 
-  resendOtp(dto: SendOtpDto) {
-    return this.sendOtp(dto);
-  }
-
   async verifyOtp(
-    dto: VerifyOtpDto,
+    dto: Pick<VerifyOtpDto, 'phone' | 'otp'>,
     meta: ClientMeta,
   ): Promise<MessageResult<CustomerSession>> {
     const phone = dto.phone;
-    const row = await this.prisma.otp.findFirst({
-      where: {
-        destination: phone,
-        purpose: OtpPurpose.LOGIN,
-        consumedAt: null,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!row || row.expiresAt <= new Date()) throw new AppError('OTP_INVALID');
-    if (row.attempts >= OTP_MAX_ATTEMPTS)
-      throw new AppError('OTP_ATTEMPTS_EXCEEDED');
-
-    if (!this.otpMatches(row.codeHash, phone, dto.otp)) {
-      await this.prisma.otp.update({
-        where: { id: row.id },
-        data: { attempts: { increment: 1 } },
-      });
-      throw new AppError(
-        row.attempts + 1 >= OTP_MAX_ATTEMPTS
-          ? 'OTP_ATTEMPTS_EXCEEDED'
-          : 'OTP_INVALID',
-        { field: 'otp' },
-      );
-    }
-
-    // Consume exactly once, even if two requests race with the same code.
-    const { count } = await this.prisma.otp.updateMany({
-      where: { id: row.id, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-    if (count === 0) throw new AppError('OTP_INVALID', { field: 'otp' });
+    await this.otp.verify(
+      { destination: phone, purpose: OtpPurpose.LOGIN },
+      dto.otp,
+    );
 
     const now = new Date();
     const existing = await this.prisma.user.findUnique({
@@ -187,7 +122,7 @@ export class UserAuthService {
 
     return {
       message: successText(isNewUser ? 'CUSTOMER_REGISTERED' : 'LOGGED_IN'),
-      data: { countryCode: COUNTRY_CODE, isNewUser, token, user },
+      data: { isNewUser, token, user },
     };
   }
 
@@ -202,19 +137,5 @@ export class UserAuthService {
       where: { id: customer.sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-  }
-
-  // -------------------------------------------------------------------------
-
-  private hashOtp(phone: string, code: string): string {
-    return createHmac('sha256', this.otpKey)
-      .update(`${phone}:${code}`)
-      .digest('hex');
-  }
-
-  private otpMatches(stored: string, phone: string, code: string): boolean {
-    const a = Buffer.from(stored, 'hex');
-    const b = Buffer.from(this.hashOtp(phone, code), 'hex');
-    return a.length === b.length && timingSafeEqual(a, b);
   }
 }

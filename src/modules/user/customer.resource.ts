@@ -5,6 +5,7 @@ import {
   GENDER_CODE,
   GENDER_LABEL,
   formatDateOfBirth,
+  profilePhotoPath,
 } from './customer.mapper';
 
 /** The only country the customer app serves. */
@@ -28,6 +29,11 @@ export class CustomerResource extends BaseResource {
   @Expose()
   @Transform(() => CUSTOMER_COUNTRY_CODE)
   countryCode: string;
+
+  /** e.g. /user/profile/me/photo?v=…, relative to the API base URL; null until a photo is added. */
+  @Expose()
+  @Transform(({ obj }) => profilePhotoPath(obj.photoKey ?? null))
+  photoUrl: string | null;
 
   /** Legacy numeric code: 1 male, 2 female, 3 other. */
   @Expose()

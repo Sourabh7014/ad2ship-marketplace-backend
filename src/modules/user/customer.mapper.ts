@@ -83,6 +83,16 @@ export function parseDateOfBirth(input: {
   return date;
 }
 
+/**
+ * Path of the customer's photo, relative to the API base URL (load it with the bearer token).
+ * `v` changes with every new photo, so image caches pick up the new one.
+ */
+export function profilePhotoPath(photoKey: string | null): string | null {
+  if (!photoKey) return null;
+  const version = photoKey.split('/').pop()?.split('.')[0];
+  return `/user/profile/me/photo?v=${version}`;
+}
+
 /** DD-MM-YYYY, the format the customer app shows and sends. */
 export function formatDateOfBirth(dob: Date | null): string | null {
   if (!dob) return null;

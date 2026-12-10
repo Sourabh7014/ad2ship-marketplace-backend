@@ -1,20 +1,24 @@
-import { Expose, Type } from 'class-transformer';
+import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
-import { CustomerResource } from '../customer.resource';
+import { CUSTOMER_COUNTRY_CODE, CustomerResource } from '../customer.resource';
 
-/** POST auth/send-otp and auth/resend-otp. */
+/** POST auth/send-otp (and resend-otp) for an SMS code: methods LOGIN, MOBILE and NEW_MOBILE. */
 export class OtpSentResource extends BaseResource {
   @Expose()
+  @Transform(() => CUSTOMER_COUNTRY_CODE)
   countryCode: string;
 
   @Expose()
   phone: string;
 
+  /** Country code + number, e.g. +919876543210. */
   @Expose()
+  @Transform(({ obj }) => `${CUSTOMER_COUNTRY_CODE}${obj.phone}`)
   fullPhone: string;
 
+  /** LOGIN only. */
   @Expose()
-  isNewUser: boolean;
+  isNewUser?: boolean;
 
   @Expose()
   expiresInSeconds: number;
@@ -24,9 +28,19 @@ export class OtpSentResource extends BaseResource {
   otp?: string;
 }
 
-/** `data` of POST auth/verify-otp (the token is also sent as `auth_token`). */
+/** POST auth/send-otp with method EMAIL. */
+export class EmailOtpSentResource extends BaseResource {
+  @Expose()
+  email: string;
+
+  @Expose()
+  expiresInSeconds: number;
+}
+
+/** `data` of POST auth/verify-otp with method LOGIN (the token is also sent as `auth_token`). */
 export class OtpLoginResource extends BaseResource {
   @Expose()
+  @Transform(() => CUSTOMER_COUNTRY_CODE)
   countryCode: string;
 
   @Expose()
@@ -38,4 +52,13 @@ export class OtpLoginResource extends BaseResource {
   @Expose()
   @Type(() => CustomerResource)
   user: CustomerResource;
+}
+
+/** POST auth/verify-otp with method MOBILE — send `changeToken` with method NEW_MOBILE. */
+export class MobileChangeTokenResource extends BaseResource {
+  @Expose()
+  changeToken: string;
+
+  @Expose()
+  expiresInSeconds: number;
 }

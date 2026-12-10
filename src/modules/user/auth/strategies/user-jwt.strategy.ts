@@ -1,30 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { UserStatus } from '@prisma/client';
 import { Request } from 'express';
-import { ExtractJwt, Strategy } from 'passport-jwt';
-import { PrismaService } from '@/database/prisma.service';
+import { Strategy } from 'passport-jwt';
 import {
   AuthenticatedCustomer,
   CUSTOMER_JWT_AUDIENCE,
   JWT_ISSUER,
 } from '@/common/auth/jwt.constants';
-import { AppError } from '@/common/messages/app-error';
-import { isUuid } from '@/common/utils/ids';
-import { hashToken } from '../auth.service';
-
-interface CustomerJwtPayload {
-  sub: string;
-  phone?: string;
-}
-
-const extractBearer = ExtractJwt.fromAuthHeaderAsBearerToken();
+import {
+  CustomerJwtPayload,
+  UserSessionService,
+  extractBearer,
+} from '../user-session.service';
 
 /**
- * Customer-app tokens only (audience "ad2ship-customer"). Bearer header only — no cookie
- * fallback, so a cross-site request can never ride on a browser cookie.
- * Every request checks the session row, so logout and account deletion take effect at once.
+ * Customer-app tokens only (audience "ad2ship-customer"), from the Bearer header only.
+ * The session checks are UserSessionService's, shared with the OTP routes.
  */
 @Injectable()
 export class UserJwtStrategy extends PassportStrategy(
@@ -33,7 +25,7 @@ export class UserJwtStrategy extends PassportStrategy(
 ) {
   constructor(
     config: ConfigService,
-    private readonly prisma: PrismaService,
+    private readonly sessions: UserSessionService,
   ) {
     super({
       jwtFromRequest: extractBearer,
@@ -45,37 +37,10 @@ export class UserJwtStrategy extends PassportStrategy(
     });
   }
 
-  async validate(
+  validate(
     req: Request,
     payload: CustomerJwtPayload,
   ): Promise<AuthenticatedCustomer> {
-    if (!isUuid(payload?.sub)) throw new AppError('SESSION_INVALID');
-    const token = extractBearer(req);
-    if (!token) throw new AppError('AUTH_REQUIRED');
-
-    const session = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash: hashToken(token) },
-      include: { user: true },
-    });
-    const user = session?.user;
-    if (
-      !session ||
-      !user ||
-      session.userId !== payload.sub ||
-      session.revokedAt ||
-      session.expiresAt <= new Date()
-    )
-      throw new AppError('SESSION_EXPIRED');
-    if (user.deletedAt) throw new AppError('SESSION_INVALID');
-    if (user.status === UserStatus.BLOCKED)
-      throw new AppError('CUSTOMER_BLOCKED');
-
-    return {
-      id: user.id.toString(),
-      phone: user.phone,
-      name: user.name,
-      email: user.email,
-      sessionId: session.id.toString(),
-    };
+    return this.sessions.resolve(payload, extractBearer(req));
   }
 }

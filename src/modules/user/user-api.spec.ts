@@ -15,6 +15,7 @@ import { validate } from 'class-validator';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { FieldEncryptionService } from '@/common/crypto/field-encryption.service';
 import { AppError } from '@/common/messages/app-error';
 import { ProfilePhotoStorageService } from '@/common/storage/profile-photo-storage.service';
 import { UserAuthController } from './auth/auth.controller';
@@ -35,6 +36,18 @@ import { UserAddressService } from './address/address.service';
 import { AddressResource } from './address/address.resource';
 import { CustomerProfileResource } from './profile/profile.resource';
 import { CustomerResource } from './customer.resource';
+import { isCardExpired } from './payments/card-expiry';
+import { MAX_SAVED_CARDS, UserCardService } from './payments/card.service';
+import {
+  CreateCardDto,
+  CreateUpiDto,
+  UpdateUpiDto,
+} from './payments/dto/payment-method.dto';
+import {
+  SavedCardResource,
+  UpiIdResource,
+} from './payments/payment-method.resource';
+import { UserUpiService } from './payments/upi.service';
 import { parseDateOfBirth, parseGenderInput } from './customer.mapper';
 
 // @nestjs/jwt v12 ships ES modules only, which ts-jest (CommonJS) cannot load. Unit tests need
@@ -162,6 +175,26 @@ function mockPrisma() {
       create: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
+    },
+    userSavedCard: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    userUpiId: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
+      deleteMany: jest.fn(),
     },
     refreshToken: {
       create: jest.fn(),
@@ -430,13 +463,19 @@ describe('Customer app (/user)', () => {
       ).rejects.toMatchObject({ code: 'DATE_OF_BIRTH_INVALID' });
     });
 
-    it('closes the account, its addresses and every session', async () => {
+    it('closes the account, its addresses, its saved payment methods and every session', async () => {
       prisma.user.update.mockResolvedValue(userRow());
       await service().deleteAccount(uid(7), {});
       expect(prisma.user.update.mock.calls[0][0].data.deletedAt).toBeInstanceOf(
         Date,
       );
       expect(prisma.userAddress.updateMany).toHaveBeenCalled();
+      expect(prisma.userSavedCard.deleteMany).toHaveBeenCalledWith({
+        where: { userId: uid(7) },
+      });
+      expect(prisma.userUpiId.deleteMany).toHaveBeenCalledWith({
+        where: { userId: uid(7) },
+      });
       expect(prisma.refreshToken.updateMany.mock.calls[0][0].where).toEqual({
         userId: uid(7),
         revokedAt: null,
@@ -969,6 +1008,279 @@ describe('Customer app (/user)', () => {
       await expect(service().remove(uid(7), uid(99))).rejects.toBeInstanceOf(
         AppError,
       );
+    });
+  });
+
+  describe('Payments: saved cards', () => {
+    const service = () => new UserCardService(prisma as never);
+    const nextYear = new Date().getUTCFullYear() + 1;
+    const dto = (over: Partial<CreateCardDto> = {}) =>
+      ({
+        gateway: 'RAZORPAY',
+        gatewayToken: 'token_ABC123',
+        network: 'VISA',
+        last4: '4242',
+        expiryMonth: 8,
+        expiryYear: nextYear,
+        ...over,
+      }) as CreateCardDto;
+    const cardRow = (over: Record<string, unknown> = {}) => ({
+      id: uid(1),
+      userId: uid(7),
+      gateway: 'RAZORPAY',
+      gatewayToken: 'token_ABC123',
+      network: 'VISA',
+      cardType: null,
+      issuer: null,
+      last4: '4242',
+      expiryMonth: 8,
+      expiryYear: 2029,
+      cardholderName: null,
+      nickname: null,
+      isDefault: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...over,
+    });
+    const fieldsWithErrors = async (plain: object) =>
+      (await validate(plainToInstance(CreateCardDto, plain)))
+        .map((error) => error.property)
+        .sort();
+
+    it('refuses the CVV and the full card number instead of quietly dropping them', async () => {
+      const valid = { ...dto(), expiryYear: '29', network: 'American Express' };
+      expect(await fieldsWithErrors(valid)).toEqual([]);
+      expect(await fieldsWithErrors({ ...valid, cvv: '123' })).toEqual(['cvv']);
+      expect(
+        await fieldsWithErrors({ ...valid, cardNumber: '4111111111111111' }),
+      ).toEqual(['cardNumber']);
+      expect(await fieldsWithErrors({ ...valid, last4: '42424' })).toEqual([
+        'last4',
+      ]);
+
+      const parsed = plainToInstance(CreateCardDto, valid);
+      expect(parsed.network).toBe('AMEX');
+      expect(parsed.expiryYear).toBe(2029);
+    });
+
+    it('makes the first card the default and never sends the token back', async () => {
+      prisma.userSavedCard.findFirst.mockResolvedValue(null);
+      prisma.userSavedCard.create.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) =>
+          cardRow({ ...data, id: uid(1) }),
+      );
+      const row = await service().create(uid(7), dto());
+      const data = prisma.userSavedCard.create.mock.calls[0][0].data;
+      expect(data.isDefault).toBe(true);
+      expect(data).not.toHaveProperty('cvv');
+      expect(data).not.toHaveProperty('cardNumber');
+
+      const res = SavedCardResource.transform(row);
+      expect(res).toMatchObject({
+        last4: '4242',
+        maskedNumber: '•••• 4242',
+        expiry: `08/${String(nextYear % 100).padStart(2, '0')}`,
+        isExpired: false,
+        isDefault: true,
+      });
+      expect(res).not.toHaveProperty('gatewayToken');
+    });
+
+    it('refuses an expired card, a card saved twice and more than the limit', async () => {
+      await expect(
+        service().create(uid(7), dto({ expiryYear: 2020 })),
+      ).rejects.toMatchObject({ code: 'CARD_EXPIRED' });
+
+      prisma.userSavedCard.findFirst.mockResolvedValueOnce({ id: uid(1) });
+      await expect(service().create(uid(7), dto())).rejects.toMatchObject({
+        code: 'CARD_ALREADY_SAVED',
+      });
+
+      prisma.userSavedCard.findFirst.mockResolvedValueOnce(null);
+      prisma.userSavedCard.count.mockResolvedValueOnce(MAX_SAVED_CARDS);
+      await expect(service().create(uid(7), dto())).rejects.toMatchObject({
+        code: 'CARD_LIMIT_REACHED',
+      });
+      expect(prisma.userSavedCard.create).not.toHaveBeenCalled();
+    });
+
+    it('treats a card as valid until the end of its expiry month', () => {
+      expect(isCardExpired(8, 2029, new Date('2029-08-31T23:59:59Z'))).toBe(
+        false,
+      );
+      expect(isCardExpired(8, 2029, new Date('2029-09-01T00:00:00Z'))).toBe(
+        true,
+      );
+      expect(isCardExpired(12, 2029, new Date('2029-12-15T00:00:00Z'))).toBe(
+        false,
+      );
+    });
+
+    it('promotes the newest remaining card when the default is removed', async () => {
+      prisma.userSavedCard.findFirst
+        .mockResolvedValueOnce(cardRow({ id: uid(1), isDefault: true }))
+        .mockResolvedValueOnce(cardRow({ id: uid(3) }));
+      await service().remove(uid(7), uid(1));
+      expect(prisma.userSavedCard.delete).toHaveBeenCalledWith({
+        where: { id: uid(1) },
+      });
+      expect(prisma.userSavedCard.update).toHaveBeenLastCalledWith({
+        where: { id: uid(3) },
+        data: { isDefault: true },
+      });
+    });
+
+    it("does not touch another customer's card", async () => {
+      prisma.userSavedCard.findFirst.mockResolvedValue(null);
+      await expect(service().remove(uid(7), uid(99))).rejects.toMatchObject({
+        code: 'CARD_NOT_FOUND',
+      });
+      expect(prisma.userSavedCard.findFirst.mock.calls[0][0].where).toEqual({
+        id: uid(99),
+        userId: uid(7),
+      });
+      expect(prisma.userSavedCard.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Payments: UPI IDs (stored encrypted)', () => {
+    // Real AES-256-GCM / HMAC with a throw-away key, so encrypt → decrypt is really exercised.
+    const encryption = new FieldEncryptionService({
+      getOrThrow: () => Buffer.alloc(32, 7).toString('base64'),
+    } as never);
+    const service = () => new UserUpiService(prisma as never, encryption);
+    const upiRow = (
+      over: Record<string, unknown> = {},
+      vpa = 'asha@okhdfcbank',
+    ) => ({
+      id: uid(1),
+      userId: uid(7),
+      vpaEncrypted: encryption.encrypt(vpa),
+      vpaHash: encryption.blindIndex(vpa),
+      nickname: null,
+      isDefault: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...over,
+    });
+    const upiIdErrors = async (upiId: unknown) =>
+      (await validate(plainToInstance(CreateUpiDto, { upiId }))).length;
+
+    it('accepts name@bank in any case and lower-cases it', async () => {
+      expect(
+        plainToInstance(CreateUpiDto, { upiId: ' Asha.Rao@OkHdfcBank ' }).upiId,
+      ).toBe('asha.rao@okhdfcbank');
+      expect(await upiIdErrors('asha.rao@okhdfcbank')).toBe(0);
+      expect(await upiIdErrors('9876543210@kotak811')).toBe(0);
+      for (const bad of ['asha', 'asha@', '@ybl', 'asha@@ybl', 'asha@1bank', ''])
+        expect(await upiIdErrors(bad)).toBeGreaterThan(0);
+    });
+
+    it('saves the UPI ID encrypted, makes the first one the default and gives it back decrypted', async () => {
+      prisma.userUpiId.findFirst.mockResolvedValue(null);
+      prisma.userUpiId.create.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) => ({
+          ...upiRow(),
+          ...data,
+        }),
+      );
+      const view = await service().create(uid(7), {
+        upiId: 'asha@okhdfcbank',
+      });
+
+      const data = prisma.userUpiId.create.mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('vpa');
+      expect(data.vpaEncrypted).toMatch(/^v1:/);
+      expect(data.vpaEncrypted).not.toContain('asha');
+      expect(encryption.decrypt(data.vpaEncrypted)).toBe('asha@okhdfcbank');
+      expect(data.vpaHash).toBe(encryption.blindIndex('asha@okhdfcbank'));
+      expect(data.isDefault).toBe(true);
+
+      const res = UpiIdResource.transform(view);
+      expect(res).toMatchObject({ upiId: 'asha@okhdfcbank', isDefault: true });
+      expect(res).not.toHaveProperty('vpaEncrypted');
+      expect(res).not.toHaveProperty('vpaHash');
+    });
+
+    it('decrypts every UPI ID in the list', async () => {
+      prisma.userUpiId.findMany.mockResolvedValue([
+        upiRow({ id: uid(1), isDefault: true }, 'asha@okhdfcbank'),
+        upiRow({ id: uid(2) }, '9876543210@ybl'),
+      ]);
+      const res = UpiIdResource.collection(await service().list(uid(7)));
+      expect(res.map((r) => r.upiId)).toEqual([
+        'asha@okhdfcbank',
+        '9876543210@ybl',
+      ]);
+    });
+
+    it('finds a UPI ID saved twice by its hash, on add and on edit', async () => {
+      // Same UPI ID → different ciphertext every time, same hash.
+      expect(encryption.encrypt('asha@okhdfcbank')).not.toBe(
+        encryption.encrypt('asha@okhdfcbank'),
+      );
+
+      prisma.userUpiId.findFirst.mockResolvedValueOnce({ id: uid(2) });
+      await expect(
+        service().create(uid(7), { upiId: 'asha@okhdfcbank' }),
+      ).rejects.toMatchObject({ code: 'UPI_ALREADY_SAVED' });
+      expect(prisma.userUpiId.findFirst.mock.calls[0][0].where).toEqual({
+        userId: uid(7),
+        vpaHash: encryption.blindIndex('asha@okhdfcbank'),
+      });
+
+      prisma.userUpiId.findFirst
+        .mockResolvedValueOnce(upiRow({ id: uid(1) }, 'asha@ybl'))
+        .mockResolvedValueOnce({ id: uid(2) });
+      await expect(
+        service().update(uid(7), uid(1), {
+          upiId: 'asha@okhdfcbank',
+        } as UpdateUpiDto),
+      ).rejects.toMatchObject({ code: 'UPI_ALREADY_SAVED' });
+      expect(prisma.userUpiId.update).not.toHaveBeenCalled();
+    });
+
+    it('renames a UPI ID without checking it against itself or re-encrypting it', async () => {
+      prisma.userUpiId.findFirst.mockResolvedValueOnce(upiRow());
+      prisma.userUpiId.update.mockResolvedValue(upiRow({ nickname: 'Main' }));
+      await service().update(uid(7), uid(1), {
+        upiId: 'asha@okhdfcbank',
+        nickname: 'Main',
+      });
+      expect(prisma.userUpiId.findFirst).toHaveBeenCalledTimes(1);
+      expect(prisma.userUpiId.update.mock.calls[0][0].data).toEqual({
+        nickname: 'Main',
+      });
+    });
+
+    it('re-encrypts a changed UPI ID', async () => {
+      prisma.userUpiId.findFirst
+        .mockResolvedValueOnce(upiRow({}, 'asha@ybl'))
+        .mockResolvedValueOnce(null);
+      prisma.userUpiId.update.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) => ({
+          ...upiRow({}, 'asha@ybl'),
+          ...data,
+        }),
+      );
+      const view = await service().update(uid(7), uid(1), {
+        upiId: 'asha@okhdfcbank',
+      });
+      const data = prisma.userUpiId.update.mock.calls[0][0].data;
+      expect(encryption.decrypt(data.vpaEncrypted)).toBe('asha@okhdfcbank');
+      expect(data.vpaHash).toBe(encryption.blindIndex('asha@okhdfcbank'));
+      expect(view.upiId).toBe('asha@okhdfcbank');
+    });
+
+    it('clears the old default before setting a new one', async () => {
+      prisma.userUpiId.findFirst.mockResolvedValue(upiRow({ id: uid(2) }));
+      prisma.userUpiId.update.mockResolvedValue(
+        upiRow({ id: uid(2), isDefault: true }),
+      );
+      await service().setDefault(uid(7), uid(2));
+      const clearOrder = prisma.userUpiId.updateMany.mock.invocationCallOrder[0];
+      const setOrder = prisma.userUpiId.update.mock.invocationCallOrder[0];
+      expect(clearOrder).toBeLessThan(setOrder);
     });
   });
 

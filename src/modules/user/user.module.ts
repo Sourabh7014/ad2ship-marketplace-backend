@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { UserAuthModule } from './auth/auth.module';
 import { UserProfileModule } from './profile/profile.module';
 import { UserAddressModule } from './address/address.module';
+import { UserPaymentsModule } from './payments/payments.module';
 
 /**
  * Every customer-app module. Their controllers are served under /user (see app.routes.ts),
@@ -12,6 +13,7 @@ export const USER_MODULES = [
   UserAuthModule,
   UserProfileModule,
   UserAddressModule,
+  UserPaymentsModule,
 ];
 
 @Module({

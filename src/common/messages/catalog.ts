@@ -582,6 +582,36 @@ export const ERRORS = {
     status: HttpStatus.BAD_REQUEST,
     message: 'Select an address.',
   },
+  CARD_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This card was not found. Please refresh and try again.',
+  },
+  CARD_ALREADY_SAVED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This card is already saved.',
+  },
+  CARD_EXPIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This card has expired. Please add a card that is still valid.',
+  },
+  CARD_LIMIT_REACHED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `You can save up to ${p.max} cards. Remove one to add another.`,
+  },
+  UPI_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This UPI ID was not found. Please refresh and try again.',
+  },
+  UPI_ALREADY_SAVED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This UPI ID is already saved.',
+  },
+  UPI_LIMIT_REACHED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `You can save up to ${p.max} UPI IDs. Remove one to add another.`,
+  },
 } satisfies Record<string, ErrorDef>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -659,6 +689,18 @@ export const SUCCESS = {
   ADDRESS_UPDATED: 'Address updated.',
   ADDRESS_DELETED: 'Address deleted.',
   DEFAULT_ADDRESS_SET: 'Default address updated.',
+  SAVED_CARDS_LOADED: 'Saved cards loaded.',
+  SAVED_CARD_LOADED: 'Card loaded.',
+  CARD_SAVED: 'Card saved.',
+  CARD_UPDATED: 'Card updated.',
+  CARD_REMOVED: 'Card removed.',
+  DEFAULT_CARD_SET: 'Default card updated.',
+  UPI_IDS_LOADED: 'UPI IDs loaded.',
+  UPI_ID_LOADED: 'UPI ID loaded.',
+  UPI_ID_SAVED: 'UPI ID saved.',
+  UPI_ID_UPDATED: 'UPI ID updated.',
+  UPI_ID_REMOVED: 'UPI ID removed.',
+  DEFAULT_UPI_ID_SET: 'Default UPI ID updated.',
 
   // admin
   ADMIN_ACCOUNT_LOADED: 'Admin account loaded.',

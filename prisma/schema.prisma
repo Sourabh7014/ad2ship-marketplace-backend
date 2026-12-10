@@ -1276,6 +1276,8 @@ model User {
   orders         Order[]
   returnRequests ReturnRequest[]
   refreshTokens  RefreshToken[]
+  savedCards     UserSavedCard[]
+  upiIds         UserUpiId[]
 
   @@map("users")
 }
@@ -1314,6 +1316,74 @@ model UserAddress {
 
   @@index([userId])
   @@map("user_addresses")
+}
+
+enum CardNetwork {
+  VISA
+  MASTERCARD
+  RUPAY
+  AMEX
+  DINERS
+  MAESTRO
+  OTHER
+
+  @@map("card_network")
+}
+
+enum CardType {
+  CREDIT
+  DEBIT
+  PREPAID
+
+  @@map("card_type")
+}
+
+/// A card saved for 1-tap checkout (Payments → Cards). Only the payment gateway's token and
+/// what the app shows are kept — never the full card number or the CVV (RBI card-on-file
+/// tokenisation rules, PCI DSS). Deleting is a hard delete: nothing else points at a card.
+/// Partial unique (migration): one default card per user.
+model UserSavedCard {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  gateway        PaymentGateway
+  gatewayToken   String         @map("gateway_token") @db.VarChar(120) // never sent back to the app
+  network        CardNetwork
+  cardType       CardType?      @map("card_type")
+  issuer         String?        @db.VarChar(80) // issuing bank, e.g. HDFC Bank
+  last4          String         @db.Char(4)
+  expiryMonth    Int            @map("expiry_month") @db.SmallInt
+  expiryYear     Int            @map("expiry_year") @db.SmallInt
+  cardholderName String?        @map("cardholder_name") @db.VarChar(120)
+  nickname       String?        @db.VarChar(40)
+  isDefault      Boolean        @default(false) @map("is_default")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gateway, gatewayToken])
+  @@map("user_saved_cards")
+}
+
+
+/// A UPI ID (VPA) saved for checkout (Payments → UPI). Stored encrypted, like bank account
+/// numbers: the API decrypts it for its owner. The UPI ID is lower-cased before it is encrypted
+/// and hashed, so "Asha@OkHdfc" and "asha@okhdfc" count as the same UPI ID.
+/// Deleting is a hard delete. Partial unique (migration): one default UPI ID per user.
+model UserUpiId {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  vpaEncrypted String   @map("vpa_encrypted") // AES-256-GCM (FieldEncryptionService), e.g. asha@okhdfcbank
+  vpaHash      String   @map("vpa_hash") @db.Char(64) // HMAC (blind index) — finds a UPI ID saved twice without decrypting
+  nickname     String?  @db.VarChar(40)
+  isDefault    Boolean  @default(false) @map("is_default")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, vpaHash])
+  @@map("user_upi_ids")
 }
 
 model Cart {

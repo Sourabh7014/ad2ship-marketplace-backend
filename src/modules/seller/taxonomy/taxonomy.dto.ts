@@ -12,8 +12,8 @@ export const LEVEL_INPUTS = [
 ] as const;
 
 export class CategoryQueryDto {
-  /** A category id, or "root" for top-level categories. */
-  @TextField('Parent category', 20, { optional: true })
+  /** A category id (UUID, 36 characters), or "root" for top-level categories. */
+  @TextField('Parent category', 36, { optional: true })
   parentId?: string;
 
   @ChoiceField(LEVEL_INPUTS, 'Level', { optional: true })

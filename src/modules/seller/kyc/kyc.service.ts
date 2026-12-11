@@ -36,6 +36,7 @@ import {
   lowerFirst,
 } from '@/common/messages/labels';
 import { MessageResult } from '@/common/utils/response-builder';
+import { UUID_REGEX } from '@/common/utils/ids';
 import {
   PAN_REGEX,
   PINCODE_REGEX,
@@ -75,6 +76,17 @@ export interface SellerContext {
 }
 
 type Tx = Prisma.TransactionClient;
+
+/** A checked, ready-to-insert seller_gst_registrations row. */
+interface NewGstRegistration {
+  sellerId: string;
+  type: GstRegistrationType;
+  gstin: string | null;
+  enrolmentId: string | null;
+  stateCode: string;
+  legalNameAsPerGst: string | null;
+  tradeName: string | null;
+}
 
 interface EventExtra {
   fromStatus?: SellerOnboardingStatus;
@@ -161,6 +173,20 @@ export class SellerKycService {
         });
     }
 
+    // Legacy single-GSTIN field from the old form → a REGULAR registration. It is checked
+    // before anything is written, so a bad GSTIN never leaves a half-saved profile.
+    const newGst =
+      dto.gstin &&
+      !(await this.prisma.sellerGstRegistration.findFirst({
+        where: { sellerId: seller.id, gstin: dto.gstin },
+        select: { id: true },
+      }))
+        ? await this.checkNewGstRegistration(
+            { id: seller.id, pan },
+            { type: GstRegistrationType.REGULAR, gstin: dto.gstin },
+          )
+        : null;
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.seller.update({
         where: { id: seller.id },
@@ -198,23 +224,11 @@ export class SellerKycService {
         });
       }
       await this.logEvent(tx, ctx, 'PROFILE_UPDATED');
+      if (newGst) await this.createGstRegistration(tx, ctx, newGst);
       return row;
     });
 
-    // Legacy single-GSTIN field from the old form → a REGULAR registration.
-    if (dto.gstin) {
-      const exists = await this.prisma.sellerGstRegistration.findFirst({
-        where: { sellerId: seller.id, gstin: dto.gstin },
-        select: { id: true },
-      });
-      if (!exists)
-        await this.addGstRegistration(ctx, {
-          type: GstRegistrationType.REGULAR,
-          gstin: dto.gstin,
-        });
-    }
-
-    return { ...updated, gstin: dto.gstin ?? null };
+    return { ...updated, gstin: newGst?.gstin ?? dto.gstin ?? null };
   }
 
   // ------------------------------------------------------- GST registrations
@@ -231,6 +245,29 @@ export class SellerKycService {
     dto: KycGstRegistrationDto,
   ): Promise<MessageResult<SellerGstRegistration>> {
     const seller = await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
+    const data = await this.checkNewGstRegistration(seller, dto);
+    const reg = await this.prisma.$transaction((tx) =>
+      this.createGstRegistration(tx, ctx, data),
+    );
+
+    return {
+      message: successText(
+        data.type === GstRegistrationType.UNREGISTERED_ENROLLED
+          ? 'GST_ENROLMENT_ADDED'
+          : 'GST_DETAILS_ADDED',
+      ),
+      data: reg,
+    };
+  }
+
+  /**
+   * Every rule a new GST registration must pass, checked before anything is written.
+   * `seller.pan` is the PAN the GSTIN must carry (for kyc/profile: the PAN sent in that request).
+   */
+  private async checkNewGstRegistration(
+    seller: { id: string; pan: string | null },
+    dto: KycGstRegistrationDto,
+  ): Promise<NewGstRegistration> {
     const type = dto.type ?? GstRegistrationType.REGULAR;
     const existing = await this.prisma.sellerGstRegistration.findMany({
       where: { sellerId: seller.id },
@@ -288,42 +325,41 @@ export class SellerKycService {
       });
     }
 
-    const reg = await this.prisma.$transaction(async (tx) => {
-      const row = await tx.sellerGstRegistration.create({
-        data: {
-          sellerId: seller.id,
-          type,
-          gstin,
-          enrolmentId,
-          stateCode,
-          legalNameAsPerGst: dto.legalNameAsPerGst || null,
-          tradeName: dto.tradeName || null,
-        },
-      });
-      // Existing warehouses in this state now invoice under this registration.
-      await tx.warehouse.updateMany({
-        where: {
-          sellerId: seller.id,
-          stateCode,
-          gstRegistrationId: null,
-          deletedAt: null,
-        },
-        data: { gstRegistrationId: row.id },
-      });
-      await this.logEvent(tx, ctx, 'GST_REGISTRATION_ADDED', {
-        metadata: { gstRegistrationId: row.id.toString(), type, stateCode },
-      });
-      return row;
-    });
-
     return {
-      message: successText(
-        type === GstRegistrationType.UNREGISTERED_ENROLLED
-          ? 'GST_ENROLMENT_ADDED'
-          : 'GST_DETAILS_ADDED',
-      ),
-      data: reg,
+      sellerId: seller.id,
+      type,
+      gstin,
+      enrolmentId,
+      stateCode,
+      legalNameAsPerGst: dto.legalNameAsPerGst || null,
+      tradeName: dto.tradeName || null,
     };
+  }
+
+  private async createGstRegistration(
+    tx: Tx,
+    ctx: SellerContext,
+    data: NewGstRegistration,
+  ) {
+    const row = await tx.sellerGstRegistration.create({ data });
+    // Existing warehouses in this state now invoice under this registration.
+    await tx.warehouse.updateMany({
+      where: {
+        sellerId: data.sellerId,
+        stateCode: data.stateCode,
+        gstRegistrationId: null,
+        deletedAt: null,
+      },
+      data: { gstRegistrationId: row.id },
+    });
+    await this.logEvent(tx, ctx, 'GST_REGISTRATION_ADDED', {
+      metadata: {
+        gstRegistrationId: row.id,
+        type: data.type,
+        stateCode: data.stateCode,
+      },
+    });
+    return row;
   }
 
   async removeGstRegistration(ctx: SellerContext, id: string) {
@@ -385,7 +421,7 @@ export class SellerKycService {
         },
       });
       const reg = dto.gstRegistrationId
-        ? regs.find((r) => r.id === dto.gstRegistrationId as string)
+        ? regs.find((r) => r.id === dto.gstRegistrationId)
         : regs.length === 1
           ? regs[0]
           : undefined;
@@ -829,7 +865,7 @@ export class SellerKycService {
 
   async requestCategories(ctx: SellerContext, dto: KycCategoriesDto) {
     const seller = await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
-    const ids = [...new Set(dto.categoryIds)].map((v) => v);
+    const ids = [...new Set(dto.categoryIds)];
     const found = await this.prisma.category.findMany({
       where: {
         id: { in: ids },
@@ -1095,9 +1131,13 @@ export class SellerKycService {
 
   private async findOwnCurrentDocument(ctx: SellerContext, ref: string) {
     const raw = (ref ?? '').trim();
-    if (/^[1-9][0-9]{0,17}$/.test(raw)) {
+    if (UUID_REGEX.test(raw)) {
       const doc = await this.prisma.sellerDocument.findFirst({
-        where: { id: raw, sellerId: ctx.sellerId, isCurrent: true },
+        where: {
+          id: raw.toLowerCase(),
+          sellerId: ctx.sellerId,
+          isCurrent: true,
+        },
       });
       if (!doc) throw new AppError('DOCUMENT_NOT_FOUND');
       return doc;
@@ -1220,7 +1260,13 @@ export class SellerKycService {
       throw new AppError('OPENING_AFTER_CLOSING', { field: 'openTime' });
   }
 
+  /**
+   * "WH-<last 12 hex of the seller id>-<8 random hex>": 24 characters, inside warehouses.code
+   * (VarChar(40)). The whole UUID does not fit: "WH" + 36 + "-" + 6 = 45 characters made every
+   * insert fail with "value too long".
+   */
   private warehouseCode(sellerId: string): string {
-    return `WH${sellerId}-${randomBytes(3).toString('hex').toUpperCase()}`;
+    const seller = sellerId.replace(/-/g, '').slice(-12).toUpperCase();
+    return `WH-${seller}-${randomBytes(4).toString('hex').toUpperCase()}`;
   }
 }

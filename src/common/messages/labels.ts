@@ -1,21 +1,40 @@
 import {
+  ActorType,
   ApprovalStatus,
   AttributeInputType,
   BankAccountType,
   BusinessType,
   CatalogStatus,
+  CategoryLevel,
+  CommissionScope,
   DeliveryType,
   DocumentType,
+  FulfillmentStatus,
   Gender,
   GstRegistrationType,
   InventoryMovementType,
+  LedgerDirection,
+  LedgerEntryType,
   ListingStatus,
   MeasurementUnit,
   NodeStatus,
   NodeType,
   OnboardingEventType,
+  OrderItemStatus,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  PayoutStatus,
+  RefundMode,
+  RefundStatus,
+  ReturnStatus,
+  ReturnType,
   SameDayStatus,
+  SellerAccountStatus,
   SellerOnboardingStatus,
+  ShipmentStatus,
+  StatutoryRateCode,
+  UserStatus,
   VerificationStatus,
 } from '@prisma/client';
 
@@ -139,6 +158,8 @@ export const ONBOARDING_EVENT_LABEL: Record<OnboardingEventType, string> = {
   SAME_DAY_REQUESTED: 'Same-day delivery requested',
   SAME_DAY_DECIDED: 'Same-day request reviewed',
   SENSITIVE_DATA_VIEWED: 'Bank account number viewed',
+  ACCOUNT_SUSPENDED: 'Seller account suspended',
+  ACCOUNT_REACTIVATED: 'Seller account reactivated',
 };
 
 export const CATALOG_STATUS_LABEL: Record<CatalogStatus, string> = {
@@ -190,6 +211,165 @@ export const INVENTORY_MOVEMENT_LABEL: Record<InventoryMovementType, string> = {
   MARKED_DAMAGED: 'Marked damaged',
   TRANSFER_IN: 'Transferred in',
   TRANSFER_OUT: 'Transferred out',
+};
+
+export const CATEGORY_LEVEL_LABEL: Record<CategoryLevel, string> = {
+  MASTER: 'Main category',
+  SUB: 'Sub-category',
+  ARTICLE_TYPE: 'Product type',
+};
+
+export const SELLER_ACCOUNT_STATUS_LABEL: Record<SellerAccountStatus, string> =
+  {
+    ACTIVE: 'Active',
+    SUSPENDED: 'Suspended',
+    BLOCKED: 'Blocked',
+  };
+
+export const USER_STATUS_LABEL: Record<UserStatus, string> = {
+  ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
+  PENDING: 'Pending',
+  BLOCKED: 'Blocked',
+};
+
+export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  PENDING_PAYMENT: 'Awaiting payment',
+  CONFIRMED: 'Confirmed',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  PREPAID: 'Prepaid',
+  COD: 'Cash on delivery',
+};
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  PENDING: 'Payment pending',
+  PAID: 'Paid',
+  FAILED: 'Payment failed',
+  PARTIALLY_REFUNDED: 'Partly refunded',
+  REFUNDED: 'Refunded',
+  COD_PENDING: 'Cash to be collected',
+  COD_COLLECTED: 'Cash collected',
+};
+
+export const FULFILLMENT_STATUS_LABEL: Record<FulfillmentStatus, string> = {
+  CREATED: 'Waiting for seller',
+  ACCEPTED: 'Accepted',
+  PACKED: 'Packed',
+  HANDED_OVER: 'Handed to courier',
+  IN_TRANSIT: 'In transit',
+  OUT_FOR_DELIVERY: 'Out for delivery',
+  DELIVERED: 'Delivered',
+  CANCELLED: 'Cancelled',
+  RTO_IN_TRANSIT: 'Returning to seller',
+  RTO_DELIVERED: 'Returned to seller',
+};
+
+export const ORDER_ITEM_STATUS_LABEL: Record<OrderItemStatus, string> = {
+  CONFIRMED: 'Confirmed',
+  CANCELLED: 'Cancelled',
+  DELIVERED: 'Delivered',
+  RETURN_REQUESTED: 'Return requested',
+  RETURNED: 'Returned',
+  EXCHANGED: 'Exchanged',
+};
+
+export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
+  CREATED: 'Created',
+  PICKUP_SCHEDULED: 'Pickup scheduled',
+  PICKED_UP: 'Picked up',
+  IN_TRANSIT: 'In transit',
+  OUT_FOR_DELIVERY: 'Out for delivery',
+  DELIVERED: 'Delivered',
+  DELIVERY_FAILED: 'Delivery failed',
+  RTO_INITIATED: 'Return to seller started',
+  RTO_DELIVERED: 'Returned to seller',
+  CANCELLED: 'Cancelled',
+  LOST: 'Lost',
+};
+
+export const ACTOR_TYPE_LABEL: Record<ActorType, string> = {
+  CUSTOMER: 'Customer',
+  SELLER: 'Seller',
+  PLATFORM: 'Ad2Ship team',
+  SYSTEM: 'System',
+};
+
+export const RETURN_TYPE_LABEL: Record<ReturnType, string> = {
+  RETURN: 'Return',
+  EXCHANGE: 'Exchange',
+};
+
+export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
+  REQUESTED: 'Requested',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  PICKUP_SCHEDULED: 'Pickup scheduled',
+  PICKED_UP: 'Picked up',
+  QC_PASSED: 'Quality check passed',
+  QC_FAILED: 'Quality check failed',
+  RECEIVED_BY_SELLER: 'Received by seller',
+  REFUND_INITIATED: 'Refund started',
+  EXCHANGE_DISPATCHED: 'Exchange item sent',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+
+export const REFUND_STATUS_LABEL: Record<RefundStatus, string> = {
+  PENDING: 'Waiting for approval',
+  PROCESSING: 'Processing',
+  PROCESSED: 'Refunded',
+  FAILED: 'Failed',
+};
+
+export const REFUND_MODE_LABEL: Record<RefundMode, string> = {
+  SOURCE: 'Original payment method',
+  STORE_CREDIT: 'Store credit',
+  BANK_TRANSFER: 'Bank transfer',
+};
+
+export const PAYOUT_STATUS_LABEL: Record<PayoutStatus, string> = {
+  PENDING: 'Pending',
+  PROCESSING: 'Processing',
+  PAID: 'Paid',
+  FAILED: 'Failed',
+  ON_HOLD: 'On hold',
+};
+
+export const LEDGER_ENTRY_TYPE_LABEL: Record<LedgerEntryType, string> = {
+  SALE: 'Sale',
+  COMMISSION: 'Commission',
+  FIXED_FEE: 'Fixed fee',
+  SHIPPING_FEE: 'Shipping fee',
+  COLLECTION_FEE: 'Payment collection fee',
+  GST_ON_FEES: 'GST on fees',
+  GST_TCS: 'GST TCS',
+  TDS_194O: 'TDS (194-O)',
+  RETURN_REVERSAL: 'Return reversal',
+  CANCELLATION_PENALTY: 'Cancellation penalty',
+  SLA_PENALTY: 'Late dispatch penalty',
+  ADJUSTMENT: 'Adjustment',
+  PAYOUT: 'Payout',
+};
+
+export const LEDGER_DIRECTION_LABEL: Record<LedgerDirection, string> = {
+  CREDIT: 'Credit',
+  DEBIT: 'Debit',
+};
+
+export const COMMISSION_SCOPE_LABEL: Record<CommissionScope, string> = {
+  DEFAULT: 'All products',
+  CATEGORY: 'Category',
+  BRAND: 'Brand',
+  SELLER: 'Seller',
+};
+
+export const STATUTORY_RATE_LABEL: Record<StatutoryRateCode, string> = {
+  GST_TCS: 'GST TCS (section 52)',
+  TDS_194O: 'TDS (section 194-O)',
 };
 
 /** Onboarding checklist steps, in the order the seller completes them. */

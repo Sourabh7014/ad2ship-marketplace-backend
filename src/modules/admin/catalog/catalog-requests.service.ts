@@ -2,6 +2,9 @@ import { Injectable, StreamableFile } from '@nestjs/common';
 import {
   ApprovalStatus,
   Brand,
+  Category,
+  CategoryLevel,
+  ListingStatus,
   Prisma,
   SellerDocument,
   VerificationStatus,
@@ -15,12 +18,15 @@ import { paginate } from '@/common/utils/paginate';
 import { MessageResult } from '@/common/utils/response-builder';
 import { BRAND_PROOF_TYPES } from '@/modules/seller/catalog-access/catalog-access.service';
 import { cleanName, slugify } from '@/modules/seller/products/catalog-rules';
+import { AdminAuditService } from '../audit/admin-audit.service';
 import { AdminContext } from '../seller-review/seller-review.service';
+import { AdminTaxonomyService } from '../taxonomy/admin-taxonomy.service';
 import {
   BrandAccessDecisionDto,
   BrandRequestDecisionDto,
   CatalogRequestListQueryDto,
   CategoryRequestDecisionDto,
+  RevokeBrandAccessDto,
 } from './dto';
 
 const sellerSelect = {
@@ -70,6 +76,8 @@ export class CatalogRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly kycFiles: KycFileStorageService,
+    private readonly taxonomy: AdminTaxonomyService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   // ------------------------------------------------------------ brand access
@@ -165,6 +173,72 @@ export class CatalogRequestsService {
         { brand: row.brand.name },
       ),
       data: fresh,
+    };
+  }
+
+  /**
+   * Take back an approved brand access (e.g. the authorisation was withdrawn). The seller's live
+   * listings of the brand are paused at once and cannot go live again; the seller may send a new
+   * request with fresh proof.
+   */
+  async revokeBrandAccess(
+    admin: AdminContext,
+    id: string,
+    dto: RevokeBrandAccessDto,
+  ): Promise<MessageResult<unknown>> {
+    const row = await this.prisma.sellerBrand.findUnique({
+      where: { id },
+      include: accessInclude,
+    });
+    if (!row) throw new AppError('BRAND_ACCESS_NOT_FOUND');
+    if (row.approvalStatus !== ApprovalStatus.APPROVED)
+      throw new AppError('BRAND_ACCESS_NOT_APPROVED');
+    const reason = this.reasonFor('REJECTED', dto.reason);
+
+    const paused = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.sellerBrand.updateMany({
+        where: { id, approvalStatus: ApprovalStatus.APPROVED },
+        data: {
+          approvalStatus: ApprovalStatus.REJECTED,
+          decidedById: admin.userId,
+          decidedAt: new Date(),
+          decisionReason: reason,
+        },
+      });
+      if (!count) throw new AppError('STATUS_CHANGED');
+      const { count: pausedCount } = await tx.sellerListing.updateMany({
+        where: {
+          sellerId: row.sellerId,
+          deletedAt: null,
+          listingStatus: ListingStatus.ACTIVE,
+          productVariant: { catalogProduct: { brandId: row.brandId } },
+        },
+        data: { listingStatus: ListingStatus.PAUSED },
+      });
+      await this.audit.record(
+        admin,
+        {
+          action: 'BRAND_ACCESS_REVOKED',
+          entityType: 'seller_brand',
+          entityId: id,
+          reason,
+          changes: {
+            sellerId: row.sellerId,
+            brandId: row.brandId,
+            listingsPaused: pausedCount,
+          },
+        },
+        tx,
+      );
+      return pausedCount;
+    });
+
+    return {
+      message: successText('BRAND_ACCESS_REVOKED', {
+        brand: row.brand.name,
+        count: paused,
+      }),
+      data: (await this.listBrandAccessById(id))!,
     };
   }
 
@@ -304,40 +378,89 @@ export class CatalogRequestsService {
   }
 
   /**
-   * Records the decision. Approving does not create the category: the taxonomy team adds it
-   * (the schema has no link from a request to the category it became).
+   * Approving adds the category to the tree in the same transaction (unless createCategory is
+   * false), under the parent the seller chose or `parentId`. When the new category is a main or
+   * sub-category, the seller is approved to sell in it at once; a new product type is open to the
+   * seller only if it is already approved for the parent. The schema has no link from a request to
+   * the category it became, so `createdCategory` is only in this answer (and the audit log).
    */
   async decideCategoryRequest(
     admin: AdminContext,
     id: string,
     dto: CategoryRequestDecisionDto,
-  ): Promise<MessageResult<CategoryRequestRow>> {
+  ): Promise<
+    MessageResult<CategoryRequestRow & { createdCategory: Category | null }>
+  > {
     const req = await this.prisma.categoryRequest.findUnique({ where: { id } });
     if (!req) throw new AppError('CATEGORY_REQUEST_NOT_FOUND');
     if (req.requestStatus !== ApprovalStatus.PENDING)
       throw new AppError('REQUEST_ALREADY_DECIDED');
     const reason = this.reasonFor(dto.status, dto.reason);
+    const create = dto.status === 'APPROVED' && dto.createCategory !== false;
+    const now = new Date();
 
-    const { count } = await this.prisma.categoryRequest.updateMany({
-      where: { id, requestStatus: ApprovalStatus.PENDING },
-      data: {
-        requestStatus: dto.status as ApprovalStatus,
-        decidedById: admin.userId,
-        decidedAt: new Date(),
-        decisionReason: reason,
-      },
+    const createdCategory = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.categoryRequest.updateMany({
+        where: { id, requestStatus: ApprovalStatus.PENDING },
+        data: {
+          requestStatus: dto.status as ApprovalStatus,
+          decidedById: admin.userId,
+          decidedAt: now,
+          decisionReason: reason,
+        },
+      });
+      if (!count) throw new AppError('STATUS_CHANGED');
+      if (!create) return null;
+
+      const category = await this.taxonomy.createCategoryTx(
+        tx,
+        admin,
+        {
+          name: dto.categoryName ?? req.proposedName,
+          parentId: dto.parentId ?? req.parentCategoryId ?? undefined,
+        },
+        `Category request ${id}`,
+      );
+      if (category.level !== CategoryLevel.ARTICLE_TYPE) {
+        const approved = {
+          approvalStatus: ApprovalStatus.APPROVED,
+          decidedById: admin.userId,
+          decidedAt: now,
+          decisionReason: reason,
+        };
+        await tx.sellerCategory.upsert({
+          where: {
+            sellerId_categoryId: {
+              sellerId: req.sellerId,
+              categoryId: category.id,
+            },
+          },
+          create: {
+            sellerId: req.sellerId,
+            categoryId: category.id,
+            ...approved,
+          },
+          update: approved,
+        });
+      }
+      return category;
     });
-    if (!count) throw new AppError('STATUS_CHANGED');
+
+    const row = await this.prisma.categoryRequest.findUniqueOrThrow({
+      where: { id },
+      include: categoryRequestInclude,
+    });
     return {
-      message: successText(
-        dto.status === 'APPROVED'
-          ? 'CATEGORY_REQUEST_APPROVED'
-          : 'CATEGORY_REQUEST_REJECTED',
-      ),
-      data: await this.prisma.categoryRequest.findUniqueOrThrow({
-        where: { id },
-        include: categoryRequestInclude,
-      }),
+      message: createdCategory
+        ? successText('CATEGORY_REQUEST_APPROVED_CREATED', {
+            category: createdCategory.name,
+          })
+        : successText(
+            dto.status === 'APPROVED'
+              ? 'CATEGORY_REQUEST_APPROVED'
+              : 'CATEGORY_REQUEST_REJECTED',
+          ),
+      data: { ...row, createdCategory },
     };
   }
 

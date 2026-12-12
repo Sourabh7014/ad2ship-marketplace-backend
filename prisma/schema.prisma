@@ -53,11 +53,31 @@ model Admin {
   deletedAt          DateTime?   @map("deleted_at")
   password           String
 
-  role          AdminRole      @relation(fields: [roleId], references: [id])
+  role          AdminRole       @relation(fields: [roleId], references: [id])
   refreshTokens RefreshToken[]
+  auditLogs     AdminAuditLog[]
 
   @@index([roleId])
   @@map("admins")
+}
+
+/// Append-only: what an admin changed in the admin panel (taxonomy, brands, settings, team,
+/// customers, sellers, refunds, payouts). Seller KYC steps stay in seller_onboarding_events.
+model AdminAuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  adminId    String?  @map("admin_id") @db.Uuid
+  action     String   @db.VarChar(60) // CATEGORY_CREATED, CUSTOMER_BLOCKED, PAYOUT_PAID …
+  entityType String   @map("entity_type") @db.VarChar(40) // category, brand, user, admin, payout …
+  entityId   String?  @map("entity_id") @db.Uuid
+  reason     String?
+  changes    Json? // the values written, e.g. { "isActive": false }
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  admin Admin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([adminId, createdAt])
+  @@map("admin_audit_logs")
 }
 
 model AdminRole {
@@ -597,6 +617,8 @@ enum OnboardingEventType {
   SAME_DAY_REQUESTED
   SAME_DAY_DECIDED
   SENSITIVE_DATA_VIEWED // e.g. admin revealed a full bank account number
+  ACCOUNT_SUSPENDED // account_status → SUSPENDED / BLOCKED by an admin
+  ACCOUNT_REACTIVATED // account_status → ACTIVE again
 
   @@map("onboarding_event_type")
 }
@@ -1365,7 +1387,6 @@ model UserSavedCard {
   @@map("user_saved_cards")
 }
 
-
 /// A UPI ID (VPA) saved for checkout (Payments → UPI). Stored encrypted, like bank account
 /// numbers: the API decrypts it for its owner. The UPI ID is lower-cased before it is encrypted
 /// and hashed, so "Asha@OkHdfc" and "asha@okhdfc" count as the same UPI ID.
@@ -1780,6 +1801,7 @@ model Refund {
   status          RefundStatus @default(PENDING)
   gatewayRefundId String?      @unique @map("gateway_refund_id") @db.VarChar(80)
   reason          String?
+  failureReason   String?      @map("failure_reason")
   processedAt     DateTime?    @map("processed_at")
   createdAt       DateTime     @default(now()) @map("created_at")
   updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")

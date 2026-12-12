@@ -95,4 +95,25 @@ export class CategoryRequestDecisionDto {
 
   @TextField('Reason', 1000, { optional: true })
   reason?: string;
+
+  /**
+   * Approving adds the category to the tree (default true). false = only record the decision,
+   * e.g. when the category already exists under another name.
+   */
+  @BooleanField('Add the category', { optional: true })
+  createCategory?: boolean;
+
+  /** Add it under this name (corrected spelling). Default: the name the seller suggested. */
+  @TextField('Category name', 120, { optional: true, min: 2 })
+  categoryName?: string;
+
+  /** Add it under this parent. Default: the parent the seller chose (none → a main category). */
+  @IdField('Parent category', { optional: true })
+  parentId?: string;
+}
+
+/** Revoking needs a reason the seller will see. */
+export class RevokeBrandAccessDto {
+  @TextField('Reason', 1000)
+  reason!: string;
 }

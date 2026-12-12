@@ -51,9 +51,16 @@ function setup(admin: object | null = adminRow()) {
       findFirst: jest.fn().mockResolvedValue(admin),
       update: jest.fn(),
     },
+    refreshToken: {
+      create: jest.fn().mockResolvedValue({ id: 'session-2' }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
   };
   const otp = { issue: jest.fn(), verify: jest.fn() };
-  const jwt = { sign: jest.fn().mockReturnValue('signed-token') };
+  const jwt = {
+    sign: jest.fn().mockReturnValue('signed-token'),
+    decode: jest.fn().mockReturnValue({ exp: 2_000_000_000 }),
+  };
   const service = new AdminAuthService(
     prisma as unknown as PrismaService,
     jwt as unknown as JwtService,
@@ -150,6 +157,27 @@ describe('admin verify-otp', () => {
     });
   });
 
+  it('stores the session by token hash (never the token) with a unique jti', async () => {
+    const { prisma, jwt, service } = setup();
+    await service.verifyOtp(
+      { identifier: 'admin@ad2ship.com', otp: '123456' },
+      { ip: '10.0.0.1', userAgent: 'jest' },
+    );
+    expect(jwt.sign).toHaveBeenCalledWith(
+      { sub: ADMIN_ID, email: 'admin@ad2ship.com' },
+      { jwtid: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+    );
+    const data = prisma.refreshToken.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      adminId: ADMIN_ID,
+      ipAddress: '10.0.0.1',
+      userAgent: 'jest',
+      expiresAt: new Date(2_000_000_000 * 1000),
+    });
+    expect(data.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(data.tokenHash).not.toBe('signed-token');
+  });
+
   it('marks the mobile verified when logging in by phone', async () => {
     const { prisma, service } = setup();
     await service.verifyOtp({ identifier: '9876543210', otp: '123456' });
@@ -177,6 +205,39 @@ describe('admin verify-otp', () => {
       service.verifyOtp({ identifier: 'admin@ad2ship.com', otp: '123456' }),
     ).rejects.toMatchObject({ code: 'ACCOUNT_INACTIVE' });
     expect(prisma.admin.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('admin logout / refresh', () => {
+  const principal = {
+    id: ADMIN_ID,
+    name: 'Platform Admin',
+    email: 'admin@ad2ship.com',
+    role: 'SUPER_ADMIN',
+    roles: ['SUPER_ADMIN'],
+    permissions: [],
+    sessionId: 'session-1',
+  };
+
+  it('logout revokes only the current session', async () => {
+    const { prisma, service } = setup();
+    await service.logout(principal);
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { id: 'session-1', adminId: ADMIN_ID, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it('refresh opens a new session and closes the old one', async () => {
+    const { prisma, service } = setup();
+    const token = await service.refresh(principal);
+    expect(token).toBe('signed-token');
+    expect(prisma.refreshToken.create).toHaveBeenCalledTimes(1);
+    expect(prisma.refreshToken.updateMany.mock.calls[0][0].where).toEqual({
+      id: 'session-1',
+      adminId: ADMIN_ID,
+      revokedAt: null,
+    });
   });
 });
 

@@ -1,7 +1,16 @@
 import { Module } from '@nestjs/common';
+import { AdminAuditModule } from './audit/audit.module';
 import { AdminAuthModule } from './auth/admin-auth.module';
+import { AdminBrandsModule } from './brands/brands.module';
 import { AdminCatalogModule } from './catalog/catalog.module';
+import { AdminCustomersModule } from './customers/customers.module';
+import { AdminOrdersModule } from './orders/orders.module';
+import { AdminPayoutsModule } from './payouts/payouts.module';
+import { AdminSellerOpsModule } from './seller-ops/seller-ops.module';
 import { AdminSellerReviewModule } from './seller-review/seller-review.module';
+import { AdminSettingsModule } from './settings/settings.module';
+import { AdminTaxonomyModule } from './taxonomy/taxonomy.module';
+import { AdminTeamModule } from './team/team.module';
 
 /**
  * Every admin feature module. Their controllers are served under /admin (see app.routes.ts),
@@ -10,8 +19,17 @@ import { AdminSellerReviewModule } from './seller-review/seller-review.module';
  */
 export const ADMIN_MODULES = [
   AdminAuthModule,
+  AdminAuditModule,
   AdminSellerReviewModule,
+  AdminSellerOpsModule,
   AdminCatalogModule,
+  AdminTaxonomyModule,
+  AdminBrandsModule,
+  AdminOrdersModule,
+  AdminPayoutsModule,
+  AdminSettingsModule,
+  AdminCustomersModule,
+  AdminTeamModule,
 ];
 
 @Module({

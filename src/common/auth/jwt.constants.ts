@@ -55,4 +55,6 @@ export interface AuthenticatedAdminUser {
   role: string;
   roles: string[];
   permissions: string[];
+  /** refresh_tokens row behind this login (set by AdminJwtStrategy); revoked on logout. */
+  sessionId?: string;
 }

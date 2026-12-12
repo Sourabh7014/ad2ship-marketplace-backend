@@ -64,6 +64,28 @@ bank-accounts / categories verify → `approve` | `reject` | `request-correction
 Same-day: `warehouses/:id/same-day-decision` + `warehouses/:id/service-areas`.
 Reviewer (`seller.kyc.review`) aur final approver (`seller.kyc.approve`) alag roles hain (maker–checker).
 
+Admin token ke peeche `refresh_tokens` me session row hoti hai: `auth/refresh` naya token deta hai,
+`auth/logout` session band karta hai, admin ko deactivate karte hi uske saare sessions band.
+
+Baaki admin APIs (`/admin`, har route ki permission bracket me):
+
+| Area | Routes |
+| --- | --- |
+| Seller account (`seller.manage`, dekhna `seller.kyc.read`) | `sellers/:id/suspend` · `reactivate` · `listings` · `listings/:listingId/block` · `unblock` · `inventory` · `inventory/:balanceId/movements` |
+| Taxonomy (`catalog.taxonomy.manage`) | `taxonomy/categories` (tree, CRUD) · `categories/:id/attributes` · `taxonomy/attributes/:id` · `taxonomy/size-groups` (+ `/sizes`) · `taxonomy/sizes/:id` · `categories/:id/size-groups` · `taxonomy/category-size-groups/:id` |
+| Brands (`catalog.taxonomy.manage`) | `brands` CRUD (delete sirf unused brand; warna `status: INACTIVE`) |
+| Catalog requests (`catalog.qc`) | `catalog/category-requests/:id/decision` approve par category bhi bana deta hai · `catalog/brand-access/:id/revoke` |
+| Orders / returns (`order.manage`) | `orders` · `orders/:id/cancel` · `orders/:id/fulfillments/:fid/cancel` · `orders/:id/refunds` · `orders/:id/notes` · `returns` · `returns/:id/decision` · `quality-check` · `cancel` |
+| Refunds (`refund.approve`) | `refunds` · `:id/approve` → `mark-processed` / `mark-failed` (gateway integration abhi nahi hai) |
+| Payouts (`payout.release`) | `payouts` · `:id/initiate` · `mark-paid` · `mark-failed` · `hold` · `release` · `sellers/:id/ledger` (+ `/adjustments`) |
+| Settings (`settings.manage`) | `settings/commission-rules` (+ `/preview`, `/:id/end`) · `settings/tax-rules` (+ `/preview`) · `settings/statutory-rates` |
+| Customers (`customer.read` / `customer.manage`) | `customers` · `:id/block` · `:id/unblock` |
+| Team (`admin.manage`) | `admins` · `:id/deactivate` · `:id/activate` · `roles` · `permissions` · `audit-logs` |
+
+Har admin change `admin_audit_logs` me jata hai (kisne, kya, kab, reason).
+Naye routes ke liye: `pnpm prisma migrate dev` (migration `20261212120000_admin_panel`) aur `pnpm prisma db seed`
+(nayi permissions + `FINANCE_MANAGER` role).
+
 ## API responses (frontend ke liye)
 
 Success:

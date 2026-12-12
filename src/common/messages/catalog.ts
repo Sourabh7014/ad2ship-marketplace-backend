@@ -933,6 +933,378 @@ export const ERRORS = {
     message: (p) =>
       `You can save up to ${p.max} UPI IDs. Remove one to add another.`,
   },
+
+  // ------------------------------------------------- admin: taxonomy
+  CATEGORY_LEVEL_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'A product type cannot have its own sub-categories. Choose a main category or a sub-category as the parent.',
+  },
+  SLUG_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Enter a web name that has letters or numbers, for example "kurta-sets".',
+  },
+  CATEGORY_SLUG_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `The web name "${p.slug}" is already used by another category. Enter a different one.`,
+  },
+  CATEGORY_NAME_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `${p.category} already exists at this place in the tree.`,
+  },
+  CATEGORY_PATH_TOO_LONG: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The web names of this category and its parents are too long together. Use a shorter web name.',
+  },
+  CATEGORY_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `${p.category} is still used by ${p.items}, so it cannot be deleted. Turn it off instead.`,
+  },
+  ATTRIBUTE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This product detail was not found. Please refresh and try again.',
+  },
+  ATTRIBUTE_CODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The code can use small letters, numbers and underscores and must start with a letter, for example sleeve_length.',
+  },
+  ATTRIBUTE_CODE_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This category already has a product detail with the code "${p.code}".`,
+  },
+  ATTRIBUTE_CHOICES_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Add at least one option for a single choice or multiple choice detail.',
+  },
+  ATTRIBUTE_CHOICES_NOT_ALLOWED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Options can be set only for single choice or multiple choice details, not for a "${p.type}" detail.`,
+  },
+  ATTRIBUTE_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `${p.count} products have a value for ${p.attribute}, so it cannot be deleted. Make it optional instead.`,
+  },
+  ATTRIBUTE_VALUE_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `Products still use these options of ${p.attribute}: ${p.values}. Keep them in the list.`,
+  },
+  SIZE_GROUP_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This size group was not found. Please refresh and try again.',
+  },
+  SIZE_GROUP_CODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The code can use capital letters, numbers and underscores and must start with a letter, for example FOOTWEAR_UK.',
+  },
+  SIZE_GROUP_CODE_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `A size group with the code ${p.code} already exists.`,
+  },
+  SIZE_GROUP_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This size group is added to ${p.count} categories. Remove it from them first, or turn it off.`,
+  },
+  SIZE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This size was not found. Please refresh and try again.',
+  },
+  SIZE_CODE_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `The size code ${p.code} already exists in this size group.`,
+  },
+  SIZE_NAME_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `The size ${p.size} already exists in this size group.`,
+  },
+  CATEGORY_SIZE_GROUP_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message:
+      'This size group is not added to the category. Please refresh and try again.',
+  },
+  CATEGORY_SIZE_GROUP_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This size group is already added to the category for the same gender.',
+  },
+
+  // --------------------------------------------------- admin: brands
+  BRAND_SLUG_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `The web name "${p.slug}" is already used by another brand. Enter a different one.`,
+  },
+  BRAND_NAME_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `A brand named ${p.brand} already exists.`,
+  },
+  BRAND_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `${p.brand} is still used by ${p.items}, so it cannot be deleted. Turn it off instead.`,
+  },
+  BRAND_HAS_OTHER_SELLERS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `Other sellers are approved to sell ${p.brand}, so it cannot become the private label of one seller.`,
+  },
+  BRAND_ACCESS_NOT_APPROVED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Only an approved brand access can be revoked.',
+  },
+
+  // ----------------------------------------------- admin: seller account
+  SELLER_ALREADY_IN_STATUS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This seller account is already ${p.status}.`,
+  },
+  LISTING_ALREADY_BLOCKED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This listing is already blocked.',
+  },
+  LISTING_NOT_BLOCKED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This listing is not blocked.',
+  },
+
+  // --------------------------------------------- admin: orders & returns
+  ORDER_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This order was not found. Please refresh and try again.',
+  },
+  ORDER_NOT_CANCELLABLE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This order cannot be cancelled because it is ${p.status}.`,
+  },
+  ORDER_ALREADY_SHIPPED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Part of this order has already been handed to the courier. Cancel the other seller parts one by one instead.',
+  },
+  FULFILLMENT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message:
+      'This part of the order was not found. Please refresh and try again.',
+  },
+  FULFILLMENT_NOT_CANCELLABLE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This part of the order cannot be cancelled because it is "${p.status}".`,
+  },
+  ORDER_ITEM_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This item is not part of the order.',
+  },
+  RETURN_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This return was not found. Please refresh and try again.',
+  },
+  RETURN_STATUS_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This action is not available while the return is "${p.status}".`,
+  },
+  CUSTOMER_REASON_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Please add a reason. The customer will see it.',
+  },
+
+  // ------------------------------------------------------ admin: refunds
+  REFUND_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This refund was not found. Please refresh and try again.',
+  },
+  NOTHING_TO_REFUND: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Nothing is left to refund on this order: it was not paid yet, or it has been refunded in full.',
+  },
+  REFUND_AMOUNT_TOO_HIGH: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `At most ₹${p.amount} can still be refunded for this order.`,
+  },
+  REFUND_MODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'This order was paid in cash on delivery, so refund it by bank transfer.',
+  },
+  REFUND_STATUS_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This action is not available while the refund is "${p.status}".`,
+  },
+
+  // ------------------------------------------------------ admin: payouts
+  PAYOUT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This payout was not found. Please refresh and try again.',
+  },
+  PAYOUT_NOTHING_DUE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This seller has no amount ready to be paid out.',
+  },
+  PAYOUT_BANK_NOT_READY: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This seller has no verified primary bank account that can receive payouts yet.',
+  },
+  PAYOUT_SELLER_NOT_ACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Payouts are stopped while the seller account is suspended or blocked.',
+  },
+  PAYOUT_STATUS_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This action is not available while the payout is "${p.status}".`,
+  },
+
+  // ----------------------------------------------------- admin: settings
+  COMMISSION_RULE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message:
+      'This commission rule was not found. Please refresh and try again.',
+  },
+  COMMISSION_TARGET_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `Choose the ${p.target} this rule applies to.`,
+  },
+  COMMISSION_TARGET_NOT_ALLOWED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `A rule for ${p.scope} cannot also name a ${p.target}. Remove it.`,
+  },
+  COMMISSION_RULE_OVERLAP: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Another rule with the same priority already covers this target, price range and period. Change the priority or the dates.',
+  },
+  PRICE_RANGE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The lowest price must not be more than the highest price.',
+  },
+  DATE_RANGE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The end date must be after the start date.',
+  },
+  RULE_ALREADY_STARTED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This rule has already started, so it cannot be changed or deleted. End it and add a new rule instead.',
+  },
+  RULE_ALREADY_ENDED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This rule has already ended.',
+  },
+  TAX_RULE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This GST rule was not found. Please refresh and try again.',
+  },
+  TAX_RULE_OVERLAP: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `Another GST rule for HSN ${p.hsn} already covers this price range and period.`,
+  },
+  HSN_PREFIX_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter the first 2 to 8 digits of the HSN code.',
+  },
+  STATUTORY_RATE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This rate was not found. Please refresh and try again.',
+  },
+  STATUTORY_RATE_NOT_LATEST: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `A ${p.rate} rate from ${p.date} already exists. A new rate must start after it.`,
+  },
+
+  // ---------------------------------------------------- admin: customers
+  CUSTOMER_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This customer was not found. Please refresh and try again.',
+  },
+  CUSTOMER_ALREADY_BLOCKED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This customer is already blocked.',
+  },
+  CUSTOMER_NOT_BLOCKED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This customer is not blocked.',
+  },
+
+  // ------------------------------------------------- admin: team & roles
+  ADMIN_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This admin was not found. Please refresh and try again.',
+  },
+  ADMIN_EMAIL_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'Another admin already uses this email address.',
+  },
+  ADMIN_MOBILE_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'Another admin already uses this mobile number.',
+  },
+  ADMIN_SELF_CHANGE: {
+    status: HttpStatus.FORBIDDEN,
+    message:
+      'You cannot change your own role or turn off your own account. Ask another admin to do it.',
+  },
+  ADMIN_ALREADY_IN_STATUS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This admin account is already ${p.status}.`,
+  },
+  LAST_SUPER_ADMIN: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'At least one active Super Administrator is needed, so this change is not allowed.',
+  },
+  ROLE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This role was not found. Please refresh and try again.',
+  },
+  ROLE_CODE_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `A role with the code ${p.code} already exists.`,
+  },
+  ROLE_CODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The role code can use capital letters, numbers and underscores and must start with a letter, for example SUPPORT_AGENT.',
+  },
+  ROLE_SYSTEM_LOCKED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Built-in roles are set by the system and cannot be changed or deleted. Create a new role instead.',
+  },
+  ROLE_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `${p.count} admins have this role. Give them another role first.`,
+  },
+  PERMISSION_UNKNOWN: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `These permissions do not exist: ${p.codes}.`,
+  },
+  ROLE_EXCEEDS_YOUR_ACCESS: {
+    status: HttpStatus.FORBIDDEN,
+    message:
+      'You can only give permissions that you have yourself. Ask a Super Administrator.',
+  },
 } satisfies Record<string, ErrorDef>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -1115,8 +1487,122 @@ export const SUCCESS = {
   BRAND_REQUEST_REJECTED:
     'Brand request rejected. The seller will see your reason.',
   CATEGORY_REQUEST_APPROVED: 'Category request approved.',
+  CATEGORY_REQUEST_APPROVED_CREATED: (p: MessageParams) =>
+    `${p.category} added to the catalog and the request approved.`,
   CATEGORY_REQUEST_REJECTED:
     'Category request rejected. The seller will see your reason.',
+  BRAND_ACCESS_REVOKED: (p: MessageParams) =>
+    Number(p.count) === 0
+      ? `Access to ${p.brand} revoked.`
+      : `Access to ${p.brand} revoked and ${p.count} live listings paused.`,
+  SESSION_RENEWED: 'Session renewed.',
+
+  // admin: taxonomy & brands
+  CATEGORIES_LOADED: 'Categories loaded.',
+  CATEGORY_LOADED: 'Category loaded.',
+  CATEGORY_CREATED: (p: MessageParams) => `${p.category} added.`,
+  CATEGORY_UPDATED: 'Category updated.',
+  CATEGORY_DELETED: 'Category deleted.',
+  ATTRIBUTE_CREATED: 'Product detail added.',
+  ATTRIBUTE_UPDATED: 'Product detail updated.',
+  ATTRIBUTE_DELETED: 'Product detail deleted.',
+  SIZE_GROUP_CREATED: 'Size group added.',
+  SIZE_GROUP_UPDATED: 'Size group updated.',
+  SIZE_GROUP_DELETED: 'Size group deleted.',
+  SIZE_OPTION_ADDED: 'Size added.',
+  CATEGORY_SIZE_GROUP_ADDED: 'Size group added to the category.',
+  CATEGORY_SIZE_GROUP_UPDATED: 'Size group settings updated.',
+  CATEGORY_SIZE_GROUP_REMOVED: 'Size group removed from the category.',
+  BRAND_LOADED: 'Brand loaded.',
+  BRAND_CREATED: (p: MessageParams) => `${p.brand} added.`,
+  BRAND_UPDATED: 'Brand updated.',
+  BRAND_DELETED: 'Brand deleted.',
+
+  // admin: seller account
+  SELLER_ACCOUNT_SUSPENDED:
+    'Seller account suspended. The seller team cannot use the seller panel until it is reactivated.',
+  SELLER_ACCOUNT_BLOCKED:
+    'Seller account blocked. The seller team cannot use the seller panel until it is reactivated.',
+  SELLER_ACCOUNT_REACTIVATED: 'Seller account reactivated.',
+  ADMIN_LISTING_BLOCKED: 'Listing blocked. The seller will see your reason.',
+  ADMIN_LISTING_UNBLOCKED:
+    'Listing unblocked. It is paused until the seller makes it live again.',
+
+  // admin: orders, returns & refunds
+  ORDERS_LOADED: 'Orders loaded.',
+  ORDER_LOADED: 'Order loaded.',
+  ORDER_CANCELLED: 'Order cancelled.',
+  FULFILLMENT_CANCELLED: 'This part of the order has been cancelled.',
+  CANCELLED_WITH_REFUND: (p: MessageParams) =>
+    `Cancelled. A refund of ₹${p.amount} is waiting for approval.`,
+  ORDER_NOTE_ADDED: 'Note added to the order.',
+  RETURNS_LOADED: 'Returns loaded.',
+  RETURN_LOADED: 'Return loaded.',
+  RETURN_APPROVED: 'Return approved.',
+  RETURN_REJECTED: 'Return rejected. The customer will see your reason.',
+  RETURN_QC_PASSED: 'Quality check passed.',
+  RETURN_QC_PASSED_REFUND: (p: MessageParams) =>
+    `Quality check passed. A refund of ₹${p.amount} is waiting for approval.`,
+  RETURN_QC_FAILED: 'Quality check failed. The customer will see your notes.',
+  RETURN_CANCELLED: 'Return cancelled.',
+  REFUND_CREATED: (p: MessageParams) =>
+    `Refund of ₹${p.amount} created. It is waiting for approval.`,
+  REFUNDS_LOADED: 'Refunds loaded.',
+  REFUND_LOADED: 'Refund loaded.',
+  REFUND_APPROVED: 'Refund approved and marked as processing.',
+  REFUND_PROCESSED: 'Refund marked as completed.',
+  REFUND_FAILED: 'Refund marked as failed.',
+
+  // admin: payouts & ledger
+  PAYOUTS_LOADED: 'Payouts loaded.',
+  PAYOUT_LOADED: 'Payout loaded.',
+  PAYOUT_CREATED: (p: MessageParams) =>
+    `Payout of ₹${p.amount} created for ${p.seller}.`,
+  PAYOUT_INITIATED: 'Payout marked as sent to the bank.',
+  PAYOUT_PAID: 'Payout marked as paid.',
+  PAYOUT_FAILED:
+    "Payout marked as failed. The amount is back in the seller's balance.",
+  PAYOUT_HELD: 'Payout put on hold.',
+  PAYOUT_RELEASED: 'Payout released from hold.',
+  LEDGER_LOADED: 'Seller account statement loaded.',
+  LEDGER_ADJUSTED: 'Adjustment added to the seller account.',
+
+  // admin: settings
+  COMMISSION_RULES_LOADED: 'Commission rules loaded.',
+  COMMISSION_RULE_CREATED: 'Commission rule added.',
+  COMMISSION_RULE_UPDATED: 'Commission rule updated.',
+  COMMISSION_RULE_ENDED: 'Commission rule ended.',
+  COMMISSION_RULE_DELETED: 'Commission rule deleted.',
+  COMMISSION_PREVIEW_LOADED: 'Commission worked out.',
+  TAX_RULES_LOADED: 'GST rules loaded.',
+  TAX_RULE_CREATED: 'GST rule added.',
+  TAX_RULE_ENDED: 'GST rule ended.',
+  TAX_RULE_DELETED: 'GST rule deleted.',
+  TAX_PREVIEW_LOADED: 'GST rate worked out.',
+  STATUTORY_RATES_LOADED: 'TCS / TDS rates loaded.',
+  STATUTORY_RATE_CREATED: 'Rate added.',
+  STATUTORY_RATE_DELETED: 'Rate deleted.',
+
+  // admin: customers
+  CUSTOMERS_LOADED: 'Customers loaded.',
+  CUSTOMER_LOADED: 'Customer loaded.',
+  ADMIN_CUSTOMER_BLOCKED: 'Customer blocked and logged out of the app.',
+  ADMIN_CUSTOMER_UNBLOCKED: 'Customer unblocked. They can log in again.',
+
+  // admin: team, roles & audit
+  ADMINS_LOADED: 'Admins loaded.',
+  ADMIN_LOADED: 'Admin loaded.',
+  ADMIN_CREATED:
+    'Admin added. They can log in with an OTP sent to their email address or mobile number.',
+  ADMIN_UPDATED: 'Admin updated.',
+  ADMIN_DEACTIVATED: 'Admin account turned off and logged out.',
+  ADMIN_ACTIVATED: 'Admin account turned on.',
+  ROLES_LOADED: 'Roles loaded.',
+  ROLE_CREATED: 'Role added.',
+  ROLE_UPDATED: 'Role updated.',
+  ROLE_DELETED: 'Role deleted.',
+  PERMISSIONS_LOADED: 'Permissions loaded.',
+  AUDIT_LOGS_LOADED: 'Activity log loaded.',
 } as const;
 
 export type SuccessKey = keyof typeof SUCCESS;

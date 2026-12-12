@@ -23,8 +23,10 @@ import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { SellerProductsModule } from '@/modules/seller/products/products.module';
 import { TaxonomyModule } from '@/modules/seller/taxonomy/taxonomy.module';
+import { AdminAuditModule } from '../audit/audit.module';
 import { AdminAuthModule } from '../auth/admin-auth.module';
 import { AdminJwtAuthGuard } from '../auth/admin-jwt.strategy';
+import { AdminTaxonomyModule } from '../taxonomy/taxonomy.module';
 import { AdminContext } from '../seller-review/seller-review.service';
 import { CatalogProductsService } from './catalog-products.service';
 import { CatalogRequestsService } from './catalog-requests.service';
@@ -41,6 +43,7 @@ import {
   BrandRequestDecisionDto,
   CatalogRequestListQueryDto,
   CategoryRequestDecisionDto,
+  RevokeBrandAccessDto,
 } from './dto';
 
 /**
@@ -133,6 +136,27 @@ export class AdminCatalogRequestsController {
     );
   }
 
+  /**
+   * { reason } — take back an APPROVED access; the seller's live listings of the brand are paused.
+   */
+  @Post('brand-access/:id/revoke')
+  @HttpCode(HttpStatus.OK)
+  async revokeBrandAccess(
+    @CurrentUser() admin: AuthenticatedAdminUser,
+    @Param('id') id: string,
+    @Body() dto: RevokeBrandAccessDto,
+  ) {
+    const { message, data } = await this.requests.revokeBrandAccess(
+      adminContext(admin),
+      parseId(id),
+      dto,
+    );
+    return ResponseBuilder.success(
+      AdminBrandAccessResource.transform(data),
+      message,
+    );
+  }
+
   @Get('brand-access/:id/documents/:documentId/file')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -200,7 +224,10 @@ export class AdminCatalogRequestsController {
       .build();
   }
 
-  /** { status, reason? } */
+  /**
+   * { status, reason?, createCategory? (default true), categoryName?, parentId? } — approving
+   * adds the category to the tree unless createCategory is false.
+   */
   @Post('category-requests/:id/decision')
   @HttpCode(HttpStatus.OK)
   async decideCategoryRequest(
@@ -221,7 +248,13 @@ export class AdminCatalogRequestsController {
 }
 
 @Module({
-  imports: [AdminAuthModule, SellerProductsModule, TaxonomyModule],
+  imports: [
+    AdminAuthModule,
+    AdminAuditModule,
+    AdminTaxonomyModule,
+    SellerProductsModule,
+    TaxonomyModule,
+  ],
   controllers: [AdminCatalogProductsController, AdminCatalogRequestsController],
   providers: [CatalogProductsService, CatalogRequestsService],
 })

@@ -259,4 +259,18 @@ export class AdminCategoryRequestResource extends CategoryRequestResource {
   @Expose()
   @Type(() => AdminSellerRefResource)
   seller: AdminSellerRefResource;
+
+  /** Only in the answer to an approval that added the category. */
+  @Expose()
+  @Transform(({ obj }) =>
+    obj.createdCategory
+      ? {
+          id: obj.createdCategory.id,
+          name: obj.createdCategory.name,
+          path: obj.createdCategory.path,
+          level: obj.createdCategory.level,
+        }
+      : undefined,
+  )
+  createdCategory?: { id: string; name: string; path: string; level: string };
 }

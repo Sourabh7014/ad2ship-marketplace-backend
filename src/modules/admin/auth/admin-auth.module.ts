@@ -7,12 +7,15 @@ import {
   Injectable,
   Module,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { OtpChannel, OtpPurpose, Prisma, UserStatus } from '@prisma/client';
+import { Request } from 'express';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@/database/prisma.service';
 import {
   ADMIN_JWT_AUDIENCE,
@@ -28,6 +31,7 @@ import {
   ResponseBuilder,
 } from '@/common/utils/response-builder';
 import { OtpField, TextField } from '@/common/validation/fields';
+import { ClientMeta, hashToken } from '@/modules/user/auth/auth.service';
 import { OtpSender } from '@/modules/user/auth/otp-sender.service';
 import {
   OTP_TTL_SECONDS,
@@ -91,6 +95,8 @@ export interface AdminOtpSent {
  * 5 codes per 15 minutes, newest code only) are UserOtpService's.
  * Never reveals whether an admin exists: send-otp answers the same either way, and only real
  * admins get a code, so verify-otp fails for anyone else.
+ * Every token is backed by a refresh_tokens row (admin_id), checked on each request by
+ * AdminJwtStrategy, so logout and turning an admin off take effect at once.
  */
 @Injectable()
 export class AdminAuthService {
@@ -114,7 +120,7 @@ export class AdminAuthService {
   }
 
   /** Checks the code first; only then says whether the account is inactive. */
-  async verifyOtp(dto: AdminVerifyOtpDto) {
+  async verifyOtp(dto: AdminVerifyOtpDto, meta: ClientMeta = {}) {
     const id = parseAdminIdentifier(dto.identifier);
     await this.otp.verify(this.otpTarget(id), dto.otp);
 
@@ -133,9 +139,57 @@ export class AdminAuthService {
     await this.prisma.admin.update({ where: { id: admin.id }, data });
 
     return {
-      token: this.jwt.sign({ sub: admin.id, email: admin.email }),
+      token: await this.openSession(admin.id, admin.email, meta),
       admin: toAdminPrincipal(admin),
     };
+  }
+
+  /** Ends this login only; other devices stay logged in. */
+  async logout(admin: AuthenticatedAdminUser): Promise<void> {
+    if (!admin.sessionId) return;
+    await this.prisma.refreshToken.updateMany({
+      where: { id: admin.sessionId, adminId: admin.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  /**
+   * A fresh token (full ADMIN_JWT_EXPIRES_IN again) for a still-valid session; the old token
+   * stops working at once.
+   */
+  async refresh(admin: AuthenticatedAdminUser, meta: ClientMeta = {}) {
+    const token = await this.openSession(admin.id, admin.email, meta);
+    if (admin.sessionId)
+      await this.prisma.refreshToken.updateMany({
+        where: { id: admin.sessionId, adminId: admin.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    return token;
+  }
+
+  /** Signs a token and stores its hash as this admin's session (the token itself is never stored). */
+  private async openSession(
+    adminId: string,
+    email: string,
+    meta: ClientMeta,
+  ): Promise<string> {
+    // A random jti keeps two tokens signed in the same second (login + refresh, two devices)
+    // different, so their session rows never collide on token_hash.
+    const token = this.jwt.sign(
+      { sub: adminId, email },
+      { jwtid: randomUUID() },
+    );
+    const { exp } = this.jwt.decode<{ exp: number }>(token);
+    await this.prisma.refreshToken.create({
+      data: {
+        adminId,
+        tokenHash: hashToken(token),
+        userAgent: meta.userAgent?.slice(0, 500),
+        ipAddress: meta.ip?.slice(0, 45),
+        expiresAt: new Date(exp * 1000),
+      },
+    });
+    return token;
   }
 
   /** A not-deleted admin with this email, or with this mobile (stored as 10 digits, or with 91 / +91). */
@@ -164,6 +218,7 @@ export class AdminAuthService {
 /**
  * Admin login: POST auth/send-otp → POST auth/verify-otp → token. There is no password login;
  * the admins.password column stays (the schema requires it) but is not used to log in.
+ * POST auth/refresh swaps a valid token for a new one; POST auth/logout ends the session.
  */
 @Controller('auth')
 export class AdminAuthController {
@@ -184,8 +239,8 @@ export class AdminAuthController {
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('LOGGED_IN')
-  async verifyOtp(@Body() dto: AdminVerifyOtpDto) {
-    const { token, admin } = await this.auth.verifyOtp(dto);
+  async verifyOtp(@Body() dto: AdminVerifyOtpDto, @Req() req: Request) {
+    const { token, admin } = await this.auth.verifyOtp(dto, clientMeta(req));
     return ResponseBuilder.asSuccess()
       .withData(AdminProfileResource.transform(admin))
       .with('auth_token', token)
@@ -198,7 +253,37 @@ export class AdminAuthController {
   me(@CurrentUser() admin: AuthenticatedAdminUser) {
     return ResponseBuilder.success(AdminProfileResource.transform(admin));
   }
+
+  /** A new token in `auth_token`; the one sent with this request stops working. */
+  @UseGuards(AdminJwtAuthGuard)
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @SuccessMessage('SESSION_RENEWED')
+  async refresh(
+    @CurrentUser() admin: AuthenticatedAdminUser,
+    @Req() req: Request,
+  ) {
+    const token = await this.auth.refresh(admin, clientMeta(req));
+    return ResponseBuilder.asSuccess()
+      .withData(AdminProfileResource.transform(admin))
+      .with('auth_token', token)
+      .build();
+  }
+
+  @UseGuards(AdminJwtAuthGuard)
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @SuccessMessage('LOGGED_OUT')
+  async logout(@CurrentUser() admin: AuthenticatedAdminUser) {
+    await this.auth.logout(admin);
+    return ResponseBuilder.success(null);
+  }
 }
+
+const clientMeta = (req: Request): ClientMeta => ({
+  ip: req.ip,
+  userAgent: req.headers['user-agent'],
+});
 
 @Module({
   imports: [

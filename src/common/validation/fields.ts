@@ -463,12 +463,16 @@ export function ObjectField(label: string, opts: FieldOptions = {}) {
   );
 }
 
-/** A list of short texts, e.g. sizes ["S", "M", "L"]. Each item is trimmed. */
+/**
+ * A list of short texts, e.g. sizes ["S", "M", "L"]. Each item is trimmed.
+ * `optional`: the field may be left out; `allowEmpty`: [] is accepted (e.g. to clear a list).
+ */
 export function TextListField(
   pluralLabel: string,
   singularLabel: string,
   maxItems: number,
   maxLength: number,
+  opts: { optional?: boolean; allowEmpty?: boolean } = {},
 ) {
   return applyDecorators(
     Transform(({ value }) =>
@@ -480,10 +484,15 @@ export function TextListField(
           )
         : value,
     ),
+    ...(opts.optional ? [IsOptional()] : []),
     IsArray({ message: `${pluralLabel} must be a list.` }),
-    ArrayNotEmpty({
-      message: `Add at least one ${lowerFirst(singularLabel)}.`,
-    }),
+    ...(opts.allowEmpty
+      ? []
+      : [
+          ArrayNotEmpty({
+            message: `Add at least one ${lowerFirst(singularLabel)}.`,
+          }),
+        ]),
     ArrayMaxSize(maxItems, {
       message: `You can add up to ${maxItems} ${lowerFirst(pluralLabel)} at a time.`,
     }),

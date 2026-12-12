@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthGuard, PassportStrategy } from '@nestjs/passport';
 import { UserStatus } from '@prisma/client';
+import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '@/database/prisma.service';
 import {
@@ -12,9 +13,17 @@ import {
 import { authFailure } from '@/common/auth/auth-errors';
 import { AppError } from '@/common/messages/app-error';
 import { isUuid } from '@/common/utils/ids';
+import { hashToken } from '@/modules/user/auth/auth.service';
 import { adminInclude, toAdminPrincipal } from './admin-principal';
 
-/** Admin-panel tokens only (audience "ad2ship-admin"); `sub` is an active admins.id. */
+/** Bearer header only, like the customer app. */
+const extractBearer = ExtractJwt.fromAuthHeaderAsBearerToken();
+
+/**
+ * Admin-panel tokens only (audience "ad2ship-admin"); `sub` is an active admins.id and the token
+ * must belong to a session (refresh_tokens.admin_id) that is not revoked or expired — so logout,
+ * refresh and turning an admin off take effect on the next request.
+ */
 @Injectable()
 export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
   constructor(
@@ -22,20 +31,36 @@ export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
     private readonly prisma: PrismaService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: extractBearer,
       ignoreExpiration: false,
       secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
       audience: ADMIN_JWT_AUDIENCE,
       issuer: JWT_ISSUER,
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: { sub?: string }): Promise<AuthenticatedAdminUser> {
+  async validate(
+    req: Request,
+    payload: { sub?: string },
+  ): Promise<AuthenticatedAdminUser> {
     if (!isUuid(payload?.sub)) throw new AppError('SESSION_INVALID');
-    const admin = await this.prisma.admin.findUnique({
-      where: { id: payload.sub },
-      include: adminInclude,
+    const token = extractBearer(req);
+    if (!token) throw new AppError('AUTH_REQUIRED');
+
+    const session = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hashToken(token) },
+      include: { admin: { include: adminInclude } },
     });
+    if (
+      !session ||
+      session.adminId !== payload.sub ||
+      session.revokedAt ||
+      session.expiresAt <= new Date()
+    )
+      throw new AppError('SESSION_EXPIRED');
+
+    const admin = session.admin;
     if (
       !admin ||
       admin.softDelete ||
@@ -44,7 +69,7 @@ export class AdminJwtStrategy extends PassportStrategy(Strategy, 'admin-jwt') {
     ) {
       throw new AppError('ACCOUNT_INACTIVE');
     }
-    return toAdminPrincipal(admin);
+    return { ...toAdminPrincipal(admin), sessionId: session.id };
   }
 }
 

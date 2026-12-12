@@ -86,6 +86,7 @@ export class SellerReviewService {
       ...(query.onboardingStatus
         ? { onboardingStatus: query.onboardingStatus }
         : {}),
+      ...(query.accountStatus ? { accountStatus: query.accountStatus } : {}),
       ...(q
         ? {
             OR: [

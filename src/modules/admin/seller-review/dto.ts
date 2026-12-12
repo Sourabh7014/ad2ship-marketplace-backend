@@ -1,6 +1,7 @@
 import {
   DeliveryType,
   SameDayStatus,
+  SellerAccountStatus,
   SellerOnboardingStatus,
 } from '@prisma/client';
 import {
@@ -17,6 +18,10 @@ import {
 export class ListSellersQueryDto {
   @EnumField(SellerOnboardingStatus, 'Onboarding status', { optional: true })
   onboardingStatus?: SellerOnboardingStatus;
+
+  /** ACTIVE, SUSPENDED or BLOCKED. */
+  @EnumField(SellerAccountStatus, 'Account status', { optional: true })
+  accountStatus?: SellerAccountStatus;
 
   @TextField('Search text', 100, { optional: true })
   q?: string;

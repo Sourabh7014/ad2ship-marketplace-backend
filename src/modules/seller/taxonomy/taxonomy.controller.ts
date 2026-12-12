@@ -4,6 +4,7 @@ import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CategoryQueryDto, CategorySizesQueryDto } from './taxonomy.dto';
 import {
+  CategoryAttributeResource,
   CategoryResource,
   CategorySizeResource,
   SizeGroupResource,
@@ -53,5 +54,16 @@ export class TaxonomyController {
       query.gender,
     );
     return ResponseBuilder.success(CategorySizeResource.collection(rows));
+  }
+
+  /**
+   * Fields of the product form for an article type (fabric, fit, sleeve…), including those
+   * inherited from its parent categories. Product `attributes` are checked against this list.
+   */
+  @Get('categories/:id/attributes')
+  @SuccessMessage('CATEGORY_ATTRIBUTES_LOADED')
+  async categoryAttributes(@Param('id') id: string) {
+    const rows = await this.taxonomy.getCategoryAttributes(parseId(id));
+    return ResponseBuilder.success(CategoryAttributeResource.collection(rows));
   }
 }

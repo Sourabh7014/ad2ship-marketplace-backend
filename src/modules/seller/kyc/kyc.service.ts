@@ -386,11 +386,15 @@ export class SellerKycService {
 
   // --------------------------------------------------------------- documents
 
+  /**
+   * An approved seller may still upload files: brand proof (trademark certificate / authorisation
+   * letter) for brand access and brand requests. saveDocument decides which documents it accepts.
+   */
   async uploadDocumentFile(
     ctx: SellerContext,
     file: UploadedFileLike | undefined,
   ) {
-    await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
+    await this.sellerForEdit(ctx, SELLER_OPERATIONAL_EDIT_STATUSES);
     return this.storage.saveKycDocument(ctx.sellerId.toString(), file);
   }
 
@@ -398,12 +402,20 @@ export class SellerKycService {
     ctx: SellerContext,
     dto: KycDocumentDto,
   ): Promise<MessageResult<SellerDocument>> {
-    const seller = await this.sellerForEdit(ctx, SELLER_EDITABLE_STATUSES);
     const documentType =
       DOCUMENT_TYPE_ALIASES[dto.documentType] ??
       (dto.documentType as DocumentType);
     if (!(documentType in DOCUMENT_TYPE_LABEL))
       throw new AppError('DOCUMENT_TYPE_INVALID', { field: 'documentType' });
+    // Brand proof is needed for every new brand, also after approval; other KYC documents are locked then.
+    const isBrandProof =
+      Boolean(dto.brandId) && BRAND_DOCUMENT_TYPES.includes(documentType);
+    const seller = await this.sellerForEdit(
+      ctx,
+      isBrandProof
+        ? SELLER_OPERATIONAL_EDIT_STATUSES
+        : SELLER_EDITABLE_STATUSES,
+    );
 
     // Only files this seller uploaded; type and size are read from disk, never trusted from the client.
     const file = await this.storage.inspectOwnedKycFile(

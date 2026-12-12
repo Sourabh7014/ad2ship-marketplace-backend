@@ -16,10 +16,17 @@ export interface OtpTarget {
   /** A 10-digit phone, or a lower-case email address. */
   destination: string;
   purpose: OtpPurpose;
+  /**
+   * Keeps another panel's codes apart, e.g. "admin": an admin and a customer with the same phone
+   * never share codes, attempts or the request limit. Stored as "<namespace>:<destination>";
+   * the code is still delivered to the plain destination.
+   */
+  namespace?: string;
 }
 
 /**
- * Customer-app one-time codes: login, email verification and mobile number change.
+ * One-time codes: customer-app login, email verification and mobile number change, and admin
+ * login (namespace "admin").
  * Codes are stored as HMACs, expire after 10 minutes, allow 5 wrong tries, and at most
  * 5 can be requested per destination + purpose per 15 minutes. Only the newest code is valid.
  */
@@ -44,7 +51,8 @@ export class UserOtpService {
    * Returns the code only so development mode can show it; never send it in production.
    */
   async issue(channel: OtpChannel, target: OtpTarget): Promise<string> {
-    const { destination, purpose } = target;
+    const { purpose } = target;
+    const destination = this.storedDestination(target);
     const since = new Date(Date.now() - OTP_SEND_WINDOW_MINUTES * 60_000);
     const recent = await this.prisma.otp.count({
       where: { destination, purpose, createdAt: { gt: since } },
@@ -71,13 +79,14 @@ export class UserOtpService {
         },
       }),
     ]);
-    await this.sender.deliver(channel, destination, code);
+    await this.sender.deliver(channel, target.destination, code);
     return code;
   }
 
   /** Checks a code and uses it up, so it works once. Wrong codes count towards the attempt limit. */
   async verify(target: OtpTarget, code: string): Promise<void> {
-    const { destination, purpose } = target;
+    const { purpose } = target;
+    const destination = this.storedDestination(target);
     const row = await this.prisma.otp.findFirst({
       where: { destination, purpose, consumedAt: null },
       orderBy: { createdAt: 'desc' },
@@ -108,6 +117,13 @@ export class UserOtpService {
   }
 
   // -------------------------------------------------------------------------
+
+  /** otps.destination (VarChar(160)): the plain destination, or "<namespace>:<destination>". */
+  private storedDestination(target: OtpTarget): string {
+    return target.namespace
+      ? `${target.namespace}:${target.destination}`
+      : target.destination;
+  }
 
   private hash(destination: string, code: string): string {
     return createHmac('sha256', this.key)

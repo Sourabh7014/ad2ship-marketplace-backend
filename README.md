@@ -54,6 +54,10 @@ Seller (`/seller`, seller JWT):
 → `kyc/categories` → `kyc/agreement` → `kyc/status` (checklist) → `kyc/submit`.
 Approval ke baad: `warehouses/:id/same-day-request`.
 
+Admin login OTP se hota hai (password se nahi): `auth/send-otp` `{ identifier: email ya mobile }`
+→ `auth/verify-otp` `{ identifier, otp }` → `auth_token`. Development mein OTP hamesha `123456` hai;
+production ke liye SMS / email provider `src/modules/user/auth/otp-sender.service.ts` mein lagana hoga.
+
 Admin (`/admin`, admin JWT, permissions se):
 `sellers?onboardingStatus=SUBMITTED` → `sellers/:id/start-review` → documents / gst-registrations /
 bank-accounts / categories verify → `approve` | `reject` | `request-correction`.

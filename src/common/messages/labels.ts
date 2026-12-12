@@ -1,10 +1,16 @@
 import {
   ApprovalStatus,
+  AttributeInputType,
   BankAccountType,
   BusinessType,
+  CatalogStatus,
   DeliveryType,
   DocumentType,
+  Gender,
   GstRegistrationType,
+  InventoryMovementType,
+  ListingStatus,
+  MeasurementUnit,
   NodeStatus,
   NodeType,
   OnboardingEventType,
@@ -133,6 +139,57 @@ export const ONBOARDING_EVENT_LABEL: Record<OnboardingEventType, string> = {
   SAME_DAY_REQUESTED: 'Same-day delivery requested',
   SAME_DAY_DECIDED: 'Same-day request reviewed',
   SENSITIVE_DATA_VIEWED: 'Bank account number viewed',
+};
+
+export const CATALOG_STATUS_LABEL: Record<CatalogStatus, string> = {
+  DRAFT: 'Draft',
+  // Left over from when admins checked products; sellers now only use DRAFT and ACTIVE.
+  QC_PENDING: 'Draft',
+  QC_REJECTED: 'Draft',
+  ACTIVE: 'Active',
+  PAUSED: 'Draft',
+  ARCHIVED: 'Archived',
+};
+
+export const LISTING_STATUS_LABEL: Record<ListingStatus, string> = {
+  DRAFT: 'Draft',
+  ACTIVE: 'Live',
+  PAUSED: 'Paused',
+  BLOCKED: 'Blocked',
+  ARCHIVED: 'Archived',
+};
+
+export const GENDER_LABEL: Record<Gender, string> = {
+  MEN: 'Men',
+  WOMEN: 'Women',
+  BOYS: 'Boys',
+  GIRLS: 'Girls',
+  UNISEX: 'Unisex',
+};
+
+export const MEASUREMENT_UNIT_LABEL: Record<MeasurementUnit, string> = {
+  CM: 'Centimetres',
+  INCH: 'Inches',
+};
+
+export const ATTRIBUTE_INPUT_TYPE_LABEL: Record<AttributeInputType, string> = {
+  TEXT: 'Text',
+  NUMBER: 'Number',
+  SELECT: 'Single choice',
+  MULTI_SELECT: 'Multiple choice',
+  BOOLEAN: 'Yes / No',
+};
+
+export const INVENTORY_MOVEMENT_LABEL: Record<InventoryMovementType, string> = {
+  INITIAL: 'Opening stock',
+  ADJUSTMENT: 'Stock adjusted',
+  ORDER_RESERVED: 'Reserved for an order',
+  ORDER_RELEASED: 'Released from an order',
+  ORDER_SHIPPED: 'Shipped',
+  RETURN_RESTOCK: 'Returned to stock',
+  MARKED_DAMAGED: 'Marked damaged',
+  TRANSFER_IN: 'Transferred in',
+  TRANSFER_OUT: 'Transferred out',
 };
 
 /** Onboarding checklist steps, in the order the seller completes them. */

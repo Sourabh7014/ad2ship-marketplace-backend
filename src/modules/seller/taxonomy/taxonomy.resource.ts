@@ -1,6 +1,47 @@
-import { CategoryLevel, Gender } from '@prisma/client';
+import { AttributeInputType, CategoryLevel, Gender } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
+import { ATTRIBUTE_INPUT_TYPE_LABEL } from '@/common/messages/labels';
+
+/** One field of the product form (a category_attributes row). */
+export class CategoryAttributeResource extends BaseResource {
+  @Expose()
+  id: string;
+
+  /** The key to use in the product's `attributes` object, e.g. "fabric". */
+  @Expose()
+  code: string;
+
+  @Expose()
+  label: string;
+
+  @Expose()
+  inputType: AttributeInputType;
+
+  @Expose()
+  @Transform(
+    ({ obj }) =>
+      ATTRIBUTE_INPUT_TYPE_LABEL[obj.inputType as AttributeInputType],
+  )
+  inputTypeLabel: string;
+
+  /** Choices for SELECT / MULTI_SELECT; empty = free text. */
+  @Expose()
+  allowedValues: string[];
+
+  @Expose()
+  isMandatory: boolean;
+
+  @Expose()
+  isFilterable: boolean;
+
+  @Expose()
+  sortOrder: number;
+
+  /** The category the attribute is defined on (this one or a parent). */
+  @Expose()
+  categoryId: string;
+}
 
 /** Numeric levels kept for the seller panel: 1 master → 2 sub → 3 article type. */
 export const LEVEL_NUMBER: Record<CategoryLevel, number> = {

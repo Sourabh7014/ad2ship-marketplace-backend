@@ -12,6 +12,7 @@ import {
   IsInt,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -42,6 +43,8 @@ import {
 
 interface FieldOptions {
   optional?: boolean;
+  /** Keep an explicit `null` (an edit that clears the value) instead of treating it as "not sent". */
+  nullable?: boolean;
 }
 
 /** Ids are UUIDs, normalised to lower case so they compare equal to the ones Postgres returns. */
@@ -53,8 +56,9 @@ const presence = (label: string, optional?: boolean) =>
 const trimmed = () =>
   Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
-const numeric = () =>
+const numeric = (nullable?: boolean) =>
   Transform(({ value }) => {
+    if (value === null && nullable) return null;
     if (value === '' || value === null || value === undefined) return undefined;
     return typeof value === 'string' || typeof value === 'number'
       ? Number(value)
@@ -235,9 +239,11 @@ export function ChoiceField(
 export function IdField(label: string, opts: FieldOptions = {}) {
   return applyDecorators(
     Transform(({ value }) =>
-      value === undefined || value === null || value === ''
-        ? undefined
-        : toIdString(value),
+      value === null && opts.nullable
+        ? null
+        : value === undefined || value === null || value === ''
+          ? undefined
+          : toIdString(value),
     ),
     presence(label, opts.optional),
     Matches(UUID_REGEX, {
@@ -302,7 +308,7 @@ export function IntField(
 ) {
   const range = rangeMessage(label, opts.min, opts.max);
   return applyDecorators(
-    numeric(),
+    numeric(opts.nullable),
     presence(label, opts.optional),
     IsInt({ message: `${label} must be a whole number.` }),
     ...(opts.min !== undefined ? [Min(opts.min, { message: range })] : []),
@@ -392,5 +398,106 @@ export function NestedField(
     presence(label, opts.optional),
     ValidateNested({ message: `${label} is not valid.` }),
     Type(type),
+  );
+}
+
+/** A list of nested objects, each validated with its own DTO. */
+export function NestedListField(
+  type: () => new () => object,
+  label: string,
+  max: number,
+  opts: FieldOptions = {},
+) {
+  return applyDecorators(
+    presence(label, opts.optional),
+    IsArray({ message: `${label} must be a list.` }),
+    ArrayNotEmpty({
+      message: `Add at least one item to ${lowerFirst(label)}.`,
+    }),
+    ArrayMaxSize(max, {
+      message: `You can send up to ${max} items in ${lowerFirst(label)} at a time.`,
+    }),
+    ValidateNested({ each: true, message: `${label} is not valid.` }),
+    Type(type),
+  );
+}
+
+/**
+ * A decimal number such as a price: "499", 499.5 and "1,299.00" are all accepted.
+ * `decimals` caps the digits after the point (2 for rupees and paise).
+ */
+export function DecimalField(
+  label: string,
+  opts: FieldOptions & { min?: number; max?: number; decimals?: number } = {},
+) {
+  const range = rangeMessage(label, opts.min, opts.max);
+  return applyDecorators(
+    Transform(({ value }) => {
+      if (value === null && opts.nullable) return null;
+      if (value === '' || value === null || value === undefined)
+        return undefined;
+      if (typeof value === 'string') return Number(value.replace(/,/g, ''));
+      return value;
+    }),
+    presence(label, opts.optional),
+    IsNumber(
+      {
+        allowNaN: false,
+        allowInfinity: false,
+        maxDecimalPlaces: opts.decimals ?? 2,
+      },
+      {
+        message: `${label} must be a number with at most ${opts.decimals ?? 2} digits after the decimal point.`,
+      },
+    ),
+    ...(opts.min !== undefined ? [Min(opts.min, { message: range })] : []),
+    ...(opts.max !== undefined ? [Max(opts.max, { message: range })] : []),
+  );
+}
+
+/** A JSON object (not a list), e.g. product attributes `{ "fabric": "Cotton" }`. Content is checked in the service. */
+export function ObjectField(label: string, opts: FieldOptions = {}) {
+  return applyDecorators(
+    presence(label, opts.optional),
+    IsObject({ message: `${label} must be an object of names and values.` }),
+  );
+}
+
+/** A list of short texts, e.g. sizes ["S", "M", "L"]. Each item is trimmed. */
+export function TextListField(
+  pluralLabel: string,
+  singularLabel: string,
+  maxItems: number,
+  maxLength: number,
+) {
+  return applyDecorators(
+    Transform(({ value }) =>
+      Array.isArray(value)
+        ? value.map((v) =>
+            typeof v === 'string' || typeof v === 'number'
+              ? String(v).trim()
+              : v,
+          )
+        : value,
+    ),
+    IsArray({ message: `${pluralLabel} must be a list.` }),
+    ArrayNotEmpty({
+      message: `Add at least one ${lowerFirst(singularLabel)}.`,
+    }),
+    ArrayMaxSize(maxItems, {
+      message: `You can add up to ${maxItems} ${lowerFirst(pluralLabel)} at a time.`,
+    }),
+    IsString({
+      each: true,
+      message: `Every ${lowerFirst(singularLabel)} must be text.`,
+    }),
+    IsNotEmpty({
+      each: true,
+      message: `${singularLabel} cannot be empty.`,
+    }),
+    MaxLength(maxLength, {
+      each: true,
+      message: `${singularLabel} can be at most ${maxLength} characters.`,
+    }),
   );
 }

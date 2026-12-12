@@ -1,0 +1,97 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { SuccessMessage } from '@/common/messages/app-error';
+import { IdResource } from '@/common/resources/id.resource';
+import { parseId } from '@/common/utils/ids';
+import { ResponseBuilder } from '@/common/utils/response-builder';
+import { CATALOG_MANAGE, SellerAccess, sellerActor } from '../seller-access';
+import {
+  CreateListingsDto,
+  ListingListQueryDto,
+  ListingStatusDto,
+  UpdateListingDto,
+} from './listings.dto';
+import { ListingResource } from './listings.resource';
+import { ListingsService } from './listings.service';
+
+/** The seller's price for each size (a size can be on its own product or another seller's live product). */
+@Controller('listings')
+@SellerAccess(CATALOG_MANAGE)
+export class SellerListingsController {
+  constructor(private readonly listings: ListingsService) {}
+
+  /** ?status &productId &productVariantId &q &page &limit — `data.listings` with paging. */
+  @Get()
+  @SuccessMessage('LISTINGS_LOADED')
+  async list(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Query() query: ListingListQueryDto,
+  ) {
+    const { data, meta } = await this.listings.list(user.seller.id, query);
+    return ResponseBuilder.asSuccess()
+      .withPagination(ListingResource.collection(data), meta, 'listings')
+      .build();
+  }
+
+  /** Always answers with a list (one item for a single listing). */
+  @Post()
+  async create(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Body() dto: CreateListingsDto,
+  ) {
+    const { message, data } = await this.listings.create(
+      sellerActor(user),
+      dto,
+    );
+    return ResponseBuilder.success(ListingResource.collection(data), message);
+  }
+
+  @Patch(':id')
+  @SuccessMessage('LISTING_UPDATED')
+  async update(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateListingDto,
+  ) {
+    const row = await this.listings.update(sellerActor(user), parseId(id), dto);
+    return ResponseBuilder.success(ListingResource.transform(row));
+  }
+
+  /** { status: "ACTIVE" | "PAUSED" } */
+  @Post(':id/status')
+  @HttpCode(HttpStatus.OK)
+  async setStatus(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Param('id') id: string,
+    @Body() dto: ListingStatusDto,
+  ) {
+    const { message, data } = await this.listings.setStatus(
+      sellerActor(user),
+      parseId(id),
+      dto.status,
+    );
+    return ResponseBuilder.success(ListingResource.transform(data), message);
+  }
+
+  @Delete(':id')
+  @SuccessMessage('LISTING_DELETED')
+  async remove(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Param('id') id: string,
+  ) {
+    const row = await this.listings.remove(sellerActor(user), parseId(id));
+    return ResponseBuilder.success(IdResource.transform(row));
+  }
+}

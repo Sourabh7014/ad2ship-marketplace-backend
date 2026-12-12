@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   NoSuchKey,
   PutObjectCommand,
   S3Client,
@@ -104,6 +105,26 @@ export class R2StorageService {
         err instanceof NoSuchKey ||
         (err instanceof S3ServiceException &&
           err.$metadata.httpStatusCode === 404)
+      )
+        return null;
+      throw err;
+    }
+  }
+
+  /** Type and size of an object without downloading it; null when there is no object with this key. */
+  async head(
+    key: string,
+  ): Promise<{ contentType?: string; size?: number } | null> {
+    const { client, bucket } = this.connect();
+    try {
+      const res = await client.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      return { contentType: res.ContentType, size: res.ContentLength };
+    } catch (err) {
+      if (
+        err instanceof S3ServiceException &&
+        err.$metadata.httpStatusCode === 404
       )
         return null;
       throw err;

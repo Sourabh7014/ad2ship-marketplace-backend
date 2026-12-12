@@ -104,6 +104,10 @@ export const ERRORS = {
     status: HttpStatus.UNAUTHORIZED,
     message: 'The email or password you entered is incorrect.',
   },
+  ADMIN_IDENTIFIER_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid email address or 10-digit mobile number.',
+  },
   ACCOUNT_INACTIVE: {
     status: HttpStatus.UNAUTHORIZED,
     message: 'Your account is inactive. Please contact support.',
@@ -513,6 +517,323 @@ export const ERRORS = {
     message: 'This category was not found. Please refresh and try again.',
   },
 
+  // ------------------------------------------- brand & category access
+  BRAND_OF_ANOTHER_SELLER: {
+    status: HttpStatus.FORBIDDEN,
+    message: 'This brand belongs to another seller, so it cannot be sold.',
+  },
+  BRAND_IS_YOURS: {
+    status: HttpStatus.CONFLICT,
+    message: 'This is your own brand, so you can already sell it.',
+  },
+  BRAND_ACCESS_ALREADY_APPROVED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `You are already approved to sell ${p.brand}.`,
+  },
+  BRAND_ACCESS_ALREADY_REQUESTED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `Your request to sell ${p.brand} is already waiting for review.`,
+  },
+  BRAND_PROOF_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Upload a trademark certificate or a brand authorisation letter for ${p.brand} first.`,
+  },
+  BRAND_NOT_APPROVED: {
+    status: HttpStatus.FORBIDDEN,
+    message: (p) =>
+      `You are not approved to sell ${p.brand} yet. Request brand access first.`,
+  },
+  BRAND_ACCESS_EXPIRED: {
+    status: HttpStatus.FORBIDDEN,
+    message: (p) =>
+      `Your approval to sell ${p.brand} ended on ${p.date}. Upload a new authorisation and request access again.`,
+  },
+  BRAND_ALREADY_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `${p.brand} is already on the marketplace. Request access to it instead of adding a new brand.`,
+  },
+  BRAND_REQUEST_PENDING: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `You have already asked us to add ${p.brand}. Please wait for our review.`,
+  },
+  BRAND_REQUEST_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Brand request not found.',
+  },
+  BRAND_ACCESS_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Brand access request not found.',
+  },
+  BRAND_NAME_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `A brand named ${p.brand} already exists. Link the request to that brand instead.`,
+  },
+  CATEGORY_REQUEST_PENDING: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `You have already suggested ${p.category}. Please wait for our review.`,
+  },
+  CATEGORY_PARENT_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'A new category can be suggested under a main category or a sub-category only.',
+  },
+  CATEGORY_NOT_APPROVED: {
+    status: HttpStatus.FORBIDDEN,
+    message: (p) =>
+      `You are not approved to sell in ${p.category}. Ask for this category from your KYC page first.`,
+  },
+  CATEGORY_NOT_ARTICLE_TYPE: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Choose the exact product type, for example T-Shirts or Kurtas, not a broader category.',
+  },
+  REQUEST_ALREADY_DECIDED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This request has already been reviewed.',
+  },
+
+  // ------------------------------------------------------- size charts
+  SIZE_CHART_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Size chart not found.',
+  },
+  SIZE_CHART_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `The size chart is not valid: ${p.reason}`,
+  },
+  SIZE_CHART_MISMATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'This size chart is for a different product type or brand. Choose another size chart.',
+  },
+
+  // ---------------------------------------------------------- products
+  PRODUCT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This product was not found. Please refresh and try again.',
+  },
+  PRODUCT_NOT_EDITABLE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This product is "${p.status}", so it cannot be changed.`,
+  },
+  PRODUCT_HAS_RESERVED_STOCK: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Some units of this product are reserved for open orders. Move it to draft now and delete it after those orders are shipped.',
+  },
+  PRODUCT_STATUS_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This action is not available while the product is "${p.status}".`,
+  },
+  PRODUCT_INCOMPLETE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Please complete these before making the product active: ${p.items}.`,
+  },
+  PRODUCT_NEEDS_IMAGE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'An active product needs at least one image. Add another image first, or move the product to draft.',
+  },
+  PRODUCT_NEEDS_SIZE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'An active product needs at least one size that is on. Turn on another size first, or move the product to draft.',
+  },
+  HSN_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter the HSN code for this product.',
+  },
+  HSN_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid HSN code of 4, 6 or 8 digits.',
+  },
+  ATTRIBUTES_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Some product details are not valid. Please check the highlighted fields.',
+  },
+  STYLE_GROUP_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This style group code is already used by another seller. Choose a different code.',
+  },
+  STYLE_GROUP_MISMATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Products in one style group must have the same brand and product type.',
+  },
+  PRODUCT_HAS_SIZES: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Remove the sizes of this product before changing its product type or gender.',
+  },
+
+  // ------------------------------------------------------ product images
+  MEDIA_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This image was not found. Please refresh and try again.',
+  },
+  MEDIA_LIMIT_REACHED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `A product can have up to ${p.max} images. Remove one to add another.`,
+  },
+  MEDIA_ALREADY_ADDED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This image is already added to the product.',
+  },
+  MEDIA_ORDER_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Send every image of this product exactly once, in the new order.',
+  },
+
+  // ----------------------------------------------------- product sizes
+  VARIANT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This size was not found. Please refresh and try again.',
+  },
+  NO_SIZES_FOR_CATEGORY: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Sizes are not set up for this product type yet. Please contact support.',
+  },
+  SIZE_NOT_IN_CATEGORY: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `${p.sizes} is not a size for this product type. Choose sizes from the list.`,
+  },
+  SIZE_REPEATED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `Size ${p.size} is repeated. Add each size once.`,
+  },
+  VARIANT_SIZE_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `This product already has size ${p.sizes}.`,
+  },
+  BARCODE_ONE_SIZE: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'A barcode belongs to one size. Add the sizes first, then set the barcode of each size.',
+  },
+  BARCODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter a valid barcode (EAN / GTIN) of 8 to 14 digits.',
+  },
+  BARCODE_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'Another size of this product already uses this barcode.',
+  },
+  VARIANT_DELETE_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Sizes can be removed only while the product is a draft. Turn the size off instead, or move the product to draft first.',
+  },
+  VARIANT_HAS_STOCK_HISTORY: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This size has stock history, so it cannot be removed. Turn it off instead.',
+  },
+  VARIANT_INACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This size is turned off. Turn it on before selling it.',
+  },
+
+  // ---------------------------------------------------------- listings
+  LISTING_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This listing was not found. Please refresh and try again.',
+  },
+  LISTING_ITEMS_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Add the size, SKU, MRP and selling price for at least one size.',
+  },
+  LISTING_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `You already have a listing for size ${p.size}.`,
+  },
+  LISTING_VARIANT_REPEATED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The same size is listed twice. Add each size once.',
+  },
+  PRICE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The selling price must be more than ₹0 and not more than the MRP.',
+  },
+  SELLER_SKU_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `You already use the SKU ${p.sku} on another listing.`,
+  },
+  SELLER_SKU_REPEATED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `The SKU ${p.sku} is repeated. Each size needs its own SKU.`,
+  },
+  PRODUCT_NOT_LISTABLE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This product is not available for listing. Choose a live product or one of your own.',
+  },
+  LISTING_SELLER_NOT_APPROVED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Your listings can go live once your seller account is approved.',
+  },
+  LISTING_PRODUCT_NOT_LIVE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This product is not active. Its listings can go live once the product is active.',
+  },
+  LISTING_BLOCKED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This listing was blocked by our team, so its status cannot be changed. Please contact support.',
+  },
+  LISTING_STATUS_NOT_ALLOWED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This action is not available while the listing is "${p.status}".`,
+  },
+  LISTING_HAS_RESERVED_STOCK: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Some units of this listing are reserved for open orders. Pause it now and delete it after those orders are shipped.',
+  },
+
+  // --------------------------------------------------------- inventory
+  INVENTORY_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This stock record was not found. Please refresh and try again.',
+  },
+  INVENTORY_TARGET_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select the stock record, or the listing and the warehouse.',
+  },
+  STOCK_BELOW_RESERVED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `Stock cannot go below ${p.reserved} units, because they are reserved for open orders.`,
+  },
+  STOCK_DELTA_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter how many units to add or remove. It cannot be 0.',
+  },
+  DAMAGED_DELTA_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter how many units are damaged, as a number above 0.',
+  },
+  WAREHOUSE_INACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This warehouse is inactive. Choose another warehouse.',
+  },
+
   // ------------------------------------------------- customer app login
   OTP_INVALID: {
     status: HttpStatus.BAD_REQUEST,
@@ -670,6 +991,53 @@ export const SUCCESS = {
   STORE_SETTINGS_SAVED: 'Store settings saved.',
   SIZE_GROUPS_LOADED: 'Size groups loaded.',
   CATEGORY_SIZES_LOADED: 'Sizes loaded.',
+  CATEGORY_ATTRIBUTES_LOADED: 'Product details form loaded.',
+
+  // seller catalog
+  BRANDS_LOADED: 'Brands loaded.',
+  BRAND_ACCESS_REQUESTED: (p: MessageParams) =>
+    `Request to sell ${p.brand} sent for review.`,
+  BRAND_REQUESTS_LOADED: 'Brand requests loaded.',
+  BRAND_REQUESTED: (p: MessageParams) =>
+    `Request to add ${p.brand} sent for review.`,
+  CATEGORY_REQUESTS_LOADED: 'Category requests loaded.',
+  CATEGORY_REQUESTED: (p: MessageParams) =>
+    `Request to add ${p.category} sent for review.`,
+  ALLOWED_CATEGORIES_LOADED: 'Product types you can sell loaded.',
+  SIZE_CHARTS_LOADED: 'Size charts loaded.',
+  SIZE_CHART_SAVED: 'Size chart saved.',
+  SIZE_CHART_UPDATED: 'Size chart updated.',
+  PRODUCTS_LOADED: 'Products loaded.',
+  PRODUCT_LOADED: 'Product loaded.',
+  PRODUCT_CREATED: 'Product saved as a draft.',
+  PRODUCT_UPDATED: 'Product updated.',
+  PRODUCT_DELETED: 'Product deleted.',
+  PRODUCT_ACTIVATED: 'Product is active. Its listings can now go live.',
+  PRODUCT_DRAFTED:
+    'Product moved to draft. Buyers will not see it until you make it active again.',
+  CATALOG_SEARCH_LOADED: 'Search results loaded.',
+  IMAGE_UPLOADED: 'Image uploaded.',
+  PRODUCT_IMAGE_ADDED: 'Image added to the product.',
+  PRODUCT_IMAGES_REORDERED: 'Image order saved.',
+  PRODUCT_IMAGE_REMOVED: 'Image removed.',
+  SIZES_ADDED: (p: MessageParams) =>
+    Number(p.count) === 1 ? '1 size added.' : `${p.count} sizes added.`,
+  SIZE_UPDATED: 'Size updated.',
+  SIZE_REMOVED: 'Size removed.',
+  LISTINGS_LOADED: 'Listings loaded.',
+  LISTINGS_CREATED: (p: MessageParams) =>
+    Number(p.count) === 1
+      ? 'Listing saved as a draft.'
+      : `${p.count} listings saved as drafts.`,
+  LISTING_UPDATED: 'Listing updated.',
+  LISTING_LIVE: 'Listing is now live.',
+  LISTING_PAUSED: 'Listing paused.',
+  LISTING_DELETED: 'Listing deleted.',
+  INVENTORY_LOADED: 'Stock loaded.',
+  STOCK_SAVED: 'Stock saved.',
+  STOCK_UNCHANGED: 'Stock is already up to date.',
+  STOCK_ADJUSTED: 'Stock adjusted.',
+  STOCK_HISTORY_LOADED: 'Stock history loaded.',
 
   // customer app
   OTP_SENT: (p: MessageParams) => `OTP sent to ${p.phone}.`,
@@ -703,6 +1071,9 @@ export const SUCCESS = {
   DEFAULT_UPI_ID_SET: 'Default UPI ID updated.',
 
   // admin
+  /** Same answer whether or not the admin exists, so the login form never reveals admin accounts. */
+  ADMIN_OTP_SENT: (p: MessageParams) =>
+    `If ${p.destination} belongs to an admin account, an OTP has been sent to it.`,
   ADMIN_ACCOUNT_LOADED: 'Admin account loaded.',
   SELLERS_LOADED: 'Sellers loaded.',
   SELLER_LOADED: 'Seller details loaded.',
@@ -734,6 +1105,18 @@ export const SUCCESS = {
   SERVICE_AREAS_LOADED: 'Service areas loaded.',
   SERVICE_AREAS_SAVED: (p: MessageParams) =>
     `${p.count} ${p.type} delivery pincodes saved for warehouse ${p.code}.`,
+  BRAND_ACCESS_LIST_LOADED: 'Brand access requests loaded.',
+  BRAND_ACCESS_APPROVED: (p: MessageParams) =>
+    `Seller approved to sell ${p.brand}.`,
+  BRAND_ACCESS_REJECTED: (p: MessageParams) =>
+    `Request to sell ${p.brand} rejected. The seller will see your reason.`,
+  BRAND_REQUEST_APPROVED: (p: MessageParams) =>
+    `${p.brand} added and the seller can now sell it.`,
+  BRAND_REQUEST_REJECTED:
+    'Brand request rejected. The seller will see your reason.',
+  CATEGORY_REQUEST_APPROVED: 'Category request approved.',
+  CATEGORY_REQUEST_REJECTED:
+    'Category request rejected. The seller will see your reason.',
 } as const;
 
 export type SuccessKey = keyof typeof SUCCESS;

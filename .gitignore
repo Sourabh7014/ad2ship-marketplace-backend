@@ -8,6 +8,9 @@ yarn.lock
 .env.local
 .env.*.local
 
+# Secret scan reports (list file paths and line numbers of secrets)
+gitleaks-report*.json
+
 # Build
 dist/
 build/

@@ -3,6 +3,8 @@ import { UserAuthModule } from './auth/auth.module';
 import { UserProfileModule } from './profile/profile.module';
 import { UserAddressModule } from './address/address.module';
 import { UserPaymentsModule } from './payments/payments.module';
+import { UserShoppingModule } from './shopping/shopping.module';
+import { UserSearchModule } from './search/search.module';
 
 /**
  * Every customer-app module. Their controllers are served under /user (see app.routes.ts),
@@ -14,6 +16,8 @@ export const USER_MODULES = [
   UserProfileModule,
   UserAddressModule,
   UserPaymentsModule,
+  UserShoppingModule,
+  UserSearchModule,
 ];
 
 @Module({

@@ -67,7 +67,7 @@ const adminContext = (admin: AuthenticatedAdminUser): AdminContext => ({
 export class AdminCatalogProductsController {
   constructor(private readonly products: CatalogProductsService) {}
 
-  /** ?status (DRAFT / ACTIVE) &q &sellerId &categoryId &brandId &page &limit — `data.products`. */
+  /** ?status (DRAFT / ACTIVE) &q &sellerId &categoryId &brandId &gender &page &limit — `data.products`. */
   @Get()
   @SuccessMessage('PRODUCTS_LOADED')
   async list(@Query() query: AdminProductListQueryDto) {
@@ -257,5 +257,6 @@ export class AdminCatalogRequestsController {
   ],
   controllers: [AdminCatalogProductsController, AdminCatalogRequestsController],
   providers: [CatalogProductsService, CatalogRequestsService],
+  exports: [CatalogProductsService],
 })
 export class AdminCatalogModule {}

@@ -942,7 +942,10 @@ model CatalogProduct {
 
   @@index([brandId])
   @@index([categoryId, gender, catalogStatus])
-  @@index([createdBySellerId])
+  /// Seller's own list (/products/mine, /seller/products): newest change first; also the ?sellerId filter.
+  @@index([createdBySellerId, updatedAt(sort: Desc)])
+  /// Live products, newest first (/products, /user/products without a category).
+  @@index([catalogStatus, createdAt(sort: Desc)])
   @@index([styleGroupCode])
   @@index([attributes(ops: JsonbPathOps)], type: Gin)
   @@map("catalog_products")
@@ -1283,7 +1286,7 @@ model User {
   gender          UserGender?
   alternatePhone  String?     @map("alternate_phone") @db.VarChar(15)
   dateOfBirth     DateTime?   @map("date_of_birth") @db.Date
-  photoKey        String?     @map("photo_key") // profile photo, private storage (UPLOAD_DIR)
+  photoKey        String?     @map("photo_key") // profile photo, private Cloudflare R2 bucket
   status          UserStatus  @default(ACTIVE)
   phoneVerifiedAt DateTime?   @map("phone_verified_at")
   emailVerifiedAt DateTime?   @map("email_verified_at")

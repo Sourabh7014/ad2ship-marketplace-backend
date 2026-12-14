@@ -63,6 +63,7 @@ export class CatalogProductsService {
       createdBySellerId: query.sellerId,
       categoryId: query.categoryId,
       brandId: query.brandId,
+      gender: query.gender,
     };
     if (query.q)
       where.OR = [

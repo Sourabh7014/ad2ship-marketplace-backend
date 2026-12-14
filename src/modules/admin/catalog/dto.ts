@@ -1,4 +1,4 @@
-import { ApprovalStatus } from '@prisma/client';
+import { ApprovalStatus, Gender } from '@prisma/client';
 import {
   BooleanField,
   ChoiceField,
@@ -13,7 +13,7 @@ import {
   ProductStatus,
 } from '@/modules/seller/products/dto/product.dto';
 
-/** ?status (DRAFT / ACTIVE, default both) &q &sellerId &categoryId &brandId &page &limit */
+/** ?status (DRAFT / ACTIVE, default both) &q &sellerId &categoryId &brandId &gender &page &limit */
 export class AdminProductListQueryDto {
   @ChoiceField(PRODUCT_STATUSES, 'Status', { optional: true })
   status?: ProductStatus;
@@ -29,6 +29,9 @@ export class AdminProductListQueryDto {
 
   @IdField('Brand', { optional: true })
   brandId?: string;
+
+  @EnumField(Gender, 'Gender', { optional: true })
+  gender?: Gender;
 
   @IntField('Page', { optional: true, min: 1 })
   page?: number;

@@ -675,6 +675,24 @@ export const ERRORS = {
     message:
       'Remove the sizes of this product before changing its product type or gender.',
   },
+  PRODUCT_NOT_OWNER: {
+    status: HttpStatus.FORBIDDEN,
+    message: 'You can only change products that your store added.',
+  },
+  PRODUCT_SELLER_NOT_APPROVED: {
+    status: HttpStatus.FORBIDDEN,
+    message:
+      'You can add products once your seller account is approved. Please finish your KYC and wait for the review.',
+  },
+  PRODUCT_WITHOUT_SELLER: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This product does not belong to a seller, so it cannot be changed here.',
+  },
+  DEPARTMENT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This department was not found. Please refresh and try again.',
+  },
 
   // ------------------------------------------------------ product images
   MEDIA_NOT_FOUND: {
@@ -932,6 +950,53 @@ export const ERRORS = {
     status: HttpStatus.BAD_REQUEST,
     message: (p) =>
       `You can save up to ${p.max} UPI IDs. Remove one to add another.`,
+  },
+
+  // ------------------------------------------------- user: cart & wishlist
+  PRODUCT_UNAVAILABLE: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This product is no longer available.',
+  },
+  SIZE_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select a size.',
+  },
+  SIZE_NOT_OF_PRODUCT: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select a size of this product.',
+  },
+  SIZE_OUT_OF_STOCK: {
+    status: HttpStatus.CONFLICT,
+    message: 'This size is out of stock right now.',
+  },
+  QUANTITY_NOT_AVAILABLE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `Only ${p.available} left in stock. Please choose a smaller quantity.`,
+  },
+  QUANTITY_LIMIT: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `You can buy up to ${p.max} units of this item.`,
+  },
+  CART_ITEM_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message:
+      'This item is no longer in your cart. Please refresh and try again.',
+  },
+  CART_FULL: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Your cart can hold up to ${p.max} items. Remove one to add another.`,
+  },
+  WISHLIST_ITEM_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message:
+      'This product is not in your wishlist. Please refresh and try again.',
+  },
+  WISHLIST_FULL: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `Your wishlist can hold up to ${p.max} products. Remove one to add another.`,
   },
 
   // ------------------------------------------------- admin: taxonomy
@@ -1441,6 +1506,21 @@ export const SUCCESS = {
   UPI_ID_UPDATED: 'UPI ID updated.',
   UPI_ID_REMOVED: 'UPI ID removed.',
   DEFAULT_UPI_ID_SET: 'Default UPI ID updated.',
+  CART_LOADED: 'Cart loaded.',
+  CART_COUNT_LOADED: 'Cart count loaded.',
+  CART_ITEM_ADDED: 'Added to cart.',
+  CART_ITEM_UPDATED: 'Quantity updated.',
+  CART_ITEM_REMOVED: 'Removed from cart.',
+  CART_CLEARED: 'Cart cleared.',
+  MOVED_TO_WISHLIST: 'Moved to wishlist.',
+  WISHLIST_LOADED: 'Wishlist loaded.',
+  WISHLIST_PRODUCT_IDS_LOADED: 'Wishlist loaded.',
+  WISHLIST_ADDED: 'Added to wishlist.',
+  WISHLIST_ALREADY_ADDED: 'This product is already in your wishlist.',
+  WISHLIST_REMOVED: 'Removed from wishlist.',
+  MOVED_TO_CART: 'Moved to cart.',
+  PRODUCT_FILTERS_LOADED: 'Filters loaded.',
+  SEARCH_SUGGESTIONS_LOADED: 'Suggestions loaded.',
 
   // admin
   /** Same answer whether or not the admin exists, so the login form never reveals admin accounts. */
@@ -1503,6 +1583,11 @@ export const SUCCESS = {
   CATEGORY_CREATED: (p: MessageParams) => `${p.category} added.`,
   CATEGORY_UPDATED: 'Category updated.',
   CATEGORY_DELETED: 'Category deleted.',
+  DEPARTMENTS_LOADED: 'Departments loaded.',
+  DEPARTMENT_LOADED: 'Department loaded.',
+  DEPARTMENT_CREATED: (p: MessageParams) => `${p.department} added.`,
+  DEPARTMENT_UPDATED: 'Department updated.',
+  DEPARTMENT_DELETED: 'Department deleted.',
   ATTRIBUTE_CREATED: 'Product detail added.',
   ATTRIBUTE_UPDATED: 'Product detail updated.',
   ATTRIBUTE_DELETED: 'Product detail deleted.',

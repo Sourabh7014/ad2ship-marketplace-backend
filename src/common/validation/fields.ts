@@ -464,6 +464,67 @@ export function ObjectField(label: string, opts: FieldOptions = {}) {
 }
 
 /**
+ * A filter list in a query string, always optional: "?brandId=a,b" and "?brandId=a&brandId=b"
+ * both give ["a", "b"]. Items are trimmed; empty ones and repeats are dropped.
+ * - `ids`: UUIDs, lower-cased.
+ * - `values`: one of these, in any case / spacing ("men" → "MEN").
+ * - `maxLength`: free text such as sizes or colours.
+ */
+export function FilterListField(
+  pluralLabel: string,
+  max: number,
+  check: { ids: true } | { values: readonly string[] } | { maxLength: number },
+) {
+  const each =
+    'ids' in check
+      ? (v: string) => v.toLowerCase()
+      : 'values' in check
+        ? (v: string) => toUpperEnumInput({ value: v }) as string
+        : (v: string) => v;
+  const itemRule =
+    'ids' in check
+      ? Matches(UUID_REGEX, {
+          each: true,
+          message: `Some of the selected ${lowerFirst(pluralLabel)} are not valid.`,
+        })
+      : 'values' in check
+        ? IsIn([...check.values], {
+            each: true,
+            message: `Some of the selected ${lowerFirst(pluralLabel)} are not valid.`,
+          })
+        : MaxLength(check.maxLength, {
+            each: true,
+            message: `Each of the ${lowerFirst(pluralLabel)} can be at most ${check.maxLength} characters.`,
+          });
+  return applyDecorators(
+    Transform(({ value }) => {
+      if (value === undefined || value === null || value === '')
+        return undefined;
+      const raw = (Array.isArray(value) ? value : [value])
+        .flatMap((v) =>
+          typeof v === 'string' || typeof v === 'number'
+            ? String(v).split(',')
+            : [v],
+        )
+        .map((v) => (typeof v === 'string' ? v.trim() : v))
+        .filter((v) => v !== '');
+      const list = raw.map((v) => (typeof v === 'string' ? each(v) : v));
+      return list.length ? [...new Set(list)] : undefined;
+    }),
+    IsOptional(),
+    IsArray({ message: `${pluralLabel} must be a list.` }),
+    ArrayMaxSize(max, {
+      message: `You can select up to ${max} ${lowerFirst(pluralLabel)}.`,
+    }),
+    IsString({
+      each: true,
+      message: `Some of the selected ${lowerFirst(pluralLabel)} are not valid.`,
+    }),
+    itemRule,
+  );
+}
+
+/**
  * A list of short texts, e.g. sizes ["S", "M", "L"]. Each item is trimmed.
  * `optional`: the field may be left out; `allowEmpty`: [] is accepted (e.g. to clear a list).
  */

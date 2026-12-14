@@ -417,7 +417,7 @@ export class SellerKycService {
         : SELLER_EDITABLE_STATUSES,
     );
 
-    // Only files this seller uploaded; type and size are read from disk, never trusted from the client.
+    // Only files this seller uploaded; type and size come from the stored file, never from the client.
     const file = await this.storage.inspectOwnedKycFile(
       seller.id.toString(),
       dto.fileKey,

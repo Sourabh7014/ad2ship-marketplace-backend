@@ -123,7 +123,6 @@ const JEANS_PACK: Pick<DemoProduct, 'packageWeightGrams' | 'packageCm'> = {
   packageCm: [36, 28, 5],
 };
 
-const SAREE_CARE = 'Dry clean only';
 const SHIRT_CARE = 'Machine wash cold with similar colours; do not bleach';
 const JEANS_CARE = 'Machine wash cold, inside out; dry in shade';
 
@@ -498,7 +497,8 @@ export const DEMO_SELLERS: DemoSeller[] = [
       },
       {
         styleCode: 'MC-TOT-BLU',
-        title: 'Malabar Carry Women Royal Blue Canvas Tote with Tan Leather Trim',
+        title:
+          'Malabar Carry Women Royal Blue Canvas Tote with Tan Leather Trim',
         description:
           'A roomy royal blue canvas tote trimmed in tan leather, with rolled top handles and a detachable shoulder strap. Fits a laptop, a water bottle and more.',
         category: 'handbags',
@@ -529,7 +529,8 @@ export const DEMO_SELLERS: DemoSeller[] = [
       },
       {
         styleCode: 'MC-SLG-FLR',
-        title: 'Malabar Carry Women Black Floral Print Sling Bag with Chain Strap',
+        title:
+          'Malabar Carry Women Black Floral Print Sling Bag with Chain Strap',
         description:
           'A compact black sling bag in a tropical floral print, with a push-lock flap and a slim chain strap. Just right for evenings out.',
         category: 'handbags',
@@ -599,7 +600,8 @@ export const DEMO_SELLERS: DemoSeller[] = [
       },
       {
         styleCode: 'KC-STR-BGE',
-        title: 'Kora Craft Women Beige Straw Round Tote Bag with Leather Handles',
+        title:
+          'Kora Craft Women Beige Straw Round Tote Bag with Leather Handles',
         description:
           'A big round tote woven from natural straw, with tan leather handles. Carries a beach towel, a book and the day’s shopping.',
         category: 'handbags',
@@ -627,7 +629,8 @@ export const DEMO_SELLERS: DemoSeller[] = [
       },
       {
         styleCode: 'KC-RTN-WHT',
-        title: 'Kora Craft Women White Rattan Round Sling Bag with Embroidered Motif',
+        title:
+          'Kora Craft Women White Rattan Round Sling Bag with Embroidered Motif',
         description:
           'A white round rattan sling with a colourful embroidered centre motif and a slim leather strap. A happy boho accent for summer outfits.',
         category: 'handbags',
@@ -878,7 +881,8 @@ export const DEMO_SELLERS: DemoSeller[] = [
       },
       {
         styleCode: 'KS-PTN-MST',
-        title: 'Kaveri Silks Women Mustard Paithani Silk Saree with Floral Border',
+        title:
+          'Kaveri Silks Women Mustard Paithani Silk Saree with Floral Border',
         description:
           'A sunny mustard saree with red woven butas and a broad red floral border. A cheerful pick for haldi and festive mornings.',
         category: 'sarees',

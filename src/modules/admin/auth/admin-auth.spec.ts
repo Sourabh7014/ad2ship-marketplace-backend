@@ -6,6 +6,7 @@ import { OtpChannel, OtpPurpose, UserStatus } from '@prisma/client';
 import type { PrismaService } from '@/database/prisma.service';
 import { OtpSender } from '@/modules/user/auth/otp-sender.service';
 import { UserOtpService } from '@/modules/user/auth/otp.service';
+import { ALL_ADMIN_PERMISSIONS } from '../admin-permissions';
 import { AdminAuthService, parseAdminIdentifier } from './admin-auth.module';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -150,11 +151,35 @@ describe('admin verify-otp', () => {
       }),
     });
     expect(res.token).toBe('signed-token');
-    expect(res.admin).toMatchObject({
-      id: ADMIN_ID,
-      role: 'SUPER_ADMIN',
-      permissions: ['catalog.qc'],
+    expect(res.admin).toMatchObject({ id: ADMIN_ID, role: 'SUPER_ADMIN' });
+  });
+
+  it('gives SUPER_ADMIN every admin permission, even ones its DB role lacks', async () => {
+    // The row's role only has catalog.qc, as in a database not re-seeded after new codes.
+    const { service } = setup();
+    const res = await service.verifyOtp({
+      identifier: 'admin@ad2ship.com',
+      otp: '123456',
     });
+    expect([...res.admin.permissions].sort()).toEqual(
+      [...ALL_ADMIN_PERMISSIONS].sort(),
+    );
+  });
+
+  it('gives any other role only the permissions stored for it', async () => {
+    const { service } = setup(
+      adminRow({
+        role: {
+          code: 'CATALOG_QC',
+          permissions: [{ permission: { code: 'catalog.qc' } }],
+        },
+      }),
+    );
+    const res = await service.verifyOtp({
+      identifier: 'admin@ad2ship.com',
+      otp: '123456',
+    });
+    expect(res.admin.permissions).toEqual(['catalog.qc']);
   });
 
   it('stores the session by token hash (never the token) with a unique jti', async () => {

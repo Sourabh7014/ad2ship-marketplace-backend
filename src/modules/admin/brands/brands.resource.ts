@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { ApprovalStatus, VerificationStatus } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -18,6 +19,7 @@ export class AdminBrandResource extends BaseResource {
   @Expose()
   description: string | null;
 
+  @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'] })
   @Expose()
   @Transform(({ obj }) => (obj.isActive ? 'ACTIVE' : 'INACTIVE'))
   status: 'ACTIVE' | 'INACTIVE';
@@ -26,6 +28,7 @@ export class AdminBrandResource extends BaseResource {
   isActive: boolean;
 
   /** MARKETPLACE: any approved seller may sell it. PRIVATE_LABEL: only `ownerSeller`. */
+  @ApiProperty({ enum: ['MARKETPLACE', 'PRIVATE_LABEL'] })
   @Expose()
   @Transform(({ obj }) => (obj.ownerSellerId ? 'PRIVATE_LABEL' : 'MARKETPLACE'))
   type: 'MARKETPLACE' | 'PRIVATE_LABEL';
@@ -36,6 +39,7 @@ export class AdminBrandResource extends BaseResource {
   )
   ownerSeller: AdminSellerRefResource | null;
 
+  @ApiProperty({ enum: VerificationStatus })
   @Expose()
   verificationStatus: VerificationStatus;
 
@@ -65,6 +69,7 @@ export class AdminBrandSellerAccessResource extends BaseResource {
   @Type(() => AdminSellerRefResource)
   seller: AdminSellerRefResource;
 
+  @ApiProperty({ enum: ApprovalStatus })
   @Expose()
   approvalStatus: ApprovalStatus;
 

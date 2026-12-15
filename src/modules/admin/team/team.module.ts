@@ -1,3 +1,4 @@
+import { IdResource } from '@/common/resources/id.resource';
 import {
   Body,
   Controller,
@@ -11,6 +12,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiProperty, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserStatus } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
@@ -18,6 +20,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { USER_STATUS_LABEL } from '@/common/messages/labels';
 import { BaseResource } from '@/common/resources/base.resource';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { AdminAuthModule } from '../auth/admin-auth.module';
@@ -100,6 +103,7 @@ export class AdminTeamMemberResource extends BaseResource {
   @Expose()
   countryCode: string;
 
+  @ApiProperty({ enum: UserStatus })
   @Expose()
   status: UserStatus;
 
@@ -148,12 +152,15 @@ export class AdminTeamMemberDetailResource extends AdminTeamMemberResource {
 // ------------------------------------------------------------- controllers
 
 /** The admin team. Every route needs admin.manage. */
+@ApiTags('Admin / Team')
 @Controller('admins')
 @AdminAccess(ADMIN_PERMISSION.ADMIN_MANAGE)
 export class AdminTeamController {
   constructor(private readonly team: AdminTeamService) {}
 
   /** ?q &status &roleId &page &limit — `data.admins`. */
+  @ApiOperation({ summary: 'List admin accounts' })
+  @ApiResult(AdminTeamMemberResource, { page: 'admins' })
   @Get()
   @SuccessMessage('ADMINS_LOADED')
   async list(@Query() query: AdminListQueryDto) {
@@ -163,6 +170,8 @@ export class AdminTeamController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Get admin account details' })
+  @ApiResult(AdminTeamMemberDetailResource)
   @Get(':id')
   @SuccessMessage('ADMIN_LOADED')
   async detail(@Param('id') id: string) {
@@ -173,6 +182,8 @@ export class AdminTeamController {
   }
 
   /** { name, email, mobile?, roleId } — they log in by OTP; there is no password. */
+  @ApiOperation({ summary: 'Create an admin account' })
+  @ApiResult(AdminTeamMemberDetailResource)
   @Post()
   @SuccessMessage('ADMIN_CREATED')
   async create(
@@ -186,6 +197,8 @@ export class AdminTeamController {
   }
 
   /** { name?, email?, mobile?, roleId? } */
+  @ApiOperation({ summary: 'Update an admin account' })
+  @ApiResult(AdminTeamMemberDetailResource)
   @Patch(':id')
   @SuccessMessage('ADMIN_UPDATED')
   async update(
@@ -200,6 +213,8 @@ export class AdminTeamController {
   }
 
   /** { reason? } — logs them out everywhere. */
+  @ApiOperation({ summary: 'Deactivate an admin' })
+  @ApiResult(AdminTeamMemberDetailResource)
   @Post(':id/deactivate')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('ADMIN_DEACTIVATED')
@@ -215,6 +230,8 @@ export class AdminTeamController {
   }
 
   /** { reason? } */
+  @ApiOperation({ summary: 'Activate an admin' })
+  @ApiResult(AdminTeamMemberDetailResource)
   @Post(':id/activate')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('ADMIN_ACTIVATED')
@@ -231,12 +248,15 @@ export class AdminTeamController {
 }
 
 /** Roles and the permission list. Every route needs admin.manage. */
+@ApiTags('Admin / Roles')
 @Controller()
 @AdminAccess(ADMIN_PERMISSION.ADMIN_MANAGE)
 export class AdminRolesController {
   constructor(private readonly team: AdminTeamService) {}
 
   /** Every permission code with what it allows, in `data.permissions`. */
+  @ApiOperation({ summary: 'List available permissions' })
+  @ApiResult(AdminPermissionResource, { list: true, key: 'permissions' })
   @Get('permissions')
   @SuccessMessage('PERMISSIONS_LOADED')
   async permissions() {
@@ -247,6 +267,8 @@ export class AdminRolesController {
   }
 
   /** Built-in roles first, in `data.roles`. */
+  @ApiOperation({ summary: 'List admin roles' })
+  @ApiResult(AdminRoleResource, { list: true, key: 'roles' })
   @Get('roles')
   @SuccessMessage('ROLES_LOADED')
   async roles() {
@@ -257,6 +279,8 @@ export class AdminRolesController {
   }
 
   /** { code, name, description?, permissions: string[] } */
+  @ApiOperation({ summary: 'Create a role' })
+  @ApiResult(AdminRoleResource)
   @Post('roles')
   @SuccessMessage('ROLE_CREATED')
   async createRole(
@@ -268,6 +292,8 @@ export class AdminRolesController {
   }
 
   /** { name?, description?, permissions? } — custom roles only. */
+  @ApiOperation({ summary: 'Update a role' })
+  @ApiResult(AdminRoleResource)
   @Patch('roles/:id')
   @SuccessMessage('ROLE_UPDATED')
   async updateRole(
@@ -279,6 +305,8 @@ export class AdminRolesController {
     return ResponseBuilder.success(AdminRoleResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Delete a role' })
+  @ApiResult(IdResource)
   @Delete('roles/:id')
   @SuccessMessage('ROLE_DELETED')
   async deleteRole(

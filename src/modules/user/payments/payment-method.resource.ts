@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { CardNetwork, CardType, PaymentGateway } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -10,12 +11,15 @@ export class SavedCardResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: PaymentGateway })
   @Expose()
   gateway: PaymentGateway;
 
+  @ApiProperty({ enum: CardNetwork })
   @Expose()
   network: CardNetwork;
 
+  @ApiProperty({ enum: CardType, nullable: true })
   @Expose()
   cardType: CardType | null;
 

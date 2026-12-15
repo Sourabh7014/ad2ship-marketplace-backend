@@ -8,9 +8,11 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiResult } from '@/common/swagger/api-result';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { SellerAuthService, SellerSession } from './auth.service';
 import {
@@ -34,16 +36,21 @@ const sessionResponse = ({ token, member }: SellerSession) =>
     .with('auth_token', token)
     .build();
 
+@ApiTags('Seller / Auth')
 @Controller('auth')
 export class SellerAuthController {
   constructor(private readonly authService: SellerAuthService) {}
 
+  @ApiOperation({ summary: 'Register a seller and sign in' })
+  @ApiResult(SellerAuthResource, { token: true })
   @Post('register')
   @SuccessMessage('SELLER_REGISTERED')
   async register(@Body() dto: SellerRegisterDto) {
     return sessionResponse(await this.authService.register(dto));
   }
 
+  @ApiOperation({ summary: 'Sign in with email and password' })
+  @ApiResult(SellerAuthResource, { token: true })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('LOGGED_IN')
@@ -51,6 +58,9 @@ export class SellerAuthController {
     return sessionResponse(await this.authService.login(dto));
   }
 
+  @ApiOperation({ summary: 'Get the signed-in seller' })
+  @ApiResult(SellerMeResource)
+  @ApiBearerAuth('seller')
   @UseGuards(SellerJwtAuthGuard)
   @Get('me')
   @SuccessMessage('ACCOUNT_LOADED')
@@ -59,6 +69,9 @@ export class SellerAuthController {
     return ResponseBuilder.success(SellerMeResource.transform(me));
   }
 
+  @ApiOperation({ summary: 'Edit the signed-in seller' })
+  @ApiResult(SellerMeResource)
+  @ApiBearerAuth('seller')
   @UseGuards(SellerJwtAuthGuard)
   @Patch('me')
   @SuccessMessage('ACCOUNT_UPDATED')
@@ -70,6 +83,9 @@ export class SellerAuthController {
     return ResponseBuilder.success(SellerMeResource.transform(me));
   }
 
+  @ApiOperation({ summary: 'Change the password' })
+  @ApiResult(null)
+  @ApiBearerAuth('seller')
   @UseGuards(SellerJwtAuthGuard)
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
@@ -83,6 +99,9 @@ export class SellerAuthController {
   }
 
   /** Answers 200 either way; data.valid tells whether the password matched. */
+  @ApiOperation({ summary: 'Check the current password' })
+  @ApiResult(PasswordCheckResource)
+  @ApiBearerAuth('seller')
   @UseGuards(SellerJwtAuthGuard)
   @Post('check-old-password')
   @HttpCode(HttpStatus.OK)

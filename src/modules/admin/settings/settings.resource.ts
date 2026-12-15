@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { CommissionScope, StatutoryRateCode } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -28,6 +29,7 @@ export class CommissionRuleResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: CommissionScope })
   @Expose()
   scope: CommissionScope;
 
@@ -83,6 +85,7 @@ export class CommissionRuleResource extends BaseResource {
   @Expose()
   effectiveTo: Date | null;
 
+  @ApiProperty({ enum: ['ACTIVE', 'UPCOMING', 'ENDED'] })
   @Expose()
   @Transform(({ obj }) => ruleState(obj.effectiveFrom, obj.effectiveTo))
   state: 'ACTIVE' | 'UPCOMING' | 'ENDED';
@@ -118,6 +121,7 @@ export class TaxRuleResource extends BaseResource {
   @Expose()
   effectiveTo: Date | null;
 
+  @ApiProperty({ enum: ['ACTIVE', 'UPCOMING', 'ENDED'] })
   @Expose()
   @Transform(({ obj }) =>
     ruleState(obj.effectiveFrom, obj.effectiveTo, new Date(), true),
@@ -135,6 +139,7 @@ export class StatutoryRateResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: StatutoryRateCode })
   @Expose()
   code: StatutoryRateCode;
 
@@ -152,6 +157,7 @@ export class StatutoryRateResource extends BaseResource {
   @Expose()
   effectiveTo: Date | null;
 
+  @ApiProperty({ enum: ['ACTIVE', 'UPCOMING', 'ENDED'] })
   @Expose()
   @Transform(({ obj }) =>
     ruleState(obj.effectiveFrom, obj.effectiveTo, new Date(), true),

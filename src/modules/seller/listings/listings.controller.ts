@@ -10,10 +10,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { IdResource } from '@/common/resources/id.resource';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CATALOG_MANAGE, SellerAccess, sellerActor } from '../seller-access';
@@ -27,12 +29,15 @@ import { ListingResource } from './listings.resource';
 import { ListingsService } from './listings.service';
 
 /** The seller's price for each size (a size can be on its own product or another seller's live product). */
+@ApiTags('Seller / Listings')
 @Controller('listings')
 @SellerAccess(CATALOG_MANAGE)
 export class SellerListingsController {
   constructor(private readonly listings: ListingsService) {}
 
   /** ?status &productId &productVariantId &q &page &limit — `data.listings` with paging. */
+  @ApiOperation({ summary: 'List offers' })
+  @ApiResult(ListingResource, { page: 'listings' })
   @Get()
   @SuccessMessage('LISTINGS_LOADED')
   async list(
@@ -46,6 +51,8 @@ export class SellerListingsController {
   }
 
   /** Always answers with a list (one item for a single listing). */
+  @ApiOperation({ summary: 'Create listings for one or more sizes' })
+  @ApiResult(ListingResource, { list: true })
   @Post()
   async create(
     @CurrentUser() user: AuthenticatedSellerUser,
@@ -58,6 +65,8 @@ export class SellerListingsController {
     return ResponseBuilder.success(ListingResource.collection(data), message);
   }
 
+  @ApiOperation({ summary: 'Update SKU or price' })
+  @ApiResult(ListingResource)
   @Patch(':id')
   @SuccessMessage('LISTING_UPDATED')
   async update(
@@ -70,6 +79,8 @@ export class SellerListingsController {
   }
 
   /** { status: "ACTIVE" | "PAUSED" } */
+  @ApiOperation({ summary: 'Activate or pause a listing' })
+  @ApiResult(ListingResource)
   @Post(':id/status')
   @HttpCode(HttpStatus.OK)
   async setStatus(
@@ -85,6 +96,8 @@ export class SellerListingsController {
     return ResponseBuilder.success(ListingResource.transform(data), message);
   }
 
+  @ApiOperation({ summary: 'Archive a listing' })
+  @ApiResult(IdResource)
   @Delete(':id')
   @SuccessMessage('LISTING_DELETED')
   async remove(

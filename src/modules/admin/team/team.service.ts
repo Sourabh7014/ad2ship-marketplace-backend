@@ -8,6 +8,7 @@ import { AppError } from '@/common/messages/app-error';
 import { USER_STATUS_LABEL, listToText } from '@/common/messages/labels';
 import { paginate } from '@/common/utils/paginate';
 import { cleanName } from '@/modules/seller/products/catalog-rules';
+import { SUPER_ADMIN_ROLE } from '../admin-permissions';
 import { AdminAuditService } from '../audit/admin-audit.service';
 import {
   AdminListQueryDto,
@@ -18,7 +19,7 @@ import {
   UpdateRoleDto,
 } from './dto';
 
-export const SUPER_ADMIN_ROLE = 'SUPER_ADMIN';
+export { SUPER_ADMIN_ROLE };
 const ROLE_CODE_REGEX = /^[A-Z][A-Z0-9_]{1,59}$/;
 
 const roleWithPermissions = {

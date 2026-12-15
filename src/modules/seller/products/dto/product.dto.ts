@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Gender } from '@prisma/client';
 import { Matches } from 'class-validator';
 import {
@@ -60,6 +61,7 @@ export class CreateProductDto {
 
   /** Shared by the other colours of this design ("More colours"). */
   @CodeField('Style group code', 60, { optional: true })
+  @ApiPropertyOptional({ pattern: STYLE_GROUP_REGEX.source })
   @Matches(STYLE_GROUP_REGEX, { message: STYLE_GROUP_MESSAGE })
   styleGroupCode?: string;
 
@@ -68,6 +70,7 @@ export class CreateProductDto {
   brandStyleCode?: string;
 
   @CodeField('Country of origin', 2, { optional: true })
+  @ApiPropertyOptional({ pattern: COUNTRY_CODE_REGEX.source })
   @Matches(COUNTRY_CODE_REGEX, { message: COUNTRY_MESSAGE })
   countryOfOrigin?: string;
 
@@ -152,6 +155,7 @@ export class UpdateProductDto {
   sizeChartId?: string | null;
 
   @CodeField('Style group code', 60, { optional: true })
+  @ApiPropertyOptional({ pattern: STYLE_GROUP_REGEX.source })
   @Matches(STYLE_GROUP_REGEX, { message: STYLE_GROUP_MESSAGE })
   styleGroupCode?: string | null;
 
@@ -159,6 +163,7 @@ export class UpdateProductDto {
   brandStyleCode?: string | null;
 
   @CodeField('Country of origin', 2, { optional: true })
+  @ApiPropertyOptional({ pattern: COUNTRY_CODE_REGEX.source })
   @Matches(COUNTRY_CODE_REGEX, { message: COUNTRY_MESSAGE })
   countryOfOrigin?: string;
 

@@ -12,6 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import {
   PermissionsGuard,
@@ -19,10 +20,12 @@ import {
 } from '@/common/auth/permissions.guard';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiFileResponse, ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { SellerProductsModule } from '@/modules/seller/products/products.module';
 import { TaxonomyModule } from '@/modules/seller/taxonomy/taxonomy.module';
+import { ADMIN_PERMISSION } from '../admin-permissions';
 import { AdminAuditModule } from '../audit/audit.module';
 import { AdminAuthModule } from '../auth/admin-auth.module';
 import { AdminJwtAuthGuard } from '../auth/admin-jwt.strategy';
@@ -53,8 +56,9 @@ import {
  */
 const CatalogQcAccess = () =>
   applyDecorators(
+    ApiBearerAuth('admin'),
     UseGuards(AdminJwtAuthGuard, PermissionsGuard),
-    RequirePermissions('catalog.qc'),
+    RequirePermissions(ADMIN_PERMISSION.CATALOG_QC),
   );
 
 const adminContext = (admin: AuthenticatedAdminUser): AdminContext => ({
@@ -62,12 +66,15 @@ const adminContext = (admin: AuthenticatedAdminUser): AdminContext => ({
 });
 
 /** Sellers' products, read-only: sellers make them ACTIVE / DRAFT themselves, no approval. */
+@ApiTags('Admin / Catalog Products')
 @Controller('catalog/products')
 @CatalogQcAccess()
 export class AdminCatalogProductsController {
   constructor(private readonly products: CatalogProductsService) {}
 
   /** ?status (DRAFT / ACTIVE) &q &sellerId &categoryId &brandId &gender &page &limit — `data.products`. */
+  @ApiOperation({ summary: 'List catalog products for review' })
+  @ApiResult(AdminProductListItemResource, { page: 'products' })
   @Get()
   @SuccessMessage('PRODUCTS_LOADED')
   async list(@Query() query: AdminProductListQueryDto) {
@@ -81,6 +88,8 @@ export class AdminCatalogProductsController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Get a product and its publication checks' })
+  @ApiResult(AdminProductDetailResource)
   @Get(':id')
   @SuccessMessage('PRODUCT_LOADED')
   async detail(@Param('id') id: string) {
@@ -90,6 +99,8 @@ export class AdminCatalogProductsController {
     );
   }
 
+  @ApiOperation({ summary: 'Download a product image' })
+  @ApiFileResponse()
   @Get(':id/media/:mediaId/file')
   @Header('Cache-Control', 'private, no-store')
   mediaFile(@Param('id') id: string, @Param('mediaId') mediaId: string) {
@@ -98,12 +109,15 @@ export class AdminCatalogProductsController {
 }
 
 /** Brand access, new brand and new category requests from sellers. */
+@ApiTags('Admin / Catalog Requests')
 @Controller('catalog')
 @CatalogQcAccess()
 export class AdminCatalogRequestsController {
   constructor(private readonly requests: CatalogRequestsService) {}
 
   /** ?status (default PENDING) &sellerId &brandId &page &limit — `data.requests`. */
+  @ApiOperation({ summary: 'List seller brand access requests' })
+  @ApiResult(AdminBrandAccessResource, { page: 'requests' })
   @Get('brand-access')
   @SuccessMessage('BRAND_ACCESS_LIST_LOADED')
   async brandAccess(@Query() query: CatalogRequestListQueryDto) {
@@ -118,6 +132,8 @@ export class AdminCatalogRequestsController {
   }
 
   /** { status: APPROVED | REJECTED, reason?, validUntil? } */
+  @ApiOperation({ summary: 'Approve or reject brand access' })
+  @ApiResult(AdminBrandAccessResource)
   @Post('brand-access/:id/decision')
   @HttpCode(HttpStatus.OK)
   async decideBrandAccess(
@@ -139,6 +155,8 @@ export class AdminCatalogRequestsController {
   /**
    * { reason } — take back an APPROVED access; the seller's live listings of the brand are paused.
    */
+  @ApiOperation({ summary: 'Revoke brand access and pause listings' })
+  @ApiResult(AdminBrandAccessResource)
   @Post('brand-access/:id/revoke')
   @HttpCode(HttpStatus.OK)
   async revokeBrandAccess(
@@ -157,6 +175,8 @@ export class AdminCatalogRequestsController {
     );
   }
 
+  @ApiOperation({ summary: 'Download brand authorisation proof' })
+  @ApiFileResponse(true)
   @Get('brand-access/:id/documents/:documentId/file')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -171,6 +191,8 @@ export class AdminCatalogRequestsController {
   }
 
   /** ?status (default PENDING) &sellerId &page &limit — `data.requests`. */
+  @ApiOperation({ summary: 'List new brand requests' })
+  @ApiResult(AdminBrandRequestResource, { page: 'requests' })
   @Get('brand-requests')
   @SuccessMessage('BRAND_REQUESTS_LOADED')
   async brandRequests(@Query() query: CatalogRequestListQueryDto) {
@@ -184,6 +206,8 @@ export class AdminCatalogRequestsController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Download evidence for a new brand' })
+  @ApiFileResponse(true)
   @Get('brand-requests/:id/evidence')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -192,6 +216,8 @@ export class AdminCatalogRequestsController {
   }
 
   /** { status, reason?, brandName?, brandId?, privateLabel? } */
+  @ApiOperation({ summary: 'Approve or reject a new brand' })
+  @ApiResult(AdminBrandRequestResource)
   @Post('brand-requests/:id/decision')
   @HttpCode(HttpStatus.OK)
   async decideBrandRequest(
@@ -211,6 +237,8 @@ export class AdminCatalogRequestsController {
   }
 
   /** ?status (default PENDING) &sellerId &page &limit — `data.requests`. */
+  @ApiOperation({ summary: 'List category requests' })
+  @ApiResult(AdminCategoryRequestResource, { page: 'requests' })
   @Get('category-requests')
   @SuccessMessage('CATEGORY_REQUESTS_LOADED')
   async categoryRequests(@Query() query: CatalogRequestListQueryDto) {
@@ -228,6 +256,8 @@ export class AdminCatalogRequestsController {
    * { status, reason?, createCategory? (default true), categoryName?, parentId? } — approving
    * adds the category to the tree unless createCategory is false.
    */
+  @ApiOperation({ summary: 'Approve or reject a new category' })
+  @ApiResult(AdminCategoryRequestResource)
   @Post('category-requests/:id/decision')
   @HttpCode(HttpStatus.OK)
   async decideCategoryRequest(

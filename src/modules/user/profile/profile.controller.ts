@@ -14,11 +14,18 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor, NoFilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { UploadedFileLike } from '@/common/storage/file-type';
 import { MAX_PROFILE_PHOTO_BYTES } from '@/common/storage/profile-photo-storage.service';
+import {
+  ApiFileResponse,
+  ApiFileUpload,
+  ApiForm,
+  ApiResult,
+} from '@/common/swagger/api-result';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { UserJwtAuthGuard } from '../auth/guards/user-jwt-auth.guard';
 import { DeleteAccountDto } from './dto/delete-account.dto';
@@ -37,6 +44,8 @@ const customerId = (c: AuthenticatedCustomer) => c.id;
  * Verifying the email and changing the mobile number go through the one OTP API:
  * POST auth/send-otp and auth/verify-otp with method EMAIL, MOBILE or NEW_MOBILE.
  */
+@ApiTags('User / Profile')
+@ApiBearerAuth('user')
 @UseGuards(UserJwtAuthGuard)
 @Controller()
 export class UserProfileController {
@@ -44,6 +53,8 @@ export class UserProfileController {
 
   // ------------------------------------------------------------- profile/me
 
+  @ApiOperation({ summary: 'Get the customer profile' })
+  @ApiResult(CustomerProfileResource)
   @Get('profile/me')
   @SuccessMessage('PROFILE_LOADED')
   getMe(@CurrentUser() customer: AuthenticatedCustomer) {
@@ -51,6 +62,9 @@ export class UserProfileController {
   }
 
   /** Name, email, gender, date of birth, alternate number. The mobile number changes only through the OTP API. */
+  @ApiOperation({ summary: 'Edit profile fields' })
+  @ApiForm()
+  @ApiResult(CustomerProfileResource)
   @Patch('profile/me')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('PROFILE_UPDATED')
@@ -62,6 +76,9 @@ export class UserProfileController {
   }
 
   /** multipart/form-data, field "file": JPG, PNG or WEBP up to 5 MB. Replaces the current photo. */
+  @ApiOperation({ summary: 'Replace the profile photo' })
+  @ApiFileUpload()
+  @ApiResult(CustomerProfileResource)
   @Post('profile/me/photo')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('PHOTO_UPDATED')
@@ -79,6 +96,8 @@ export class UserProfileController {
   }
 
   /** The photo itself — `photoUrl` in the profile points here. `private` keeps it out of shared caches. */
+  @ApiOperation({ summary: 'Download the profile photo' })
+  @ApiFileResponse()
   @Get('profile/me/photo')
   @Header('Cache-Control', 'private, max-age=86400')
   photo(@CurrentUser() customer: AuthenticatedCustomer) {
@@ -87,12 +106,17 @@ export class UserProfileController {
 
   // ------------------------------------------- older routes, kept for app builds
 
+  @ApiOperation({ summary: 'Get profile via the legacy route' })
+  @ApiResult(CustomerProfileResource)
   @Get('profile')
   @SuccessMessage('PROFILE_LOADED')
   getProfile(@CurrentUser() customer: AuthenticatedCustomer) {
     return this.loadProfile(customer);
   }
 
+  @ApiOperation({ summary: 'Update profile via POST' })
+  @ApiForm()
+  @ApiResult(CustomerProfileResource)
   @Post('profile')
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)
@@ -104,6 +128,9 @@ export class UserProfileController {
     return this.saveProfile(customer, dto);
   }
 
+  @ApiOperation({ summary: 'Update profile via PATCH' })
+  @ApiForm()
+  @ApiResult(CustomerProfileResource)
   @Patch('profile')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('PROFILE_UPDATED')
@@ -114,6 +141,9 @@ export class UserProfileController {
     return this.saveProfile(customer, dto);
   }
 
+  @ApiOperation({ summary: 'Update profile via PUT' })
+  @ApiForm()
+  @ApiResult(CustomerProfileResource)
   @Put('profile')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('PROFILE_UPDATED')
@@ -124,6 +154,9 @@ export class UserProfileController {
     return this.saveProfile(customer, dto);
   }
 
+  @ApiOperation({ summary: 'Close the account via the profile route' })
+  @ApiForm()
+  @ApiResult(DeletedAccountResource)
   @Delete('profile')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('CUSTOMER_ACCOUNT_DELETED')
@@ -134,6 +167,9 @@ export class UserProfileController {
     return this.closeAccount(customer, dto);
   }
 
+  @ApiOperation({ summary: 'Close the customer account' })
+  @ApiForm()
+  @ApiResult(DeletedAccountResource)
   @Delete('account')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('CUSTOMER_ACCOUNT_DELETED')

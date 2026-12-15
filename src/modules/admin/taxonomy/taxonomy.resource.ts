@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { CategoryLevel, Gender } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -25,6 +26,7 @@ export class AdminCategoryResource extends BaseResource {
   path: string;
 
   /** MASTER, SUB or ARTICLE_TYPE (products are created in ARTICLE_TYPE). */
+  @ApiProperty({ enum: CategoryLevel })
   @Expose()
   level: CategoryLevel;
 
@@ -136,6 +138,7 @@ export class AdminCategorySizeGroupResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: Gender, nullable: true })
   @Expose()
   gender: Gender | null;
 

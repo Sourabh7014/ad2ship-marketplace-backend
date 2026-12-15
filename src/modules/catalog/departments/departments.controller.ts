@@ -12,15 +12,14 @@ import {
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
-  ApiCreatedResponse,
   ApiNotFoundResponse,
-  ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
 import { IdResource } from '@/common/resources/id.resource';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { ADMIN_PERMISSION } from '@/modules/admin/admin-access';
@@ -48,10 +47,13 @@ const TAXONOMY_ADMIN = { ADMIN: ADMIN_PERMISSION.TAXONOMY_MANAGE };
 export class CatalogDepartmentsController {
   constructor(private readonly departments: DepartmentCatalogService) {}
 
+  @ApiResult(CatalogCategoryResource, {
+    page: 'departments',
+    description: '`data.departments` with paging in `meta`.',
+  })
   @Get()
   @Public()
   @ApiOperation({ summary: 'Active departments (no token)' })
-  @ApiOkResponse({ description: '`data.departments` with paging in `meta`.' })
   @SuccessMessage('DEPARTMENTS_LOADED')
   async list(@Query() query: DepartmentListQueryDto) {
     const { data, meta } = await this.departments.list(query);
@@ -64,10 +66,10 @@ export class CatalogDepartmentsController {
       .build();
   }
 
+  @ApiResult(CatalogCategoryDetailResource, { description: 'The department.' })
   @Get(':id')
   @Public()
   @ApiOperation({ summary: 'A department with its sub-categories' })
-  @ApiOkResponse({ description: 'The department.' })
   @ApiNotFoundResponse({ description: 'Missing, off, or not a department.' })
   @SuccessMessage('DEPARTMENT_LOADED')
   async detail(@Param('id') id: string) {
@@ -77,10 +79,12 @@ export class CatalogDepartmentsController {
     );
   }
 
+  @ApiResult(AdminCategoryDetailResource, {
+    description: 'The new department.',
+  })
   @Post()
   @Roles(TAXONOMY_ADMIN)
   @ApiOperation({ summary: 'Add a department (admin)' })
-  @ApiCreatedResponse({ description: 'The new department.' })
   @ApiBadRequestResponse({ description: 'Invalid details.' })
   @ApiConflictResponse({ description: 'Name or web name already used.' })
   async create(
@@ -94,13 +98,15 @@ export class CatalogDepartmentsController {
     );
   }
 
+  @ApiResult(AdminCategoryDetailResource, {
+    description: 'The department after the change.',
+  })
   @Patch(':id')
   @Roles(TAXONOMY_ADMIN)
   @ApiOperation({
     summary: 'Change a department (admin)',
     description: 'isActive false hides it and everything below it.',
   })
-  @ApiOkResponse({ description: 'The department after the change.' })
   @ApiNotFoundResponse({ description: 'Missing, or not a department.' })
   @ApiConflictResponse({ description: 'Name or web name already used.' })
   @SuccessMessage('DEPARTMENT_UPDATED')
@@ -117,6 +123,7 @@ export class CatalogDepartmentsController {
     return ResponseBuilder.success(AdminCategoryDetailResource.transform(row));
   }
 
+  @ApiResult(IdResource, { description: '`data.id`' })
   @Delete(':id')
   @Roles(TAXONOMY_ADMIN)
   @ApiOperation({
@@ -124,7 +131,6 @@ export class CatalogDepartmentsController {
     description:
       'Refused (409) while it has sub-categories or anything else uses it: turn it off instead.',
   })
-  @ApiOkResponse({ description: '`data.id`' })
   @ApiNotFoundResponse({ description: 'Missing, or not a department.' })
   @ApiConflictResponse({ description: 'Still in use.' })
   @SuccessMessage('DEPARTMENT_DELETED')

@@ -1,3 +1,4 @@
+import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import {
   CatalogStatus,
   Gender,
@@ -46,6 +47,7 @@ export class ProductMediaResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: MediaType })
   @Expose()
   mediaType: MediaType;
 
@@ -116,6 +118,7 @@ export class ListingSummaryResource extends BaseResource {
   @Expose()
   sellingPrice: number;
 
+  @ApiProperty({ enum: ListingStatus })
   @Expose()
   listingStatus: ListingStatus;
 
@@ -162,6 +165,7 @@ export class SizeChartResource extends BaseResource {
   @Expose()
   name: string;
 
+  @ApiProperty({ enum: MeasurementUnit })
   @Expose()
   unit: MeasurementUnit;
 
@@ -171,6 +175,11 @@ export class SizeChartResource extends BaseResource {
 
   /** [{ "size": "M", "chest": 40, "length": 28 }] */
   @Expose()
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    example: [{ size: 'M', chest: 40, length: 28 }],
+  })
   measurements: unknown;
 
   /** A platform chart (read-only for sellers). */
@@ -201,6 +210,7 @@ export class ProductListItemResource extends BaseResource {
   @Type(() => RefResource)
   category: RefResource;
 
+  @ApiProperty({ enum: Gender })
   @Expose()
   gender: Gender;
 
@@ -218,6 +228,7 @@ export class ProductListItemResource extends BaseResource {
   brandStyleCode: string | null;
 
   /** DRAFT or ACTIVE (old QC states are shown as DRAFT). */
+  @ApiProperty({ enum: CatalogStatus })
   @Expose()
   @Transform(({ obj }) => sellerStatus(obj.catalogStatus as CatalogStatus))
   catalogStatus: CatalogStatus;
@@ -246,6 +257,7 @@ export class ProductListItemResource extends BaseResource {
 }
 
 /** GET /seller/products/:id — media, sizes and this seller's listings. */
+@ApiSchema({ name: 'SellerProductDetailResource' })
 export class ProductDetailResource extends ProductListItemResource {
   /** false = another seller's live product (you can only add your listing to it). */
   @Expose()
@@ -316,6 +328,7 @@ export class SearchVariantResource extends ProductVariantResource {
   @Expose()
   myListingId: string | null;
 
+  @ApiProperty({ enum: ListingStatus, nullable: true })
   @Expose()
   myListingStatus: ListingStatus | null;
 }

@@ -46,3 +46,8 @@ uploads/*
 
 public/assets/seller/*
 !public/assets/seller/.gitkeep
+
+
+output/*
+BACKEND_REVIEW.md
+scripts/*

@@ -1,3 +1,4 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MeasurementUnit } from '@prisma/client';
 import { IsArray, IsOptional } from 'class-validator';
 import { EnumField, IdField, TextField } from '@/common/validation/fields';
@@ -26,6 +27,11 @@ export class CreateSizeChartDto {
   unit!: MeasurementUnit;
 
   /** [{ "size": "M", "chest": 40, "length": 28 }] — one row per size. Rows are checked in the service. */
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    example: [{ size: 'M', chest: 40, length: 28 }],
+  })
   @IsArray({ message: 'Measurements must be a list of rows, one per size.' })
   measurements!: unknown[];
 }
@@ -44,6 +50,11 @@ export class UpdateSizeChartDto {
   @EnumField(MeasurementUnit, 'Unit', { optional: true })
   unit?: MeasurementUnit;
 
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    example: [{ size: 'M', chest: 40, length: 28 }],
+  })
   @IsOptional()
   @IsArray({ message: 'Measurements must be a list of rows, one per size.' })
   measurements?: unknown[];

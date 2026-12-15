@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { InventoryMovementType, ListingStatus } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -79,6 +80,7 @@ export class InventoryMovementResource extends BaseResource {
   @Expose()
   inventoryBalanceId: string;
 
+  @ApiProperty({ enum: InventoryMovementType })
   @Expose()
   movementType: InventoryMovementType;
 

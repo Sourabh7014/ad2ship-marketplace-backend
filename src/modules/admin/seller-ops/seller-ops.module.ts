@@ -9,9 +9,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import {
@@ -39,11 +41,14 @@ import { SellerOpsService } from './seller-ops.service';
  * A seller after onboarding (served next to the KYC review routes under /admin/sellers).
  * Reading needs seller.kyc.read; changing the account or a listing needs seller.manage.
  */
+@ApiTags('Admin / Seller operations')
 @Controller('sellers')
 export class AdminSellerOpsController {
   constructor(private readonly ops: SellerOpsService) {}
 
   /** { status?: SUSPENDED | BLOCKED, reason } — the seller team is logged out of the panel. */
+  @ApiOperation({ summary: 'Suspend a seller' })
+  @ApiResult(AdminSellerAccountResource)
   @AdminAccess(ADMIN_PERMISSION.SELLER_MANAGE)
   @Post(':id/suspend')
   @HttpCode(HttpStatus.OK)
@@ -64,6 +69,8 @@ export class AdminSellerOpsController {
   }
 
   /** { reason? } */
+  @ApiOperation({ summary: 'Reactivate a seller' })
+  @ApiResult(AdminSellerAccountResource)
   @AdminAccess(ADMIN_PERMISSION.SELLER_MANAGE)
   @Post(':id/reactivate')
   @HttpCode(HttpStatus.OK)
@@ -84,6 +91,8 @@ export class AdminSellerOpsController {
   }
 
   /** ?status &q &page &limit — `data.listings`, with stock per warehouse. */
+  @ApiOperation({ summary: 'List seller listings' })
+  @ApiResult(AdminListingResource, { page: 'listings' })
   @AdminAccess(ADMIN_PERMISSION.SELLER_KYC_READ)
   @Get(':id/listings')
   @SuccessMessage('LISTINGS_LOADED')
@@ -98,6 +107,8 @@ export class AdminSellerOpsController {
   }
 
   /** { reason } */
+  @ApiOperation({ summary: 'Block a listing' })
+  @ApiResult(AdminListingResource)
   @AdminAccess(ADMIN_PERMISSION.SELLER_MANAGE)
   @Post(':id/listings/:listingId/block')
   @HttpCode(HttpStatus.OK)
@@ -117,6 +128,8 @@ export class AdminSellerOpsController {
     return ResponseBuilder.success(AdminListingResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Unblock a listing' })
+  @ApiResult(AdminListingResource)
   @AdminAccess(ADMIN_PERMISSION.SELLER_MANAGE)
   @Post(':id/listings/:listingId/unblock')
   @HttpCode(HttpStatus.OK)
@@ -135,6 +148,8 @@ export class AdminSellerOpsController {
   }
 
   /** ?warehouseId &q &page &limit — `data.inventory`. */
+  @ApiOperation({ summary: 'List seller inventory' })
+  @ApiResult(InventoryBalanceResource, { page: 'inventory' })
   @AdminAccess(ADMIN_PERMISSION.SELLER_KYC_READ)
   @Get(':id/inventory')
   @SuccessMessage('INVENTORY_LOADED')
@@ -153,6 +168,8 @@ export class AdminSellerOpsController {
   }
 
   /** ?page &limit — `data.movements`, newest first. */
+  @ApiOperation({ summary: 'List stock movements' })
+  @ApiResult(InventoryMovementResource, { page: 'movements' })
   @AdminAccess(ADMIN_PERMISSION.SELLER_KYC_READ)
   @Get(':id/inventory/:balanceId/movements')
   @SuccessMessage('STOCK_HISTORY_LOADED')

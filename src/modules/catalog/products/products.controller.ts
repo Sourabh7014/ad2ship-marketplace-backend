@@ -12,14 +12,13 @@ import {
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
-  ApiCreatedResponse,
   ApiNotFoundResponse,
-  ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { IdResource } from '@/common/resources/id.resource';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { ADMIN_PERMISSION } from '@/modules/admin/admin-access';
@@ -69,6 +68,10 @@ const PRODUCT_MANAGERS: RoleGrants = {
 export class CatalogProductsController {
   constructor(private readonly products: ProductCatalogService) {}
 
+  @ApiResult(ProductTileResource, {
+    page: 'products',
+    description: '`data.products` with paging in `meta`.',
+  })
   @Get()
   @Public()
   @ApiOperation({
@@ -76,7 +79,6 @@ export class CatalogProductsController {
     description:
       'ACTIVE, not deleted. Filters: q, categoryId, departmentId, sellerId, gender, brandId, size, colour, minPrice, maxPrice, minDiscount; sort NEWEST | PRICE_ASC | PRICE_DESC | DISCOUNT.',
   })
-  @ApiOkResponse({ description: '`data.products` with paging in `meta`.' })
   @ApiNotFoundResponse({ description: 'categoryId / departmentId not found.' })
   @SuccessMessage('PRODUCTS_LOADED')
   async list(@Query() query: PublicProductListQueryDto) {
@@ -87,6 +89,10 @@ export class CatalogProductsController {
   }
 
   /** Declared before :id so "mine" is never read as an id. */
+  @ApiResult([SellerProductListItemResource, AdminProductListItemResource], {
+    page: 'products',
+    description: '`data.products` with paging in `meta`.',
+  })
   @Get('mine')
   @Roles(PRODUCT_MANAGERS)
   @ApiOperation({
@@ -94,7 +100,6 @@ export class CatalogProductsController {
     description:
       "Seller: own products in every status. Admin: every seller's; ?sellerId narrows.",
   })
-  @ApiOkResponse({ description: '`data.products` with paging in `meta`.' })
   @SuccessMessage('PRODUCTS_LOADED')
   async mine(
     @CurrentActor() actor: CatalogActor,
@@ -112,10 +117,12 @@ export class CatalogProductsController {
       .build();
   }
 
+  @ApiResult(ShopProductDetailResource, {
+    description: 'Images, sizes with offers, details.',
+  })
   @Get(':id')
   @Public()
   @ApiOperation({ summary: 'A live product page (no token)' })
-  @ApiOkResponse({ description: 'Images, sizes with offers, details.' })
   @ApiNotFoundResponse({ description: 'Missing, deleted or not ACTIVE.' })
   @SuccessMessage('PRODUCT_LOADED')
   async detail(@Param('id') id: string) {
@@ -125,6 +132,7 @@ export class CatalogProductsController {
     );
   }
 
+  @ApiResult(SellerProductDetailResource, { description: 'The new draft.' })
   @Post()
   @Roles({ SELLER: CATALOG_MANAGE })
   @ApiOperation({
@@ -132,7 +140,6 @@ export class CatalogProductsController {
     description:
       'The seller comes from the token; a sellerId in the body is dropped. Needs an approved seller account and approved brand / product type.',
   })
-  @ApiCreatedResponse({ description: 'The new draft.' })
   @ApiBadRequestResponse({ description: 'Invalid details.' })
   @ApiConflictResponse({ description: 'Style group code used elsewhere.' })
   @SuccessMessage('PRODUCT_CREATED')
@@ -146,6 +153,9 @@ export class CatalogProductsController {
     );
   }
 
+  @ApiResult([SellerProductDetailResource, AdminProductDetailResource], {
+    description: 'The product after the change.',
+  })
   @Patch(':id')
   @Roles(PRODUCT_MANAGERS)
   @ApiOperation({
@@ -153,7 +163,6 @@ export class CatalogProductsController {
     description:
       "Seller: own products only (403 otherwise). Admin: any seller's, logged in the admin activity log.",
   })
-  @ApiOkResponse({ description: 'The product after the change.' })
   @ApiNotFoundResponse({ description: 'Missing or deleted.' })
   @ApiConflictResponse({ description: 'Archived, or changed meanwhile.' })
   @SuccessMessage('PRODUCT_UPDATED')
@@ -170,6 +179,7 @@ export class CatalogProductsController {
     );
   }
 
+  @ApiResult(IdResource, { description: '`data.id`' })
   @Delete(':id')
   @Roles(PRODUCT_MANAGERS)
   @ApiOperation({
@@ -177,7 +187,6 @@ export class CatalogProductsController {
     description:
       "Seller: own products only. Admin: any seller's. Its listings are archived; refused while units are reserved for open orders.",
   })
-  @ApiOkResponse({ description: '`data.id`' })
   @ApiNotFoundResponse({ description: 'Missing or already deleted.' })
   @ApiConflictResponse({ description: 'Units reserved for open orders.' })
   @SuccessMessage('PRODUCT_DELETED')

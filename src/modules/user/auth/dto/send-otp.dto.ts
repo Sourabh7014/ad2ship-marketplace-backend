@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsIn, ValidateIf } from 'class-validator';
 import { toUpperEnumInput } from '@/common/utils/ids';
@@ -26,6 +27,7 @@ const goesToPhoneInBody = (dto: SendOtpDto) =>
 
 export class SendOtpDto {
   /** Any case: "login", "email", "mobile", "new_mobile". Defaults to LOGIN. */
+  @ApiPropertyOptional({ enum: [...OTP_METHODS], default: 'LOGIN' })
   @Transform(({ value }) =>
     value === '' || value === null ? 'LOGIN' : toUpperEnumInput({ value }),
   )
@@ -36,11 +38,16 @@ export class SendOtpDto {
   countryCode?: string;
 
   /** LOGIN: the number to log in with. NEW_MOBILE: the new number. Not used by the other methods. */
+  @ApiPropertyOptional({ description: 'Required for LOGIN and NEW_MOBILE.' })
   @ValidateIf(goesToPhoneInBody)
   @MobileField()
   phone!: string;
 
   /** NEW_MOBILE only: the token verify-otp returned for method MOBILE. */
+  @ApiPropertyOptional({
+    description:
+      'Required only for NEW_MOBILE. Returned by MOBILE verification.',
+  })
   @ValidateIf((dto: SendOtpDto) => dto.method === 'NEW_MOBILE')
   @TextField('Verification token', 2000)
   changeToken!: string;

@@ -10,10 +10,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { NoFilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiForm, ApiResult } from '@/common/swagger/api-result';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CustomerResource } from '../customer.resource';
 import { CustomerProfileResource } from '../profile/profile.resource';
@@ -36,6 +38,7 @@ import { UserSessionService } from './user-session.service';
  * OTP_METHODS in ./dto/send-otp.dto.ts. Every method but LOGIN needs the bearer token.
  * Bodies may be JSON or multipart/form-data (text fields only).
  */
+@ApiTags('User / Auth')
 @Controller('auth')
 export class UserAuthController {
   constructor(
@@ -45,6 +48,14 @@ export class UserAuthController {
   ) {}
 
   /** resend-otp is the same call, kept for app builds that use it. */
+  @ApiOperation({
+    summary: 'Request a login or contact verification code',
+    security: [{ user: [] }, {}],
+    description:
+      'LOGIN is public and is the default. EMAIL and MOBILE require a user token. For NEW_MOBILE send the user token, new phone and changeToken returned by MOBILE verification.',
+  })
+  @ApiForm()
+  @ApiResult([OtpSentResource, EmailOtpSentResource])
   @Post(['send-otp', 'resend-otp'])
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)
@@ -77,6 +88,17 @@ export class UserAuthController {
    * LOGIN answers with the session token (in `data.token` and, like the seller panel's login,
    * in `auth_token`); MOBILE with the changeToken; EMAIL and NEW_MOBILE with the updated profile.
    */
+  @ApiOperation({
+    summary: 'Verify a code and complete the requested action',
+    security: [{ user: [] }, {}],
+    description:
+      'LOGIN is public and is the default. EMAIL and MOBILE require a user token. For NEW_MOBILE send the user token, new phone and changeToken returned by MOBILE verification.',
+  })
+  @ApiForm()
+  @ApiResult(
+    [OtpLoginResource, MobileChangeTokenResource, CustomerProfileResource],
+    { token: 'loginOnly' },
+  )
   @Post('verify-otp')
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)
@@ -119,6 +141,9 @@ export class UserAuthController {
     );
   }
 
+  @ApiOperation({ summary: 'Get the signed-in customer' })
+  @ApiResult(CustomerResource)
+  @ApiBearerAuth('user')
   @UseGuards(UserJwtAuthGuard)
   @Get('me')
   @SuccessMessage('PROFILE_LOADED')
@@ -127,6 +152,9 @@ export class UserAuthController {
     return ResponseBuilder.success(CustomerResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'End this customer session' })
+  @ApiResult(null)
+  @ApiBearerAuth('user')
   @UseGuards(UserJwtAuthGuard)
   @Post('logout')
   @HttpCode(HttpStatus.OK)

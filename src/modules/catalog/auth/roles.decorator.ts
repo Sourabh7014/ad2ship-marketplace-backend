@@ -34,7 +34,7 @@ export const Roles = (grants: RoleGrants) => {
     .join(', ');
   return applyDecorators(
     SetMetadata(ROLE_GRANTS_KEY, grants),
-    ApiBearerAuth(),
+    ...Object.keys(grants).map((role) => ApiBearerAuth(role.toLowerCase())),
     ApiUnauthorizedResponse({
       description: 'No token, or it is expired, revoked or tampered with.',
     }),

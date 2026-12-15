@@ -1,3 +1,4 @@
+import { IdResource } from '@/common/resources/id.resource';
 import {
   Body,
   Controller,
@@ -9,10 +10,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { AdminAuthModule } from '../auth/admin-auth.module';
@@ -26,12 +29,15 @@ import {
 import { BrandListQueryDto, CreateBrandDto, UpdateBrandDto } from './dto';
 
 /** Brand master. Every route needs catalog.taxonomy.manage. */
+@ApiTags('Admin / Brands')
 @Controller('brands')
 @AdminAccess(ADMIN_PERMISSION.TAXONOMY_MANAGE)
 export class AdminBrandsController {
   constructor(private readonly brands: AdminBrandsService) {}
 
   /** ?q &status &type &ownerSellerId &page &limit — `data.brands`. */
+  @ApiOperation({ summary: 'List brands' })
+  @ApiResult(AdminBrandResource, { page: 'brands' })
   @Get()
   @SuccessMessage('BRANDS_LOADED')
   async list(@Query() query: BrandListQueryDto) {
@@ -41,6 +47,8 @@ export class AdminBrandsController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Get brand details' })
+  @ApiResult(AdminBrandDetailResource)
   @Get(':id')
   @SuccessMessage('BRAND_LOADED')
   async detail(@Param('id') id: string) {
@@ -49,6 +57,8 @@ export class AdminBrandsController {
   }
 
   /** { name, slug?, description?, ownerSellerId? } */
+  @ApiOperation({ summary: 'Create a brand' })
+  @ApiResult(AdminBrandDetailResource)
   @Post()
   async create(
     @CurrentUser() admin: AuthenticatedAdminUser,
@@ -62,6 +72,8 @@ export class AdminBrandsController {
   }
 
   /** { name?, slug?, description?, status?, ownerSellerId? } */
+  @ApiOperation({ summary: 'Update a brand' })
+  @ApiResult(AdminBrandDetailResource)
   @Patch(':id')
   @SuccessMessage('BRAND_UPDATED')
   async update(
@@ -74,6 +86,8 @@ export class AdminBrandsController {
   }
 
   /** Only an unused brand; otherwise PATCH { status: "INACTIVE" }. */
+  @ApiOperation({ summary: 'Delete an unused brand' })
+  @ApiResult(IdResource)
   @Delete(':id')
   @SuccessMessage('BRAND_DELETED')
   async remove(

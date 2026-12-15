@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Gender } from '@prisma/client';
 import { Expose, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -21,6 +22,9 @@ export class FilterOptionResource extends BaseResource {
 
 export class FilterGroupResource extends BaseResource {
   /** The query parameter of GET /user/products this group sets. */
+  @ApiProperty({
+    enum: ['categoryId', 'gender', 'brandId', 'size', 'colour', 'minDiscount'],
+  })
   @Expose()
   param: FilterParam;
 
@@ -67,6 +71,7 @@ export class CategorySuggestionResource extends BaseResource {
   @Expose()
   name: string;
 
+  @ApiProperty({ enum: Gender, nullable: true })
   @Expose()
   gender: Gender | null;
 

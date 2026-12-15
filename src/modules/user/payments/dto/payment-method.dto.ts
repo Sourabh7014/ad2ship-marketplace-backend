@@ -1,3 +1,8 @@
+import {
+  ApiHideProperty,
+  ApiProperty,
+  ApiPropertyOptional,
+} from '@nestjs/swagger';
 import { CardNetwork, CardType, PaymentGateway } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
@@ -71,9 +76,11 @@ export class CreateCardDto {
   gateway!: PaymentGateway;
 
   /** The token the gateway returned for this card, e.g. Razorpay's "token_…". */
+  @ApiProperty({ writeOnly: true, example: 'token_from_gateway' })
   @TextField('Card token', 120)
   gatewayToken!: string;
 
+  @ApiProperty({ enum: CardNetwork })
   @Transform(toCardNetwork)
   @IsNotEmpty({ message: 'Card network is required.' })
   @IsEnum(CardNetwork, { message: 'Select a valid card network.' })
@@ -86,6 +93,7 @@ export class CreateCardDto {
   @TextField('Bank name', 80, { optional: true })
   issuer?: string;
 
+  @ApiProperty({ type: String, pattern: '^[0-9]{4}$', example: '4242' })
   @Transform(toLast4)
   @IsNotEmpty({ message: 'Last 4 digits of the card are required.' })
   @Matches(/^[0-9]{4}$/, { message: 'Enter the last 4 digits of the card.' })
@@ -94,6 +102,7 @@ export class CreateCardDto {
   @IntField('Expiry month', { min: 1, max: 12 })
   expiryMonth!: number;
 
+  @ApiProperty({ type: 'integer', minimum: 2000, maximum: 2099, example: 2030 })
   @Transform(toFullYear)
   @IsNotEmpty({ message: 'Expiry year is required.' })
   @IsInt({ message: 'Enter a valid expiry year, for example 29 or 2029.' })
@@ -107,18 +116,22 @@ export class CreateCardDto {
   @TextField('Card nickname', 40, { optional: true })
   nickname?: string;
 
+  @ApiPropertyOptional({ type: Boolean })
   @Transform(toBoolean)
   @IsOptional()
   @IsBoolean({ message: 'Default card must be true or false.' })
   isDefault?: boolean;
 
   // Never accepted — sending them fails validation instead of being quietly dropped.
+  @ApiHideProperty()
   @IsEmpty({ message: 'The CVV is never saved. Remove it from the request.' })
   cvv?: unknown;
 
+  @ApiHideProperty()
   @IsEmpty({ message: 'The CVV is never saved. Remove it from the request.' })
   cvc?: unknown;
 
+  @ApiHideProperty()
   @IsEmpty({
     message:
       'The full card number is never saved. Send the card token from the secure payment page instead.',
@@ -137,6 +150,7 @@ export class UpdateCardDto {
   @TextField('Card nickname', 40, { optional: true })
   nickname?: string;
 
+  @ApiPropertyOptional({ type: Boolean })
   @Transform(toBoolean)
   @IsOptional()
   @IsBoolean({ message: 'Default card must be true or false.' })
@@ -147,6 +161,12 @@ export class UpdateCardDto {
 
 /** Body of POST /user/payments/upi. */
 export class CreateUpiDto {
+  @ApiProperty({
+    type: String,
+    pattern: UPI_ID_REGEX.source,
+    maxLength: 100,
+    example: 'shopper@bank',
+  })
   @Transform(toVpa)
   @IsNotEmpty({ message: 'UPI ID is required.' })
   @MaxLength(100, { message: 'UPI ID can be at most 100 characters.' })
@@ -158,6 +178,7 @@ export class CreateUpiDto {
   @TextField('UPI nickname', 40, { optional: true })
   nickname?: string;
 
+  @ApiPropertyOptional({ type: Boolean })
   @Transform(toBoolean)
   @IsOptional()
   @IsBoolean({ message: 'Default UPI ID must be true or false.' })
@@ -166,6 +187,12 @@ export class CreateUpiDto {
 
 /** Body of PATCH /user/payments/upi/:id — send only what changes. */
 export class UpdateUpiDto {
+  @ApiPropertyOptional({
+    type: String,
+    pattern: UPI_ID_REGEX.source,
+    maxLength: 100,
+    example: 'shopper@bank',
+  })
   @Transform(toVpa)
   @IsOptional()
   @MaxLength(100, { message: 'UPI ID can be at most 100 characters.' })
@@ -177,6 +204,7 @@ export class UpdateUpiDto {
   @TextField('UPI nickname', 40, { optional: true })
   nickname?: string;
 
+  @ApiPropertyOptional({ type: Boolean })
   @Transform(toBoolean)
   @IsOptional()
   @IsBoolean({ message: 'Default UPI ID must be true or false.' })

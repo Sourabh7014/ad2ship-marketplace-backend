@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { AttributeInputType, CategoryLevel, Gender } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -15,6 +16,7 @@ export class CategoryAttributeResource extends BaseResource {
   @Expose()
   label: string;
 
+  @ApiProperty({ enum: AttributeInputType })
   @Expose()
   inputType: AttributeInputType;
 
@@ -96,6 +98,7 @@ export class CategorySizeResource extends BaseResource {
   @Expose()
   isDefault: boolean;
 
+  @ApiProperty({ enum: Gender, nullable: true })
   @Expose()
   gender: Gender | null;
 
@@ -133,6 +136,7 @@ export class CategoryResource extends BaseResource {
   @Transform(({ obj }) => LEVEL_NUMBER[obj.level as CategoryLevel])
   level: number;
 
+  @ApiProperty({ enum: CategoryLevel })
   @Expose()
   @Transform(({ obj }) => obj.level)
   levelKey: CategoryLevel;

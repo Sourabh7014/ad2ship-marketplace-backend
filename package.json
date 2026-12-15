@@ -7,6 +7,8 @@
   "scripts": {
     "prebuild": "rimraf dist",
     "build": "nest build",
+    "docs:export": "nest build --path tsconfig.openapi.json && node scripts/export-openapi.cjs",
+    "docs:check": "pnpm docs:export --check",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "rimraf dist && nest start --watch",

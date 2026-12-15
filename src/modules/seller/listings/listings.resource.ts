@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { CatalogStatus, ListingStatus } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -48,6 +49,7 @@ export class ListingResource extends BaseResource {
   })
   discountPercent: number;
 
+  @ApiProperty({ enum: ListingStatus })
   @Expose()
   listingStatus: ListingStatus;
 
@@ -126,6 +128,23 @@ export class ListingResource extends BaseResource {
       available: availableUnits(r),
     })),
   )
+  @ApiProperty({
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        inventoryBalanceId: { type: 'string', format: 'uuid' },
+        warehouseId: { type: 'string', format: 'uuid' },
+        warehouseName: { type: 'string', nullable: true },
+        warehouseCode: { type: 'string', nullable: true },
+        onHand: { type: 'integer' },
+        reserved: { type: 'integer' },
+        damaged: { type: 'integer' },
+        safetyStock: { type: 'integer' },
+        available: { type: 'integer' },
+      },
+    },
+  })
   stock: Record<string, unknown>[];
 
   @Expose()

@@ -1,3 +1,4 @@
+import { ApiHideProperty } from '@nestjs/swagger';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
 import { CUSTOMER_COUNTRY_CODE, CustomerResource } from '../customer.resource';
@@ -24,6 +25,7 @@ export class OtpSentResource extends BaseResource {
   expiresInSeconds: number;
 
   /** Development only, so app / web developers can log in without SMS. */
+  @ApiHideProperty()
   @Expose()
   otp?: string;
 }

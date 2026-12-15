@@ -9,9 +9,11 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { INVENTORY_MANAGE, SellerAccess, sellerActor } from '../seller-access';
@@ -28,12 +30,15 @@ import {
 import { InventoryService } from './inventory.service';
 
 /** Stock per listing × warehouse, and its history. */
+@ApiTags('Seller / Inventory')
 @Controller('inventory')
 @SellerAccess(INVENTORY_MANAGE)
 export class SellerInventoryController {
   constructor(private readonly inventory: InventoryService) {}
 
   /** ?warehouseId &sellerListingId &productId &q &page &limit — `data.inventory` with paging. */
+  @ApiOperation({ summary: 'List stock balances' })
+  @ApiResult(InventoryBalanceResource, { page: 'inventory' })
   @Get()
   @SuccessMessage('INVENTORY_LOADED')
   async list(
@@ -51,6 +56,8 @@ export class SellerInventoryController {
   }
 
   /** Set the stock count (first time creates the record with an "Opening stock" history row). */
+  @ApiOperation({ summary: 'Set stock for a listing and warehouse' })
+  @ApiResult(InventoryBalanceResource)
   @Put()
   async setStock(
     @CurrentUser() user: AuthenticatedSellerUser,
@@ -66,6 +73,8 @@ export class SellerInventoryController {
     );
   }
 
+  @ApiOperation({ summary: 'Adjust stock or record damage' })
+  @ApiResult(InventoryBalanceResource)
   @Post('adjust')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('STOCK_ADJUSTED')
@@ -78,6 +87,8 @@ export class SellerInventoryController {
   }
 
   /** ?page &limit — newest first, `data.movements` with paging. */
+  @ApiOperation({ summary: 'List stock movements' })
+  @ApiResult(InventoryMovementResource, { page: 'movements' })
   @Get(':balanceId/movements')
   @SuccessMessage('STOCK_HISTORY_LOADED')
   async movements(

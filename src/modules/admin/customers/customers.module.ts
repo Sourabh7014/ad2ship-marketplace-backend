@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiProperty, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Prisma, User, UserStatus } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { PrismaService } from '@/database/prisma.service';
@@ -21,6 +22,7 @@ import {
   USER_STATUS_LABEL,
 } from '@/common/messages/labels';
 import { BaseResource } from '@/common/resources/base.resource';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { paginate } from '@/common/utils/paginate';
 import { ResponseBuilder } from '@/common/utils/response-builder';
@@ -228,6 +230,7 @@ export class AdminCustomerResource extends BaseResource {
   @Expose()
   gender: string | null;
 
+  @ApiProperty({ enum: UserStatus })
   @Expose()
   status: UserStatus;
 
@@ -335,11 +338,14 @@ export class AdminCustomerDetailResource extends AdminCustomerResource {
 // -------------------------------------------------------------- controller
 
 /** Shoppers. Reading needs customer.read; block / unblock needs customer.manage. */
+@ApiTags('Admin / Customers')
 @Controller('customers')
 export class AdminCustomersController {
   constructor(private readonly customers: AdminCustomersService) {}
 
   /** ?q &status &page &limit — `data.customers`. */
+  @ApiOperation({ summary: 'Find customers' })
+  @ApiResult(AdminCustomerResource, { page: 'customers' })
   @AdminAccess(ADMIN_PERMISSION.CUSTOMER_READ)
   @Get()
   @SuccessMessage('CUSTOMERS_LOADED')
@@ -350,6 +356,8 @@ export class AdminCustomersController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Get a customer profile and recent orders' })
+  @ApiResult(AdminCustomerDetailResource)
   @AdminAccess(ADMIN_PERMISSION.CUSTOMER_READ)
   @Get(':id')
   @SuccessMessage('CUSTOMER_LOADED')
@@ -359,6 +367,8 @@ export class AdminCustomersController {
   }
 
   /** { reason } — logs the customer out of the app at once. */
+  @ApiOperation({ summary: 'Block a customer and end their sessions' })
+  @ApiResult(AdminCustomerDetailResource)
   @AdminAccess(ADMIN_PERMISSION.CUSTOMER_MANAGE)
   @Post(':id/block')
   @HttpCode(HttpStatus.OK)
@@ -377,6 +387,8 @@ export class AdminCustomersController {
   }
 
   /** { reason? } */
+  @ApiOperation({ summary: 'Unblock a customer' })
+  @ApiResult(AdminCustomerDetailResource)
   @AdminAccess(ADMIN_PERMISSION.CUSTOMER_MANAGE)
   @Post(':id/unblock')
   @HttpCode(HttpStatus.OK)

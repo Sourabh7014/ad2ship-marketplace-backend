@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { UserGender } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -42,6 +43,7 @@ export class CustomerResource extends BaseResource {
   )
   gender: number | null;
 
+  @ApiProperty({ enum: UserGender, nullable: true })
   @Expose()
   @Transform(({ obj }) => obj.gender)
   genderKey: UserGender | null;

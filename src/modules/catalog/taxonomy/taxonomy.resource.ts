@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { CategoryLevel } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { CATEGORY_LEVEL_LABEL } from '@/common/messages/labels';
@@ -22,6 +23,7 @@ export class CatalogCategoryResource extends BaseResource {
   path: string;
 
   /** MASTER (department), SUB or ARTICLE_TYPE (products are created here). */
+  @ApiProperty({ enum: CategoryLevel })
   @Expose()
   level: CategoryLevel;
 

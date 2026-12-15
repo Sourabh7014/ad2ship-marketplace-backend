@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   ActorType,
   DeliveryType,
@@ -54,6 +55,7 @@ export class AdminOrderListItemResource extends BaseResource {
   @Expose()
   orderNumber: string;
 
+  @ApiProperty({ enum: OrderStatus })
   @Expose()
   status: OrderStatus;
 
@@ -61,6 +63,7 @@ export class AdminOrderListItemResource extends BaseResource {
   @Transform(({ obj }) => ORDER_STATUS_LABEL[obj.status as OrderStatus])
   statusLabel: string;
 
+  @ApiProperty({ enum: PaymentMethod })
   @Expose()
   paymentMethod: PaymentMethod;
 
@@ -70,6 +73,7 @@ export class AdminOrderListItemResource extends BaseResource {
   )
   paymentMethodLabel: string;
 
+  @ApiProperty({ enum: PaymentStatus })
   @Expose()
   paymentStatus: PaymentStatus;
 
@@ -184,6 +188,7 @@ export class AdminOrderItemResource extends BaseResource {
   @Expose()
   lineTotal: number;
 
+  @ApiProperty({ enum: OrderItemStatus })
   @Expose()
   status: OrderItemStatus;
 
@@ -198,6 +203,7 @@ export class AdminShipmentEventResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: ShipmentStatus })
   @Expose()
   status: ShipmentStatus;
 
@@ -234,6 +240,7 @@ export class AdminShipmentResource extends BaseResource {
   @Expose()
   trackingUrl: string | null;
 
+  @ApiProperty({ enum: ShipmentStatus })
   @Expose()
   status: ShipmentStatus;
 
@@ -279,6 +286,7 @@ export class AdminFulfillmentResource extends BaseResource {
   @Expose()
   warehouse: Record<string, unknown>;
 
+  @ApiProperty({ enum: DeliveryType })
   @Expose()
   deliveryType: DeliveryType;
 
@@ -286,6 +294,7 @@ export class AdminFulfillmentResource extends BaseResource {
   @Transform(({ obj }) => DELIVERY_TYPE_LABEL[obj.deliveryType as DeliveryType])
   deliveryTypeLabel: string;
 
+  @ApiProperty({ enum: FulfillmentStatus })
   @Expose()
   status: FulfillmentStatus;
 
@@ -319,6 +328,7 @@ export class AdminFulfillmentResource extends BaseResource {
   @Expose()
   cancelledAt: Date | null;
 
+  @ApiProperty({ enum: ActorType, nullable: true })
   @Expose()
   cancelledBy: ActorType | null;
 
@@ -388,6 +398,7 @@ export class AdminRefundSummaryResource extends BaseResource {
   @Expose()
   amount: number;
 
+  @ApiProperty({ enum: RefundMode })
   @Expose()
   mode: RefundMode;
 
@@ -395,6 +406,7 @@ export class AdminRefundSummaryResource extends BaseResource {
   @Transform(({ obj }) => REFUND_MODE_LABEL[obj.mode as RefundMode])
   modeLabel: string;
 
+  @ApiProperty({ enum: RefundStatus })
   @Expose()
   status: RefundStatus;
 
@@ -434,6 +446,7 @@ export class AdminOrderEventResource extends BaseResource {
   @Expose()
   toStatus: string | null;
 
+  @ApiProperty({ enum: ActorType })
   @Expose()
   actorType: ActorType;
 
@@ -480,6 +493,16 @@ export class AdminOrderDetailResource extends AdminOrderListItemResource {
 
   /** Rupees as text ("1299.00"): paid, refunded, refundInProgress, refundable. */
   @Expose()
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    example: {
+      paid: '1299.00',
+      refunded: '0.00',
+      refundInProgress: '0.00',
+      refundable: '1299.00',
+    },
+  })
   amounts: Record<string, string>;
 
   @Expose()
@@ -514,6 +537,7 @@ export class AdminReturnResource extends BaseResource {
   @Expose()
   returnNumber: string;
 
+  @ApiProperty({ enum: ReturnType })
   @Expose()
   type: ReturnType;
 
@@ -521,6 +545,7 @@ export class AdminReturnResource extends BaseResource {
   @Transform(({ obj }) => RETURN_TYPE_LABEL[obj.type as ReturnType])
   typeLabel: string;
 
+  @ApiProperty({ enum: ReturnStatus })
   @Expose()
   status: ReturnStatus;
 

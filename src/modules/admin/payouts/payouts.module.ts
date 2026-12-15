@@ -9,9 +9,16 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import {
+  ApiExtraModels,
+  ApiOperation,
+  ApiTags,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { AdminAuthModule } from '../auth/admin-auth.module';
@@ -34,12 +41,15 @@ import {
 import { AdminPayoutsService } from './payouts.service';
 
 /** Seller payouts. Every route needs payout.release. */
+@ApiTags('Admin / Payouts')
 @Controller('payouts')
 @AdminAccess(ADMIN_PERMISSION.PAYOUT_RELEASE)
 export class AdminPayoutsController {
   constructor(private readonly payouts: AdminPayoutsService) {}
 
   /** ?status &sellerId &page &limit — `data.payouts`. */
+  @ApiOperation({ summary: 'List payouts' })
+  @ApiResult(AdminPayoutResource, { page: 'payouts' })
   @Get()
   @SuccessMessage('PAYOUTS_LOADED')
   async list(@Query() query: PayoutListQueryDto) {
@@ -49,6 +59,8 @@ export class AdminPayoutsController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Get payout details and history' })
+  @ApiResult(AdminPayoutDetailResource)
   @Get(':id')
   @SuccessMessage('PAYOUT_LOADED')
   async detail(@Param('id') id: string) {
@@ -57,6 +69,8 @@ export class AdminPayoutsController {
   }
 
   /** { sellerId, note? } — the seller's whole payable balance. */
+  @ApiOperation({ summary: 'Create a payout for the payable balance' })
+  @ApiResult(AdminPayoutDetailResource)
   @Post()
   async create(
     @CurrentUser() admin: AuthenticatedAdminUser,
@@ -73,6 +87,8 @@ export class AdminPayoutsController {
   }
 
   /** PENDING → PROCESSING (sent to the bank). */
+  @ApiOperation({ summary: 'Record transfer initiation' })
+  @ApiResult(AdminPayoutDetailResource)
   @Post(':id/initiate')
   @HttpCode(HttpStatus.OK)
   async initiate(
@@ -90,6 +106,8 @@ export class AdminPayoutsController {
   }
 
   /** { utrNumber, paidAt? } */
+  @ApiOperation({ summary: 'Record a paid transfer' })
+  @ApiResult(AdminPayoutDetailResource)
   @Post(':id/mark-paid')
   @HttpCode(HttpStatus.OK)
   async markPaid(
@@ -109,6 +127,8 @@ export class AdminPayoutsController {
   }
 
   /** { reason } — the amount goes back to the seller's balance. */
+  @ApiOperation({ summary: 'Record a failed payout and restore credit' })
+  @ApiResult(AdminPayoutDetailResource)
   @Post(':id/mark-failed')
   @HttpCode(HttpStatus.OK)
   async markFailed(
@@ -128,6 +148,8 @@ export class AdminPayoutsController {
   }
 
   /** { reason } — PENDING → ON_HOLD. */
+  @ApiOperation({ summary: 'Put a payout on hold' })
+  @ApiResult(AdminPayoutDetailResource)
   @Post(':id/hold')
   @HttpCode(HttpStatus.OK)
   async hold(
@@ -147,6 +169,8 @@ export class AdminPayoutsController {
   }
 
   /** ON_HOLD → PENDING. */
+  @ApiOperation({ summary: 'Release a held payout' })
+  @ApiResult(AdminPayoutDetailResource)
   @Post(':id/release')
   @HttpCode(HttpStatus.OK)
   async release(
@@ -165,6 +189,7 @@ export class AdminPayoutsController {
 }
 
 /** A seller's account statement (served under /admin/sellers). Needs payout.release. */
+@ApiTags('Admin / Seller Ledger')
 @Controller('sellers')
 @AdminAccess(ADMIN_PERMISSION.PAYOUT_RELEASE)
 export class AdminSellerLedgerController {
@@ -174,6 +199,23 @@ export class AdminSellerLedgerController {
    * ?entryType &page &limit — `data.summary` (balance, payable, onHold as rupee text) and
    * `data.entries`, newest first.
    */
+  @ApiOperation({ summary: 'Read a seller statement and balance' })
+  @ApiExtraModels(AdminSellerRefResource)
+  @ApiResult(AdminLedgerEntryResource, {
+    page: 'entries',
+    extra: {
+      seller: { $ref: getSchemaPath(AdminSellerRefResource) },
+      summary: {
+        type: 'object',
+        properties: {
+          balance: { type: 'string' },
+          payable: { type: 'string' },
+          onHold: { type: 'string' },
+        },
+        required: ['balance', 'payable', 'onHold'],
+      },
+    },
+  })
   @Get(':id/ledger')
   @SuccessMessage('LEDGER_LOADED')
   async ledger(@Param('id') id: string, @Query() query: LedgerQueryDto) {
@@ -195,6 +237,8 @@ export class AdminSellerLedgerController {
   }
 
   /** { direction: CREDIT | DEBIT, amount, note } */
+  @ApiOperation({ summary: 'Post a credit or debit adjustment' })
+  @ApiResult(AdminLedgerEntryResource)
   @Post(':id/ledger/adjustments')
   @SuccessMessage('LEDGER_ADJUSTED')
   async adjust(

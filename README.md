@@ -37,6 +37,36 @@ har environment ki alag key, aur ise kabhi khona mat (bank account numbers isi s
 
 Pehla admin: `SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD='12+ chars' pnpm prisma db seed`
 
+## Swagger API reference
+
+`pnpm start:dev` ke baad [Swagger UI](http://localhost:3001/docs) kholo.
+Agar `PORT` alag hai to URL mein wahi port use karo. UI, [JSON](http://localhost:3001/docs-json)
+aur [YAML](http://localhost:3001/docs-yaml) sirf non-production mein serve hote hain.
+Offline import ke liye [docs/openapi.json](docs/openapi.json) use karo aur apna API base URL set karo.
+
+| Client | Login | Authorize mein scheme |
+| --- | --- | --- |
+| Customer app | `POST /user/auth/send-otp` aur `POST /user/auth/verify-otp` mein `method: LOGIN` aur `phone` bhejo. Verify mein mila hua `otp` bhi bhejo. | `user` |
+| Seller | `POST /seller/auth/login` mein `email` aur `password` bhejo. | `seller` |
+| Admin | `POST /admin/auth/send-otp` mein `identifier` bhejo. Phir `POST /admin/auth/verify-otp` mein wahi identifier aur `otp` bhejo. | `admin` |
+
+Login response ka `auth_token` **Authorize** mein paste karo, bina `Bearer` prefix ke.
+Shared catalog ke liye sirf required role ka token active rakho. Permissions ki detail
+operation ke **403** response mein milegi. **Try it out** real API calls karta hai.
+Test environment aur test accounts use karo. Examples ke IDs aur OTP placeholders hain.
+
+### API change ke baad
+
+- Controller mein `@ApiTags` aur har endpoint par `@ApiOperation` lagao.
+  `@ApiResult(Resource)` ko `@Get`, `@Post` aur `@HttpCode` ke upar rakho.
+  Paginated lists mein `{ page: 'products' }` jaisi actual response key use karo.
+- JSON ke saath text multipart ke liye `@ApiForm()`, uploads ke liye `@ApiFileUpload()`
+  aur binary downloads ke liye `@ApiFileResponse()` use karo.
+- `pnpm docs:export` Nest build se document banata hai, registered routes aur schemas
+  verify karta hai aur `docs/openapi.json` update karta hai. Isme Prisma mock hai.
+  Export ke liye running API, DB connection ya login credentials ki zaroorat nahi hai.
+- `pnpm docs:check` se check karo ki saved JSON current code se match karta hai.
+
 ## Database rules
 
 - Schema badalna ho to `schema.prisma` edit karo, phir `pnpm prisma migrate dev --name <kya-badla>`.

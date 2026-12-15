@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { LedgerDirection, LedgerEntryType, PayoutStatus } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -14,6 +15,7 @@ export class AdminLedgerEntryResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: LedgerEntryType })
   @Expose()
   entryType: LedgerEntryType;
 
@@ -23,6 +25,7 @@ export class AdminLedgerEntryResource extends BaseResource {
   )
   entryTypeLabel: string;
 
+  @ApiProperty({ enum: LedgerDirection })
   @Expose()
   direction: LedgerDirection;
 
@@ -74,6 +77,7 @@ export class AdminPayoutResource extends BaseResource {
   @Expose()
   amount: number;
 
+  @ApiProperty({ enum: PayoutStatus })
   @Expose()
   status: PayoutStatus;
 

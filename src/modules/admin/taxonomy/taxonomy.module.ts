@@ -1,3 +1,4 @@
+import { IdResource } from '@/common/resources/id.resource';
 import {
   Body,
   Controller,
@@ -8,10 +9,12 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CategoryAttributeResource } from '@/modules/seller/taxonomy/taxonomy.resource';
@@ -41,6 +44,7 @@ import {
  * The category tree, the product form of each category, size lists and which sizes each category
  * offers. Every route needs catalog.taxonomy.manage (seed role CATALOG_QC has it).
  */
+@ApiTags('Admin / Taxonomy')
 @Controller('taxonomy')
 @AdminAccess(ADMIN_PERMISSION.TAXONOMY_MANAGE)
 export class AdminTaxonomyController {
@@ -49,6 +53,8 @@ export class AdminTaxonomyController {
   // ------------------------------------------------------------ categories
 
   /** The whole tree in `data.categories`, inactive categories included. */
+  @ApiOperation({ summary: 'Get the complete category tree' })
+  @ApiResult(AdminCategoryNodeResource, { list: true, key: 'categories' })
   @Get('categories')
   @SuccessMessage('CATEGORIES_LOADED')
   async tree() {
@@ -58,6 +64,8 @@ export class AdminTaxonomyController {
     });
   }
 
+  @ApiOperation({ summary: 'Get category configuration' })
+  @ApiResult(AdminCategoryDetailResource)
   @Get('categories/:id')
   @SuccessMessage('CATEGORY_LOADED')
   async detail(@Param('id') id: string) {
@@ -66,6 +74,8 @@ export class AdminTaxonomyController {
   }
 
   /** { name, parentId?, slug?, sortOrder?, defaultHsnCode?, isReturnable?, isExchangeable?, returnWindowDays? } */
+  @ApiOperation({ summary: 'Create a category' })
+  @ApiResult(AdminCategoryDetailResource)
   @Post('categories')
   async create(
     @CurrentUser() admin: AuthenticatedAdminUser,
@@ -78,6 +88,8 @@ export class AdminTaxonomyController {
     );
   }
 
+  @ApiOperation({ summary: 'Update a category' })
+  @ApiResult(AdminCategoryDetailResource)
   @Patch('categories/:id')
   @SuccessMessage('CATEGORY_UPDATED')
   async update(
@@ -94,6 +106,8 @@ export class AdminTaxonomyController {
   }
 
   /** Only an unused category; otherwise turn it off with PATCH { isActive: false }. */
+  @ApiOperation({ summary: 'Delete a category' })
+  @ApiResult(IdResource)
   @Delete('categories/:id')
   @SuccessMessage('CATEGORY_DELETED')
   async remove(
@@ -110,6 +124,8 @@ export class AdminTaxonomyController {
   // -------------------------------------------------------- product details
 
   /** { code, label, inputType, allowedValues?, isMandatory?, isFilterable?, sortOrder? } */
+  @ApiOperation({ summary: 'Create a category attribute' })
+  @ApiResult(CategoryAttributeResource)
   @Post('categories/:id/attributes')
   @SuccessMessage('ATTRIBUTE_CREATED')
   async createAttribute(
@@ -125,6 +141,8 @@ export class AdminTaxonomyController {
     return ResponseBuilder.success(CategoryAttributeResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Update an attribute' })
+  @ApiResult(CategoryAttributeResource)
   @Patch('attributes/:attributeId')
   @SuccessMessage('ATTRIBUTE_UPDATED')
   async updateAttribute(
@@ -140,6 +158,8 @@ export class AdminTaxonomyController {
     return ResponseBuilder.success(CategoryAttributeResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Remove an attribute' })
+  @ApiResult(IdResource)
   @Delete('attributes/:attributeId')
   @SuccessMessage('ATTRIBUTE_DELETED')
   async deleteAttribute(
@@ -156,6 +176,8 @@ export class AdminTaxonomyController {
   // ------------------------------------------- category ↔ size groups
 
   /** { sizeGroupId, gender?, isDefault?, sortOrder?, sizeChartConfig? } — answers with the category. */
+  @ApiOperation({ summary: 'Attach a size group' })
+  @ApiResult(AdminCategoryDetailResource)
   @Post('categories/:id/size-groups')
   @SuccessMessage('CATEGORY_SIZE_GROUP_ADDED')
   async addCategorySizeGroup(
@@ -171,6 +193,8 @@ export class AdminTaxonomyController {
     return ResponseBuilder.success(AdminCategoryDetailResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Update a category size group' })
+  @ApiResult(AdminCategoryDetailResource)
   @Patch('category-size-groups/:mappingId')
   @SuccessMessage('CATEGORY_SIZE_GROUP_UPDATED')
   async updateCategorySizeGroup(
@@ -186,6 +210,8 @@ export class AdminTaxonomyController {
     return ResponseBuilder.success(AdminCategoryDetailResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Detach a size group' })
+  @ApiResult(AdminCategoryDetailResource)
   @Delete('category-size-groups/:mappingId')
   @SuccessMessage('CATEGORY_SIZE_GROUP_REMOVED')
   async removeCategorySizeGroup(
@@ -202,6 +228,8 @@ export class AdminTaxonomyController {
   // ----------------------------------------------------------- size groups
 
   /** Every size group with its sizes, inactive ones included, in `data.sizeGroups`. */
+  @ApiOperation({ summary: 'List size groups' })
+  @ApiResult(AdminSizeGroupResource, { list: true, key: 'sizeGroups' })
   @Get('size-groups')
   @SuccessMessage('SIZE_GROUPS_LOADED')
   async sizeGroups() {
@@ -212,6 +240,8 @@ export class AdminTaxonomyController {
   }
 
   /** { code, name, description?, sortOrder?, sizeChartConfig?, sizes?: [{ code, name }] } */
+  @ApiOperation({ summary: 'Create a size group' })
+  @ApiResult(AdminSizeGroupResource)
   @Post('size-groups')
   @SuccessMessage('SIZE_GROUP_CREATED')
   async createSizeGroup(
@@ -222,6 +252,8 @@ export class AdminTaxonomyController {
     return ResponseBuilder.success(AdminSizeGroupResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Update a size group' })
+  @ApiResult(AdminSizeGroupResource)
   @Patch('size-groups/:id')
   @SuccessMessage('SIZE_GROUP_UPDATED')
   async updateSizeGroup(
@@ -237,6 +269,8 @@ export class AdminTaxonomyController {
     return ResponseBuilder.success(AdminSizeGroupResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Delete a size group' })
+  @ApiResult(IdResource)
   @Delete('size-groups/:id')
   @SuccessMessage('SIZE_GROUP_DELETED')
   async deleteSizeGroup(
@@ -251,6 +285,8 @@ export class AdminTaxonomyController {
   }
 
   /** { code, name, sortOrder? } — answers with the whole size group. */
+  @ApiOperation({ summary: 'Add a size' })
+  @ApiResult(AdminSizeGroupResource)
   @Post('size-groups/:id/sizes')
   @SuccessMessage('SIZE_OPTION_ADDED')
   async addSize(
@@ -267,6 +303,8 @@ export class AdminTaxonomyController {
   }
 
   /** { sortOrder?, isActive? } — answers with the whole size group. */
+  @ApiOperation({ summary: 'Edit a size' })
+  @ApiResult(AdminSizeGroupResource)
   @Patch('sizes/:sizeId')
   @SuccessMessage('SIZE_UPDATED')
   async updateSize(

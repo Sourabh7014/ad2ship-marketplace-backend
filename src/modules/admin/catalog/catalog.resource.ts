@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   ApprovalStatus,
   CatalogStatus,
@@ -42,6 +43,7 @@ export class AdminProductMediaResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: MediaType })
   @Expose()
   mediaType: MediaType;
 
@@ -81,6 +83,7 @@ export class AdminProductListItemResource extends BaseResource {
   )
   seller: AdminSellerRefResource | null;
 
+  @ApiProperty({ enum: Gender })
   @Expose()
   gender: Gender;
 
@@ -92,6 +95,7 @@ export class AdminProductListItemResource extends BaseResource {
   baseColour: string;
 
   /** DRAFT or ACTIVE (old QC states are shown as DRAFT). */
+  @ApiProperty({ enum: CatalogStatus })
   @Expose()
   @Transform(({ obj }) => sellerStatus(obj.catalogStatus as CatalogStatus))
   catalogStatus: CatalogStatus;
@@ -195,6 +199,10 @@ export class AdminProductDetailResource extends AdminProductListItemResource {
   variants: ProductVariantResource[];
 }
 
+class AdminBrandProofSchema extends DocumentResource {
+  fileUrl: string;
+}
+
 /** A seller_brands row with the seller, the brand and the proof documents. */
 export class AdminBrandAccessResource extends BaseResource {
   @Expose()
@@ -208,6 +216,7 @@ export class AdminBrandAccessResource extends BaseResource {
   @Type(() => RefResource)
   brand: RefResource;
 
+  @ApiProperty({ enum: ApprovalStatus })
   @Expose()
   approvalStatus: ApprovalStatus;
 
@@ -233,6 +242,7 @@ export class AdminBrandAccessResource extends BaseResource {
   createdAt: Date;
 
   /** Trademark certificate / authorisation letters, each with a `fileUrl` to open it. */
+  @ApiProperty({ type: [AdminBrandProofSchema] })
   @Expose()
   @Transform(({ obj }) =>
     ((obj.proofDocuments ?? []) as { id: string }[]).map((d) => ({

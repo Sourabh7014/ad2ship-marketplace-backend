@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { AddressLabel } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsOptional } from 'class-validator';
@@ -59,6 +60,7 @@ export class CreateAddressDto {
   @CoordinateField('Longitude', { optional: true })
   longitude?: number;
 
+  @ApiPropertyOptional({ type: Boolean })
   @Transform(toBoolean)
   @IsOptional()
   @IsBoolean({ message: 'Default address must be true or false.' })
@@ -103,6 +105,7 @@ export class UpdateAddressDto {
   @CoordinateField('Longitude', { optional: true })
   longitude?: number;
 
+  @ApiPropertyOptional({ type: Boolean })
   @Transform(toBoolean)
   @IsOptional()
   @IsBoolean({ message: 'Default address must be true or false.' })

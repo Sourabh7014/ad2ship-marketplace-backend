@@ -1,4 +1,5 @@
 import { applyDecorators, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
 import {
   PermissionsGuard,
@@ -20,6 +21,7 @@ export const sellerActor = (user: AuthenticatedSellerUser): SellerActor => ({
 /** Seller JWT + the given seller permission codes (seed: seller_permissions). */
 export const SellerAccess = (...permissions: string[]) =>
   applyDecorators(
+    ApiBearerAuth('seller'),
     UseGuards(SellerJwtAuthGuard, PermissionsGuard),
     RequirePermissions(...permissions),
   );

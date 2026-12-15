@@ -1,3 +1,4 @@
+import { ApiSchema } from '@nestjs/swagger';
 import { AttributeInputType, Gender } from '@prisma/client';
 import {
   BooleanField,
@@ -13,6 +14,7 @@ import {
 
 // ------------------------------------------------------------- categories
 
+@ApiSchema({ name: 'AdminCreateCategoryDto' })
 export class CreateCategoryDto {
   @TextField('Category name', 120, { min: 2 })
   name!: string;

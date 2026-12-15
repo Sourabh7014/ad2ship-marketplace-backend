@@ -13,6 +13,12 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiProperty,
+  ApiTags,
+} from '@nestjs/swagger';
 import { OtpChannel, OtpPurpose, Prisma, UserStatus } from '@prisma/client';
 import { Request } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -25,6 +31,7 @@ import {
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { AppError, SuccessMessage } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
+import { ApiResult } from '@/common/swagger/api-result';
 import { normalizeIndianMobile } from '@/common/utils/india';
 import {
   MessageResult,
@@ -56,6 +63,10 @@ export class AdminSendOtpDto {
    * "9876543210" all work). 150 characters at most: the otps.destination column also holds the
    * "admin:" prefix.
    */
+  @ApiProperty({
+    description: 'Admin email address or mobile number.',
+    example: 'admin@example.com',
+  })
   @TextField('Email or mobile number', 150)
   identifier!: string;
 }
@@ -220,11 +231,14 @@ export class AdminAuthService {
  * the admins.password column stays (the schema requires it) but is not used to log in.
  * POST auth/refresh swaps a valid token for a new one; POST auth/logout ends the session.
  */
+@ApiTags('Admin / Auth')
 @Controller('auth')
 export class AdminAuthController {
   constructor(private readonly auth: AdminAuthService) {}
 
   /** { identifier: email or mobile }. resend-otp is the same call. */
+  @ApiOperation({ summary: 'Request an admin login code' })
+  @ApiResult(AdminOtpSentResource)
   @Post(['send-otp', 'resend-otp'])
   @HttpCode(HttpStatus.OK)
   async sendOtp(@Body() dto: AdminSendOtpDto) {
@@ -236,6 +250,8 @@ export class AdminAuthController {
   }
 
   /** { identifier, otp } — the admin in `data`, the JWT in `auth_token`. */
+  @ApiOperation({ summary: 'Verify the code and start an admin session' })
+  @ApiResult(AdminProfileResource, { token: true })
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('LOGGED_IN')
@@ -247,6 +263,9 @@ export class AdminAuthController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Get the signed-in admin' })
+  @ApiResult(AdminProfileResource)
+  @ApiBearerAuth('admin')
   @UseGuards(AdminJwtAuthGuard)
   @Get('me')
   @SuccessMessage('ADMIN_ACCOUNT_LOADED')
@@ -255,6 +274,9 @@ export class AdminAuthController {
   }
 
   /** A new token in `auth_token`; the one sent with this request stops working. */
+  @ApiOperation({ summary: 'Renew the current session' })
+  @ApiResult(AdminProfileResource, { token: true })
+  @ApiBearerAuth('admin')
   @UseGuards(AdminJwtAuthGuard)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
@@ -270,6 +292,9 @@ export class AdminAuthController {
       .build();
   }
 
+  @ApiOperation({ summary: 'Sign out of this session' })
+  @ApiResult(null)
+  @ApiBearerAuth('admin')
   @UseGuards(AdminJwtAuthGuard)
   @Post('logout')
   @HttpCode(HttpStatus.OK)

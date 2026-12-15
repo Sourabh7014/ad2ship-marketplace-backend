@@ -1,3 +1,4 @@
+import { IdResource } from '@/common/resources/id.resource';
 import {
   Body,
   Controller,
@@ -11,9 +12,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { AdminAuthModule } from '../auth/admin-auth.module';
@@ -44,6 +47,7 @@ import { AdminSettingsService } from './settings.service';
  * Commission, GST and TCS / TDS settings. Every route needs settings.manage. A rule that has
  * started cannot be edited or deleted: end it and add a new one.
  */
+@ApiTags('Admin / Settings')
 @Controller('settings')
 @AdminAccess(ADMIN_PERMISSION.SETTINGS_MANAGE)
 export class AdminSettingsController {
@@ -52,6 +56,8 @@ export class AdminSettingsController {
   // ------------------------------------------------------- commission rules
 
   /** ?scope &sellerId &brandId &categoryId &state &page &limit — `data.rules`. */
+  @ApiOperation({ summary: 'List commission rules' })
+  @ApiResult(CommissionRuleResource, { page: 'rules' })
   @Get('commission-rules')
   @SuccessMessage('COMMISSION_RULES_LOADED')
   async commissionRules(@Query() query: CommissionRuleQueryDto) {
@@ -62,6 +68,8 @@ export class AdminSettingsController {
   }
 
   /** ?sellingPrice &sellerId &brandId &categoryId &at — the rule a sale would use. */
+  @ApiOperation({ summary: 'Preview commission' })
+  @ApiResult(CommissionPreviewResource)
   @Get('commission-rules/preview')
   @SuccessMessage('COMMISSION_PREVIEW_LOADED')
   async previewCommission(@Query() query: CommissionPreviewQueryDto) {
@@ -69,6 +77,8 @@ export class AdminSettingsController {
     return ResponseBuilder.success(CommissionPreviewResource.transform(data));
   }
 
+  @ApiOperation({ summary: 'Create a commission rule' })
+  @ApiResult(CommissionRuleResource)
   @Post('commission-rules')
   @SuccessMessage('COMMISSION_RULE_CREATED')
   async createCommissionRule(
@@ -82,6 +92,8 @@ export class AdminSettingsController {
     return ResponseBuilder.success(CommissionRuleResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Update a commission rule' })
+  @ApiResult(CommissionRuleResource)
   @Patch('commission-rules/:id')
   @SuccessMessage('COMMISSION_RULE_UPDATED')
   async updateCommissionRule(
@@ -98,6 +110,8 @@ export class AdminSettingsController {
   }
 
   /** { effectiveTo? } — default now. */
+  @ApiOperation({ summary: 'End a commission rule' })
+  @ApiResult(CommissionRuleResource)
   @Post('commission-rules/:id/end')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('COMMISSION_RULE_ENDED')
@@ -114,6 +128,8 @@ export class AdminSettingsController {
     return ResponseBuilder.success(CommissionRuleResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Delete a commission rule' })
+  @ApiResult(IdResource)
   @Delete('commission-rules/:id')
   @SuccessMessage('COMMISSION_RULE_DELETED')
   async deleteCommissionRule(
@@ -130,6 +146,8 @@ export class AdminSettingsController {
   // --------------------------------------------------------------- GST rules
 
   /** ?hsnPrefix &page &limit — `data.rules`. */
+  @ApiOperation({ summary: 'List tax rules' })
+  @ApiResult(TaxRuleResource, { page: 'rules' })
   @Get('tax-rules')
   @SuccessMessage('TAX_RULES_LOADED')
   async taxRules(@Query() query: TaxRuleQueryDto) {
@@ -140,6 +158,8 @@ export class AdminSettingsController {
   }
 
   /** ?hsnCode &unitPrice &on — the GST rate that applies. */
+  @ApiOperation({ summary: 'Preview tax' })
+  @ApiResult(TaxPreviewResource)
   @Get('tax-rules/preview')
   @SuccessMessage('TAX_PREVIEW_LOADED')
   async previewTax(@Query() query: TaxPreviewQueryDto) {
@@ -147,6 +167,8 @@ export class AdminSettingsController {
     return ResponseBuilder.success(TaxPreviewResource.transform(data));
   }
 
+  @ApiOperation({ summary: 'Create a tax rule' })
+  @ApiResult(TaxRuleResource)
   @Post('tax-rules')
   @SuccessMessage('TAX_RULE_CREATED')
   async createTaxRule(
@@ -158,6 +180,8 @@ export class AdminSettingsController {
   }
 
   /** { effectiveTo? } — the last day it applies, default today. */
+  @ApiOperation({ summary: 'End a tax rule' })
+  @ApiResult(TaxRuleResource)
   @Post('tax-rules/:id/end')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('TAX_RULE_ENDED')
@@ -174,6 +198,8 @@ export class AdminSettingsController {
     return ResponseBuilder.success(TaxRuleResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Delete a tax rule' })
+  @ApiResult(IdResource)
   @Delete('tax-rules/:id')
   @SuccessMessage('TAX_RULE_DELETED')
   async deleteTaxRule(
@@ -190,6 +216,8 @@ export class AdminSettingsController {
   // --------------------------------------------------------- TCS / TDS rates
 
   /** ?code — `data.rates`, newest first per code. */
+  @ApiOperation({ summary: 'List statutory rates' })
+  @ApiResult(StatutoryRateResource, { list: true, key: 'rates' })
   @Get('statutory-rates')
   @SuccessMessage('STATUTORY_RATES_LOADED')
   async statutoryRates(@Query() query: StatutoryRateQueryDto) {
@@ -200,6 +228,8 @@ export class AdminSettingsController {
   }
 
   /** { code, ratePercent, effectiveFrom, note? } */
+  @ApiOperation({ summary: 'Create a statutory rate' })
+  @ApiResult(StatutoryRateResource)
   @Post('statutory-rates')
   @SuccessMessage('STATUTORY_RATE_CREATED')
   async createStatutoryRate(
@@ -213,6 +243,8 @@ export class AdminSettingsController {
     return ResponseBuilder.success(StatutoryRateResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Delete a statutory rate' })
+  @ApiResult(IdResource)
   @Delete('statutory-rates/:id')
   @SuccessMessage('STATUTORY_RATE_DELETED')
   async deleteStatutoryRate(

@@ -1,9 +1,8 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { setupSwagger } from './common/swagger/document';
 import { AppModule } from './app.module';
-import { CatalogModule } from './modules/catalog/catalog.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { validationExceptionFactory } from './common/validation/validation-exception.factory';
@@ -46,22 +45,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // API docs for the shared catalog routes, outside production only: GET /docs (JSON: /docs-json).
-  if (process.env.NODE_ENV !== 'production') {
-    const config = new DocumentBuilder()
-      .setTitle('Ad2Ship Marketplace — Catalog API')
-      .setDescription(
-        'Products, categories and departments shared by the customer app, seller panel and admin panel. Responses are wrapped in { status, statusCode, message, data }.',
-      )
-      .setVersion('1.0')
-      .addBearerAuth()
-      .build();
-    SwaggerModule.setup(
-      'docs',
-      app,
-      SwaggerModule.createDocument(app, config, { include: [CatalogModule] }),
-    );
-  }
+  if (process.env.NODE_ENV !== 'production') setupSwagger(app);
 
   const port = process.env.PORT || 3001;
   await app.listen(port);

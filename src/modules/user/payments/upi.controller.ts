@@ -10,10 +10,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { NoFilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedCustomer } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
 import { IdResource } from '@/common/resources/id.resource';
+import { ApiForm, ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { UserJwtAuthGuard } from '../auth/guards/user-jwt-auth.guard';
@@ -22,11 +24,15 @@ import { UpiIdResource } from './payment-method.resource';
 import { UserUpiService } from './upi.service';
 
 /** Payments → UPI: the customer's saved UPI IDs. Every route needs the bearer token. */
+@ApiTags('User / UPI')
+@ApiBearerAuth('user')
 @UseGuards(UserJwtAuthGuard)
 @Controller('payments/upi')
 export class UserUpiController {
   constructor(private readonly upi: UserUpiService) {}
 
+  @ApiOperation({ summary: 'List saved UPI IDs' })
+  @ApiResult(UpiIdResource, { list: true })
   @Get()
   @SuccessMessage('UPI_IDS_LOADED')
   async list(@CurrentUser() customer: AuthenticatedCustomer) {
@@ -34,6 +40,8 @@ export class UserUpiController {
     return ResponseBuilder.success(UpiIdResource.collection(rows));
   }
 
+  @ApiOperation({ summary: 'Get a saved UPI ID' })
+  @ApiResult(UpiIdResource)
   @Get(':id')
   @SuccessMessage('UPI_ID_LOADED')
   async get(
@@ -44,6 +52,9 @@ export class UserUpiController {
     return ResponseBuilder.success(UpiIdResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Save a UPI ID' })
+  @ApiForm()
+  @ApiResult(UpiIdResource)
   @Post()
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('UPI_ID_SAVED')
@@ -55,6 +66,9 @@ export class UserUpiController {
     return ResponseBuilder.success(UpiIdResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Edit a saved UPI ID' })
+  @ApiForm()
+  @ApiResult(UpiIdResource)
   @Patch(':id')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('UPI_ID_UPDATED')
@@ -67,6 +81,8 @@ export class UserUpiController {
     return ResponseBuilder.success(UpiIdResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Set the default UPI ID' })
+  @ApiResult(UpiIdResource)
   @Patch(':id/default')
   @SuccessMessage('DEFAULT_UPI_ID_SET')
   async setDefault(
@@ -77,6 +93,8 @@ export class UserUpiController {
     return ResponseBuilder.success(UpiIdResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Remove a saved UPI ID' })
+  @ApiResult(IdResource)
   @Delete(':id')
   @SuccessMessage('UPI_ID_REMOVED')
   async remove(

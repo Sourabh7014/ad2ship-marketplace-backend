@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { ApprovalStatus } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -29,6 +30,7 @@ export class SellerBrandResource extends BaseResource {
   isOwnBrand: boolean;
 
   /** PENDING / APPROVED / REJECTED, or null when access was never requested. */
+  @ApiProperty({ enum: ApprovalStatus, nullable: true })
   @Expose()
   @Transform(({ obj }) => obj.access?.approvalStatus ?? null)
   accessStatus: ApprovalStatus | null;
@@ -69,6 +71,7 @@ export class BrandRequestResource extends BaseResource {
   @Expose()
   evidenceKey: string | null;
 
+  @ApiProperty({ enum: ApprovalStatus })
   @Expose()
   requestStatus: ApprovalStatus;
 
@@ -107,6 +110,7 @@ export class CategoryRequestResource extends BaseResource {
   @Expose()
   rationale: string | null;
 
+  @ApiProperty({ enum: ApprovalStatus })
   @Expose()
   requestStatus: ApprovalStatus;
 

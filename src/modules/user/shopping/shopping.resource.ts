@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Gender } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -26,6 +27,7 @@ export class ShopProductResource extends BaseResource {
   @Expose()
   baseColour: string;
 
+  @ApiProperty({ enum: Gender })
   @Expose()
   gender: Gender;
 
@@ -101,6 +103,9 @@ export class CartItemResource extends BaseResource {
   maxQuantity: number;
 
   /** AVAILABLE, NOT_ENOUGH_STOCK, OUT_OF_STOCK or UNAVAILABLE. */
+  @ApiProperty({
+    enum: ['AVAILABLE', 'NOT_ENOUGH_STOCK', 'OUT_OF_STOCK', 'UNAVAILABLE'],
+  })
   @Expose()
   status: CartItemStatus;
 
@@ -299,6 +304,11 @@ export class ProductSizeChartResource extends BaseResource {
   /** [{ "size": "M", "chest": 40, "length": 28 }] */
   @Expose()
   @Transform(({ obj }) => obj.measurements)
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    example: [{ size: 'M', chest: 40, length: 28 }],
+  })
   measurements: unknown;
 }
 
@@ -366,6 +376,7 @@ export class ProductDetailResource extends BaseResource {
   @Type(() => ShopRefResource)
   breadcrumbs: ShopRefResource[];
 
+  @ApiProperty({ enum: Gender })
   @Expose()
   gender: Gender;
 

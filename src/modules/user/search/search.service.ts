@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '@/common/messages/app-error';
 import { PrismaService } from '@/database/prisma.service';
+import { deliveryScope } from '../shopping/delivery';
 import { ProductListQueryDto } from '../shopping/dto/shopping.dto';
 import { parseSearchText, toProductSearch } from '../shopping/product-search';
 import { UserProductService } from '../shopping/product.service';
@@ -41,7 +42,10 @@ export class UserSearchService {
       ? await this.products.categoryTree(query.categoryId)
       : undefined;
     const rows = await this.prisma.$queryRaw<FacetRow[]>(
-      facetSql(toProductSearch(query, categoryIds)),
+      facetSql({
+        ...toProductSearch(query, categoryIds),
+        ...(await deliveryScope(this.prisma, query)),
+      }),
     );
     return buildFilters(
       rows,

@@ -4,6 +4,7 @@ import {
   ProductSearch,
   WITH_OFFERS,
   filteredProducts,
+  withOffers,
 } from '../shopping/product-search';
 import { DISCOUNT_STEPS } from './search-view';
 
@@ -28,7 +29,7 @@ export function facetSql(f: ProductSearch): Prisma.Sql {
   const without = (patch: Partial<ProductSearch>) =>
     filteredProducts({ ...f, ...patch });
   const anyPrice = without({ minPrice: undefined, maxPrice: undefined });
-  return Prisma.sql`${WITH_OFFERS}
+  return Prisma.sql`${withOffers(f.nodeIds)}
 SELECT 'category' AS facet, p.category_id::text AS value, min(c.name)::text AS label,
        count(*)::int AS count, NULL::numeric AS extra
   ${filteredProducts(f)}

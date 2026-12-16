@@ -249,9 +249,14 @@ export class AdminSellerDetailResource extends BaseResource {
   @Type(() => AgreementResource)
   agreements: AgreementResource[];
 
+  /** The newest 10; GET sellers/:id/events pages through all of them. */
   @Expose()
   @Type(() => AdminOnboardingEventResource)
   events: AdminOnboardingEventResource[];
+
+  /** All events of the seller, not only the ones in `events`. */
+  @Expose()
+  eventCount: number;
 }
 
 /** Full account number for manual verification (every reveal is audit-logged). */

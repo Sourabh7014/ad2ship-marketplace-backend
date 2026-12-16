@@ -4,6 +4,7 @@ import type {
   OperationObject,
   SchemaObject,
 } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+import { homepageInputs } from './homepage-inputs';
 
 const errors: Record<string, string> = {
   400: 'Invalid input. See errors for field-level feedback.',
@@ -63,6 +64,7 @@ function describeInputs(
     },
   ];
   const rules: Record<string, SchemaObject> = {
+    ...homepageInputs,
     SendOtpDto: { oneOf: otpMethods, example: login },
     VerifyOtpDto: { oneOf: otpMethods, example: { ...login, otp: '123456' } },
     AddressRefDto: {
@@ -161,6 +163,7 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
         '**User** - POST /user/auth/send-otp then /user/auth/verify-otp with method LOGIN.',
         '**Seller** - POST /seller/auth/login with email and password.',
         '**Admin** - POST /admin/auth/send-otp then /admin/auth/verify-otp with identifier and otp.',
+        '**Homepages** - admins edit a draft under /admin/homepages/app or /web, preview it, then publish, schedule or roll back. Shoppers read GET /user/home/app (Flutter) or GET /user/home/web (website) without a token.',
         'JSON responses include status, statusCode, message and data. Paged lists add meta and link. File downloads return binary content. Only use test accounts and synthetic data in Try it out.',
       ].join('\n\n'),
     )

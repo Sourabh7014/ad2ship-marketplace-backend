@@ -32,6 +32,7 @@ import {
   SuspendSellerDto,
 } from './dto';
 import {
+  AdminListedProductResource,
   AdminListingResource,
   AdminSellerAccountResource,
 } from './seller-ops.resource';
@@ -103,6 +104,36 @@ export class AdminSellerOpsController {
     const { data, meta } = await this.ops.listings(parseId(id), query);
     return ResponseBuilder.asSuccess()
       .withPagination(AdminListingResource.collection(data), meta, 'listings')
+      .build();
+  }
+
+  /**
+   * The same filters, grouped by product: ?status &q &page &limit — `data.products`, each with its
+   * `listings` (one per size). `meta` counts products, `data.listingCount` the listings.
+   */
+  @ApiOperation({ summary: 'List seller listings grouped by product' })
+  @ApiResult(AdminListedProductResource, {
+    page: 'products',
+    extra: { listingCount: { type: 'integer' } },
+  })
+  @AdminAccess(ADMIN_PERMISSION.SELLER_KYC_READ)
+  @Get(':id/listings/by-product')
+  @SuccessMessage('LISTINGS_LOADED')
+  async listingsByProduct(
+    @Param('id') id: string,
+    @Query() query: AdminListingQueryDto,
+  ) {
+    const { data, meta, listingCount } = await this.ops.listingsByProduct(
+      parseId(id),
+      query,
+    );
+    return ResponseBuilder.asSuccess()
+      .withData({ listingCount })
+      .withPagination(
+        AdminListedProductResource.collection(data),
+        meta,
+        'products',
+      )
       .build();
   }
 

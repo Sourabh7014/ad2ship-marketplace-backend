@@ -14,6 +14,7 @@ import { successText } from '@/common/messages/catalog';
 import { DELIVERY_TYPE_LABEL, lowerFirst } from '@/common/messages/labels';
 import { paginate } from '@/common/utils/paginate';
 import { MessageResult } from '@/common/utils/response-builder';
+import { AdminAuditService } from '../audit/admin-audit.service';
 import { AdminContext } from './seller-review.service';
 
 const warehouseSellerInclude = {
@@ -30,13 +31,16 @@ import {
 } from './dto';
 
 /**
- * Same-day program operations: approve / reject / pause a warehouse for SAME_DAY,
- * and maintain the pincodes each warehouse serves (node_service_areas) — the input of the delivery promise.
+ * Warehouse operations: approve a warehouse the seller added or moved after onboarding,
+ * approve / reject / pause a warehouse for SAME_DAY, and maintain the pincodes each warehouse serves (node_service_areas) — the input of the delivery promise.
  * Returns rows; the controller shapes them with ./seller-review.resource.ts.
  */
 @Injectable()
 export class SameDayOpsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AdminAuditService,
+  ) {}
 
   listWarehouses(query: ListWarehousesQueryDto) {
     const where: Prisma.WarehouseWhereInput = {
@@ -52,6 +56,61 @@ export class SameDayOpsService {
       },
       { page: query.page, per_page: query.limit ?? 20 },
     );
+  }
+
+  /**
+   * PENDING_VERIFICATION → ACTIVE. Seller approval activates the warehouses of that moment; one
+   * added or moved later waits for this. Same-day delivery has its own decision and is unchanged.
+   */
+  async approve(
+    admin: AdminContext,
+    warehouseId: string,
+  ): Promise<MessageResult<Warehouse>> {
+    const wh = await this.prisma.warehouse.findFirst({
+      where: { id: warehouseId, deletedAt: null },
+      include: { seller: true },
+    });
+    if (!wh) throw new AppError('WAREHOUSE_NOT_FOUND');
+    if (wh.status !== NodeStatus.PENDING_VERIFICATION)
+      throw new AppError('WAREHOUSE_NOT_PENDING');
+    if (
+      wh.seller &&
+      (wh.seller.onboardingStatus !== SellerOnboardingStatus.APPROVED ||
+        wh.seller.accountStatus !== SellerAccountStatus.ACTIVE)
+    )
+      throw new AppError('WAREHOUSE_SELLER_NOT_ACTIVE');
+
+    const data = await this.prisma.$transaction(async (tx) => {
+      // Conditional update: two admins acting at once cannot both approve it.
+      const res = await tx.warehouse.updateMany({
+        where: {
+          id: wh.id,
+          deletedAt: null,
+          status: NodeStatus.PENDING_VERIFICATION,
+        },
+        data: {
+          status: NodeStatus.ACTIVE,
+          verifiedAt: new Date(),
+          verifiedById: admin.userId,
+        },
+      });
+      if (res.count !== 1) throw new AppError('STATUS_CHANGED');
+      await this.audit.record(
+        admin,
+        {
+          action: 'WAREHOUSE_APPROVED',
+          entityType: 'warehouse',
+          entityId: wh.id,
+          changes: { status: NodeStatus.ACTIVE, sellerId: wh.sellerId },
+        },
+        tx,
+      );
+      return tx.warehouse.findUniqueOrThrow({ where: { id: wh.id } });
+    });
+    return {
+      message: successText('WAREHOUSE_APPROVED', { code: wh.code }),
+      data,
+    };
   }
 
   async decide(

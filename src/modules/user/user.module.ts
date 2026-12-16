@@ -5,6 +5,7 @@ import { UserAddressModule } from './address/address.module';
 import { UserPaymentsModule } from './payments/payments.module';
 import { UserShoppingModule } from './shopping/shopping.module';
 import { UserSearchModule } from './search/search.module';
+import { UserHomeModule } from './home/home.module';
 
 /**
  * Every customer-app module. Their controllers are served under /user (see app.routes.ts),
@@ -18,6 +19,7 @@ export const USER_MODULES = [
   UserPaymentsModule,
   UserShoppingModule,
   UserSearchModule,
+  UserHomeModule,
 ];
 
 @Module({

@@ -41,7 +41,14 @@ Pehla admin: `SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD='12+ chars' pnpm prisma d
 
 `pnpm start:dev` ke baad [Swagger UI](http://localhost:3001/docs) kholo.
 Agar `PORT` alag hai to URL mein wahi port use karo. UI, [JSON](http://localhost:3001/docs-json)
-aur [YAML](http://localhost:3001/docs-yaml) sirf non-production mein serve hote hain.
+aur [YAML](http://localhost:3001/docs-yaml) sirf `NODE_ENV=development` mein serve hote hain.
+
+| Command | Mode | `/docs` | OTP | Kaun pahunch sakta hai |
+| --- | --- | --- | --- | --- |
+| `pnpm start:dev` | `.env` ka `NODE_ENV` (`development`) | khula | `123456` | sirf yahi computer (`HOST=0.0.0.0` se poora network) |
+| `pnpm build && pnpm start:prod` | hamesha `production` | band (404) | asli code, SMS/email provider zaroori | network |
+
+Server par `start:prod` hi chalao. Seedha `node dist/src/main` chalane par `.env` ka `NODE_ENV` lagta hai.
 Offline import ke liye [docs/openapi.json](docs/openapi.json) use karo aur apna API base URL set karo.
 
 | Client | Login | Authorize mein scheme |
@@ -91,7 +98,9 @@ production ke liye SMS / email provider `src/modules/user/auth/otp-sender.servic
 Admin (`/admin`, admin JWT, permissions se):
 `sellers?onboardingStatus=SUBMITTED` → `sellers/:id/start-review` → documents / gst-registrations /
 bank-accounts / categories verify → `approve` | `reject` | `request-correction`.
+Approval ke baad joda / badla hua warehouse (`PENDING_VERIFICATION`): `warehouses/:id/approve` (`seller.kyc.approve`).
 Same-day: `warehouses/:id/same-day-decision` + `warehouses/:id/service-areas`.
+History: `sellers/:id/events?page=1&limit=10` (`seller.kyc.read`, default 10). `sellers/:id` mein sirf latest 10 `events` aur total `eventCount` aata hai.
 Reviewer (`seller.kyc.review`) aur final approver (`seller.kyc.approve`) alag roles hain (maker–checker).
 
 Admin token ke peeche `refresh_tokens` me session row hoti hai: `auth/refresh` naya token deta hai,
@@ -101,7 +110,7 @@ Baaki admin APIs (`/admin`, har route ki permission bracket me):
 
 | Area | Routes |
 | --- | --- |
-| Seller account (`seller.manage`, dekhna `seller.kyc.read`) | `sellers/:id/suspend` · `reactivate` · `listings` · `listings/:listingId/block` · `unblock` · `inventory` · `inventory/:balanceId/movements` |
+| Seller account (`seller.manage`, dekhna `seller.kyc.read`) | `sellers/:id/suspend` · `reactivate` · `listings` · `listings/by-product` (product-wise, sizes ke saath) · `listings/:listingId/block` · `unblock` · `inventory` · `inventory/:balanceId/movements` |
 | Taxonomy (`catalog.taxonomy.manage`) | `taxonomy/categories` (tree, CRUD) · `categories/:id/attributes` · `taxonomy/attributes/:id` · `taxonomy/size-groups` (+ `/sizes`) · `taxonomy/sizes/:id` · `categories/:id/size-groups` · `taxonomy/category-size-groups/:id` |
 | Brands (`catalog.taxonomy.manage`) | `brands` CRUD (delete sirf unused brand; warna `status: INACTIVE`) |
 | Catalog requests (`catalog.qc`) | `catalog/category-requests/:id/decision` approve par category bhi bana deta hai · `catalog/brand-access/:id/revoke` |
@@ -111,6 +120,7 @@ Baaki admin APIs (`/admin`, har route ki permission bracket me):
 | Settings (`settings.manage`) | `settings/commission-rules` (+ `/preview`, `/:id/end`) · `settings/tax-rules` (+ `/preview`) · `settings/statutory-rates` |
 | Customers (`customer.read` / `customer.manage`) | `customers` · `:id/block` · `:id/unblock` |
 | Team (`admin.manage`) | `admins` · `:id/deactivate` · `:id/activate` · `roles` · `permissions` · `audit-logs` |
+| Homepages (`homepage.read` / `manage` / `content.manage` / `publish`) | `homepages` · `homepages/:platform/draft` · `sections` · `items` · `preview` · `publish` · `schedule` · `versions` · `rollback` · `homepages/tabs` · `delivery-settings` · `banners` · `collections` · `campaigns` ([guide](docs/homepage.md)) |
 
 Har admin change `admin_audit_logs` me jata hai (kisne, kya, kab, reason).
 Naye routes ke liye: `pnpm prisma migrate dev` (migration `20261212120000_admin_panel`) aur `pnpm prisma db seed`

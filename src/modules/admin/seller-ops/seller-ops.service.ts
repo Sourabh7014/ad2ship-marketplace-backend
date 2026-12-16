@@ -11,7 +11,7 @@ import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
 import { SELLER_ACCOUNT_STATUS_LABEL } from '@/common/messages/labels';
 import { paginate } from '@/common/utils/paginate';
-import { MessageResult } from '@/common/utils/response-builder';
+import { MessageResult, PaginationMeta } from '@/common/utils/response-builder';
 import { balanceInclude } from '@/modules/seller/inventory/inventory.service';
 import {
   ListingRow,
@@ -31,6 +31,12 @@ import {
 type BalanceRow = Prisma.InventoryBalanceGetPayload<{
   include: typeof balanceInclude;
 }>;
+
+/** A product with the seller's listings (sizes) of it. */
+export interface ListedProduct {
+  id: string;
+  listings: ListingRow[];
+}
 
 /**
  * An approved seller's account after onboarding: suspend / block and reactivate it, see its
@@ -103,6 +109,73 @@ export class SellerOpsService {
   /** Every not-deleted listing of the seller, last changed first. */
   async listings(sellerId: string, query: AdminListingQueryDto) {
     await this.findSeller(sellerId);
+    return paginate<ListingRow>(
+      this.prisma.sellerListing,
+      {
+        where: this.listingWhere(sellerId, query),
+        include: listingInclude,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      },
+      { page: query.page, per_page: query.limit ?? 20 },
+    );
+  }
+
+  /**
+   * The same listings grouped by product. A listing is one size, so a seller has more listings
+   * than products: pages and `meta.total_items` count products here, `listingCount` the listings.
+   * Newest product first; with a filter, a product shows only the sizes that match it.
+   */
+  async listingsByProduct(
+    sellerId: string,
+    query: AdminListingQueryDto,
+  ): Promise<{
+    data: ListedProduct[];
+    meta: PaginationMeta;
+    listingCount: number;
+  }> {
+    await this.findSeller(sellerId);
+    const where = this.listingWhere(sellerId, query);
+    const [products, listingCount] = await Promise.all([
+      paginate<{ id: string }>(
+        this.prisma.catalogProduct,
+        {
+          where: { variants: { some: { listings: { some: where } } } },
+          select: { id: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        },
+        { page: query.page, per_page: query.limit ?? 20 },
+      ),
+      this.prisma.sellerListing.count({ where }),
+    ]);
+    const ids = products.data.map((p) => p.id);
+    const rows: ListingRow[] = ids.length
+      ? await this.prisma.sellerListing.findMany({
+          where: {
+            AND: [where, { productVariant: { catalogProductId: { in: ids } } }],
+          },
+          include: listingInclude,
+          orderBy: [
+            { productVariant: { sizeSortOrder: 'asc' } },
+            { id: 'asc' },
+          ],
+        })
+      : [];
+    return {
+      data: ids.flatMap((id) => {
+        const listings = rows.filter(
+          (r) => r.productVariant.catalogProductId === id,
+        );
+        return listings.length ? [{ id, listings }] : [];
+      }),
+      meta: products.meta,
+      listingCount,
+    };
+  }
+
+  private listingWhere(
+    sellerId: string,
+    query: AdminListingQueryDto,
+  ): Prisma.SellerListingWhereInput {
     const where: Prisma.SellerListingWhereInput = {
       sellerId,
       deletedAt: null,
@@ -122,15 +195,7 @@ export class SellerOpsService {
           productVariant: { variantCode: { contains: query.q.toUpperCase() } },
         },
       ];
-    return paginate<ListingRow>(
-      this.prisma.sellerListing,
-      {
-        where,
-        include: listingInclude,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-      },
-      { page: query.page, per_page: query.limit ?? 20 },
-    );
+    return where;
   }
 
   /** The seller cannot make a BLOCKED listing live (or delete and re-add it to escape the block). */

@@ -45,11 +45,20 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  if (process.env.NODE_ENV !== 'production') setupSwagger(app);
+  // Only when development is set explicitly: a server with NODE_ENV missing stays closed.
+  const isDev = process.env.NODE_ENV === 'development';
+  if (isDev) setupSwagger(app);
 
+  // Development answers this computer only (every OTP is 123456 there). HOST=0.0.0.0 opens it to
+  // the network, e.g. to test on a phone.
+  const host = process.env.HOST || (isDev ? '127.0.0.1' : undefined);
   const port = process.env.PORT || 3001;
-  await app.listen(port);
-  console.log(`Application is running on: http://localhost:${port}`);
+  await (host ? app.listen(port, host) : app.listen(port));
+  console.log(
+    `Application is running on: http://localhost:${port} (${
+      isDev ? 'development, API docs at /docs' : 'production mode, API docs off'
+    })`,
+  );
 }
 
 bootstrap();

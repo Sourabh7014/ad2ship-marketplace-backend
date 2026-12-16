@@ -1,9 +1,10 @@
 import { CatalogStatus, SellerAccountStatus } from '@prisma/client';
-import { Expose, Transform } from 'class-transformer';
+import { Expose, Transform, Type } from 'class-transformer';
 import {
   CATALOG_STATUS_LABEL,
   SELLER_ACCOUNT_STATUS_LABEL,
 } from '@/common/messages/labels';
+import { BaseResource } from '@/common/resources/base.resource';
 import { ListingResource } from '@/modules/seller/listings/listings.resource';
 import { sellerStatus } from '@/modules/seller/products/catalog-rules';
 import { AdminSellerListItemResource } from '../seller-review/seller-review.resource';
@@ -40,4 +41,14 @@ export class AdminListingResource extends ListingResource {
     };
   })
   product: Record<string, unknown> | null;
+}
+
+/** A product with the seller's listings of it: one per size, in size order. */
+export class AdminListedProductResource extends BaseResource {
+  @Expose()
+  id: string;
+
+  @Expose()
+  @Type(() => AdminListingResource)
+  listings: AdminListingResource[];
 }

@@ -21,6 +21,10 @@ export const ADMIN_PERMISSION = {
   CUSTOMER_READ: 'customer.read',
   CUSTOMER_MANAGE: 'customer.manage',
   ADMIN_MANAGE: 'admin.manage',
+  HOMEPAGE_READ: 'homepage.read',
+  HOMEPAGE_MANAGE: 'homepage.manage',
+  HOMEPAGE_CONTENT: 'homepage.content.manage',
+  HOMEPAGE_PUBLISH: 'homepage.publish',
 } as const;
 
 export const ALL_ADMIN_PERMISSIONS: readonly string[] =

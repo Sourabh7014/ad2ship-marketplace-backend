@@ -3,12 +3,13 @@ import { CatalogStatus, CategoryLevel } from '@prisma/client';
 import { AppError } from '@/common/messages/app-error';
 import { PaginationMeta } from '@/common/utils/response-builder';
 import { PrismaService } from '@/database/prisma.service';
+import { deliveryScope } from './delivery';
 import { ProductListQueryDto } from './dto/shopping.dto';
 import { productSearchSql, toProductSearch } from './product-search';
 import {
   OTHER_COLOUR_SELECT,
   PRODUCT_DETAIL_INCLUDE,
-  PRODUCT_WITH_OFFERS_INCLUDE,
+  productWithOffersInclude,
 } from './shop.query';
 import {
   MAX_OTHER_COLOURS,
@@ -56,7 +57,10 @@ export class UserProductService {
       query.categoryId,
       scope.departmentId,
     );
-    const search = toProductSearch(query, categoryIds);
+    const search = {
+      ...toProductSearch(query, categoryIds),
+      ...(await deliveryScope(this.prisma, query)),
+    };
     if (scope.sellerId) search.sellerIds = [scope.sellerId];
     const sql = productSearchSql(search, {
       limit: perPage,
@@ -67,19 +71,11 @@ export class UserProductService {
       this.prisma.$queryRaw<{ total: number }[]>(sql.count),
     ]);
 
-    const products = rows.length
-      ? await this.prisma.catalogProduct.findMany({
-          where: { id: { in: rows.map((r) => r.id) } },
-          include: PRODUCT_WITH_OFFERS_INCLUDE,
-        })
-      : [];
-    const byId = new Map(products.map((p) => [p.id, p]));
-    const data = rows.flatMap((r) => {
-      const product = byId.get(r.id);
-      return product ? [productTileView(product)] : [];
-    });
     return {
-      data,
+      data: await this.tiles(
+        rows.map((r) => r.id),
+        search.nodeIds,
+      ),
       meta: {
         total_pages: Math.ceil(total / perPage),
         total_items: total,
@@ -87,6 +83,23 @@ export class UserProductService {
         per_page: perPage,
       },
     };
+  }
+
+  /**
+   * Product cards in the order of `ids`; ids that no longer exist are left out. `nodeIds`: sell
+   * only from these warehouses (same-day delivery).
+   */
+  async tiles(ids: string[], nodeIds?: string[]): Promise<ProductTileView[]> {
+    if (!ids.length) return [];
+    const products = await this.prisma.catalogProduct.findMany({
+      where: { id: { in: ids } },
+      include: productWithOffersInclude(nodeIds),
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return ids.flatMap((id) => {
+      const product = byId.get(id);
+      return product ? [productTileView(product)] : [];
+    });
   }
 
   /** The product page. A product that is not live answers 404, like one that never existed. */

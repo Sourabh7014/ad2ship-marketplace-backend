@@ -231,9 +231,28 @@ describe('products like Shopify (no admin check)', () => {
         deletedAt: null,
         catalogStatus: CatalogStatus.DRAFT,
       },
-      data: { catalogStatus: CatalogStatus.ACTIVE },
+      data: {
+        catalogStatus: CatalogStatus.ACTIVE,
+        firstPublishedAt: expect.any(Date),
+      },
     });
     expect(message).toBe('Product is active. Its listings can now go live.');
+  });
+
+  it('keeps the first publication date when a product goes live again', async () => {
+    const { db, service } = setup(
+      productRow({
+        attributes: { fabric: 'Cotton' },
+        firstPublishedAt: new Date('2026-10-01T00:00:00Z'),
+      }),
+      { images: 1, sizes: 1 },
+    );
+    await service.setStatus(actor, PRODUCT_ID, 'ACTIVE');
+    expect(db.catalogProduct.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { catalogStatus: CatalogStatus.ACTIVE },
+      }),
+    );
   });
 
   it('moves an active product back to draft without any checks', async () => {

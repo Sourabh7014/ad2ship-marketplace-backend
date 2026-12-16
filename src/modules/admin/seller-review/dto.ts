@@ -33,6 +33,15 @@ export class ListSellersQueryDto {
   limit?: number;
 }
 
+/** ?page &limit (10 when not given) */
+export class SellerEventsQueryDto {
+  @IntField('Page', { optional: true, min: 1 })
+  page?: number;
+
+  @IntField('Page size', { optional: true, min: 1, max: 100 })
+  limit?: number;
+}
+
 /** Verify / reject one document, bank account or GST registration. A rejection needs a reason the seller will see. */
 export class VerificationDecisionDto {
   @ChoiceField(['VERIFIED', 'REJECTED'], 'Decision')

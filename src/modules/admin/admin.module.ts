@@ -4,6 +4,7 @@ import { AdminAuthModule } from './auth/admin-auth.module';
 import { AdminBrandsModule } from './brands/brands.module';
 import { AdminCatalogModule } from './catalog/catalog.module';
 import { AdminCustomersModule } from './customers/customers.module';
+import { AdminHomepageModule } from './homepage/homepage.module';
 import { AdminOrdersModule } from './orders/orders.module';
 import { AdminPayoutsModule } from './payouts/payouts.module';
 import { AdminSellerOpsModule } from './seller-ops/seller-ops.module';
@@ -30,6 +31,7 @@ export const ADMIN_MODULES = [
   AdminSettingsModule,
   AdminCustomersModule,
   AdminTeamModule,
+  AdminHomepageModule,
 ];
 
 @Module({

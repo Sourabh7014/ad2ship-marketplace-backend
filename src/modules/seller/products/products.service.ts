@@ -471,7 +471,13 @@ export class ProductsService {
       // Atomic: only from the status checked above.
       const { count } = await this.prisma.catalogProduct.updateMany({
         where: { id, deletedAt: null, catalogStatus: product.catalogStatus },
-        data: { catalogStatus: target },
+        data: {
+          catalogStatus: target,
+          // Only the first time: coming back from draft is not a new arrival.
+          ...(target === CatalogStatus.ACTIVE && !product.firstPublishedAt
+            ? { firstPublishedAt: new Date() }
+            : {}),
+        },
       });
       if (!count) throw new AppError('STATUS_CHANGED');
     }

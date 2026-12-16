@@ -1,9 +1,12 @@
-import { Gender } from '@prisma/client';
+import { DeliveryType, Gender } from '@prisma/client';
 import {
   ChoiceField,
+  EnumField,
   FilterListField,
+  FlagField,
   IdField,
   IntField,
+  PincodeField,
   TextField,
 } from '@/common/validation/fields';
 import { MAX_QUANTITY_PER_ITEM } from '../shop-rules';
@@ -21,7 +24,8 @@ export type ProductSort = (typeof PRODUCT_SORTS)[number];
 export const MAX_PRICE_FILTER = 10_000_000;
 
 /**
- * ?q &categoryId &gender &brandId &size &colour &minPrice &maxPrice &minDiscount &sort &page &limit
+ * ?q &categoryId &gender &brandId &size &colour &minPrice &maxPrice &minDiscount &inStock
+ * &listingSellerId &deliveryType &pincode &sort &page &limit
  * List filters take one value, a comma-separated list or a repeated parameter:
  * `gender=men,women` or `gender=MEN&gender=WOMEN`.
  */
@@ -57,6 +61,25 @@ export class ProductListQueryDto {
   /** Percent off MRP, e.g. 30 for "30% and above". */
   @IntField('Discount', { optional: true, min: 1, max: 99 })
   minDiscount?: number;
+
+  /** true: only products that can be bought now. Default: every live product, these ones first. */
+  @FlagField('In stock', { optional: true })
+  inStock?: boolean;
+
+  /** Products this seller sells now, whoever added them to the catalog. */
+  @IdField('Seller', { optional: true })
+  listingSellerId?: string;
+
+  /**
+   * SAME_DAY (needs pincode): only products that can still be delivered today, with the price of
+   * the offer that would deliver them. STANDARD does not narrow the list.
+   */
+  @EnumField(DeliveryType, 'Delivery type', { optional: true })
+  deliveryType?: DeliveryType;
+
+  /** Where to deliver; used with deliveryType=SAME_DAY. */
+  @PincodeField({ optional: true })
+  pincode?: string;
 
   @ChoiceField(PRODUCT_SORTS, 'Sort', { optional: true })
   sort?: ProductSort;

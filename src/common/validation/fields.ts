@@ -6,6 +6,7 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
+  IsDate,
   IsDateString,
   IsEmail,
   IsEnum,
@@ -449,6 +450,48 @@ export function BooleanField(label: string, opts: FieldOptions = {}) {
     }),
     presence(label, opts.optional),
     IsBoolean({ message: `${label} must be true or false.` }),
+  );
+}
+
+/** true / false in a query string ("?inStock=true"), where every value arrives as text. */
+export function FlagField(label: string, opts: FieldOptions = {}) {
+  return applyDecorators(
+    ApiProperty({ type: Boolean, required: !opts.optional }),
+    Transform(({ value }) => {
+      if (value === '' || value === null) return undefined;
+      const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+      if (text === 'true' || text === '1') return true;
+      if (text === 'false' || text === '0') return false;
+      return value;
+    }),
+    presence(label, opts.optional),
+    IsBoolean({ message: `${label} must be true or false.` }),
+  );
+}
+
+/** A moment with its time zone, e.g. "2026-12-25T10:00:00+05:30". Reads as a Date. */
+export function DateTimeField(label: string, opts: FieldOptions = {}) {
+  const message = `${label} must be a date and time, for example 2026-12-25T10:00:00+05:30.`;
+  return applyDecorators(
+    ApiProperty({
+      type: String,
+      format: 'date-time',
+      example: '2026-12-25T10:00:00+05:30',
+      required: !opts.optional,
+      nullable: opts.nullable,
+    }),
+    Transform(({ value }) => {
+      if (value === null) return opts.nullable ? null : undefined;
+      if (value === undefined || value === '') return undefined;
+      return typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(
+          value.trim(),
+        )
+        ? new Date(value.trim())
+        : new Date(NaN);
+    }),
+    presence(label, opts.optional),
+    IsDate({ message }),
   );
 }
 

@@ -355,6 +355,15 @@ describe('Customer app (/user)', () => {
       ).rejects.toMatchObject({ code: 'OTP_DELIVERY_UNAVAILABLE' });
     });
 
+    it('uses the fixed dev code only when development is set explicitly', () => {
+      const devMode = (env: Record<string, string>) =>
+        new OtpSender(config(env)).devMode;
+      expect(devMode({ NODE_ENV: 'development' })).toBe(true);
+      expect(devMode({ NODE_ENV: 'production' })).toBe(false);
+      expect(devMode({ NODE_ENV: 'staging' })).toBe(false);
+      expect(devMode({ NODE_ENV: '' })).toBe(false);
+    });
+
     it('rate-limits OTP requests per phone', async () => {
       prisma.otp.count.mockResolvedValue(5);
       await expect(

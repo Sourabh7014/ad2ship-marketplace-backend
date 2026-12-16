@@ -32,6 +32,7 @@ import {
   WarehouseResource,
 } from '@/modules/seller/kyc/kyc.resource';
 import { ADMIN_PERMISSION } from '../admin-permissions';
+import { AdminAuditModule } from '../audit/audit.module';
 import { AdminAuthModule } from '../auth/admin-auth.module';
 import { AdminJwtAuthGuard } from '../auth/admin-jwt.strategy';
 import { AdminContext, SellerReviewService } from './seller-review.service';
@@ -43,10 +44,12 @@ import {
   OptionalReasonDto,
   ReasonDto,
   SameDayDecisionDto,
+  SellerEventsQueryDto,
   ServiceAreasDto,
   VerificationDecisionDto,
 } from './dto';
 import {
+  AdminOnboardingEventResource,
   AdminSellerDetailResource,
   AdminSellerListItemResource,
   AdminSellerStatusResource,
@@ -102,6 +105,23 @@ export class AdminSellerReviewController {
   async detail(@Param('id') id: string) {
     const detail = await this.review.getSellerDetail(parseId(id));
     return ResponseBuilder.success(AdminSellerDetailResource.transform(detail));
+  }
+
+  /** ?page &limit (default 10) — `data.events`, newest first. */
+  @ApiOperation({ summary: 'List seller audit history' })
+  @ApiResult(AdminOnboardingEventResource, { page: 'events' })
+  @AdminAccess(ADMIN_PERMISSION.SELLER_KYC_READ)
+  @Get(':id/events')
+  @SuccessMessage('SELLER_HISTORY_LOADED')
+  async events(@Param('id') id: string, @Query() query: SellerEventsQueryDto) {
+    const { data, meta } = await this.review.listEvents(parseId(id), query);
+    return ResponseBuilder.asSuccess()
+      .withPagination(
+        AdminOnboardingEventResource.collection(data),
+        meta,
+        'events',
+      )
+      .build();
   }
 
   @ApiOperation({ summary: 'Download a KYC document' })
@@ -305,7 +325,7 @@ export class AdminSellerReviewController {
   }
 }
 
-/** Same-day program approvals and the pincode coverage of each warehouse. */
+/** Warehouse approval, same-day program approvals and the pincode coverage of each warehouse. */
 @ApiTags('Admin / Warehouse')
 @Controller('warehouses')
 export class AdminWarehouseController {
@@ -326,6 +346,23 @@ export class AdminWarehouseController {
         'warehouses',
       )
       .build();
+  }
+
+  /** Pending verification → active. The approver's permission, as for the seller's KYC. */
+  @ApiOperation({ summary: 'Approve a warehouse' })
+  @ApiResult(WarehouseResource)
+  @AdminAccess(ADMIN_PERMISSION.SELLER_KYC_APPROVE)
+  @Post(':id/approve')
+  @HttpCode(HttpStatus.OK)
+  async approve(
+    @CurrentUser() admin: AuthenticatedAdminUser,
+    @Param('id') id: string,
+  ) {
+    const { message, data } = await this.ops.approve(
+      adminContext(admin),
+      parseId(id),
+    );
+    return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
   @ApiOperation({ summary: 'Decide a same-day delivery request' })
@@ -376,7 +413,7 @@ export class AdminWarehouseController {
 }
 
 @Module({
-  imports: [AdminAuthModule],
+  imports: [AdminAuthModule, AdminAuditModule],
   controllers: [AdminSellerReviewController, AdminWarehouseController],
   providers: [SellerReviewService, SameDayOpsService],
 })

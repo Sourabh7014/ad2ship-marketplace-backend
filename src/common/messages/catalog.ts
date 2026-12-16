@@ -396,6 +396,15 @@ export const ERRORS = {
     status: HttpStatus.CONFLICT,
     message: 'This warehouse has not been verified yet.',
   },
+  WAREHOUSE_NOT_PENDING: {
+    status: HttpStatus.CONFLICT,
+    message: 'Only a warehouse that is pending verification can be approved.',
+  },
+  WAREHOUSE_SELLER_NOT_ACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'The seller must be approved and active before this warehouse can be approved.',
+  },
   PINCODE_INVALID: {
     status: HttpStatus.BAD_REQUEST,
     message: 'Enter a valid 6-digit pincode.',
@@ -999,6 +1008,130 @@ export const ERRORS = {
       `Your wishlist can hold up to ${p.max} products. Remove one to add another.`,
   },
 
+  // ------------------------------------------------- homepage & collections
+  SAME_DAY_PINCODE_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter your pincode to see what can be delivered today.',
+  },
+  HOME_SECTION_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'These products are no longer on the homepage.',
+  },
+  COLLECTION_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This collection is no longer available.',
+  },
+
+  // ------------------------------------------------- admin: homepages
+  HOMEPAGE_NO_DRAFT: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'There is no draft to change. Create a draft first.',
+  },
+  HOMEPAGE_DRAFT_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message: 'This homepage already has a draft. Continue with that one.',
+  },
+  HOMEPAGE_DRAFT_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Someone else changed this draft. Reload it to see their changes, then try again.',
+  },
+  HOMEPAGE_VERSION_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This homepage version was not found.',
+  },
+  HOMEPAGE_VERSION_NOT_RELEASED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Only a version that has been live can be restored.',
+  },
+  HOMEPAGE_VERSION_IS_LIVE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This version is already live.',
+  },
+  HOMEPAGE_SECTION_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This section is not in the draft. Please reload it.',
+  },
+  HOMEPAGE_ITEM_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This item is not in the section. Please reload the draft.',
+  },
+  HOMEPAGE_SECTION_KEY_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `Another section already uses the key ${p.key}.`,
+  },
+  HOMEPAGE_SECTION_LIMIT: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `A homepage can have up to ${p.max} sections.`,
+  },
+  HOMEPAGE_ITEM_LIMIT: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `This section takes up to ${p.max} items.`,
+  },
+  HOMEPAGE_ORDER_MISMATCH: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The new order must name every item once. Please reload the draft and try again.',
+  },
+  HOMEPAGE_NOT_PUBLISHABLE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This homepage cannot go live yet. Please fix the points listed.',
+  },
+  HOMEPAGE_SCHEDULE_EXISTS: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Another version is already scheduled. Cancel that schedule first.',
+  },
+  HOMEPAGE_NO_SCHEDULE: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'Nothing is scheduled for this homepage.',
+  },
+  HOMEPAGE_SCHEDULE_IN_PAST: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Choose a time in the future.',
+  },
+  BANNER_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This banner was not found.',
+  },
+  BANNER_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This banner is on a live or scheduled homepage, so it cannot be changed. Make a copy and publish that, or turn this one off.',
+  },
+  BANNER_HAS_HISTORY: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This banner is part of a homepage version, so it cannot be deleted. Turn it off instead.',
+  },
+  COLLECTION_SLUG_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `Another collection already uses the web name ${p.slug}.`,
+  },
+  COLLECTION_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This collection is used by a homepage, a banner or a campaign, so it cannot be deleted. Turn it off instead.',
+  },
+  CAMPAIGN_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This campaign was not found.',
+  },
+  CAMPAIGN_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This campaign is used by a homepage or a banner, so it cannot be deleted. Turn it off instead.',
+  },
+  HOME_TAB_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `The ${p.tab} tab has homepage sections, so it cannot be removed. Turn it off instead.`,
+  },
+  IMAGE_UNREADABLE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This image could not be read. Please save it again and retry.',
+  },
+
   // ------------------------------------------------- admin: taxonomy
   CATEGORY_LEVEL_INVALID: {
     status: HttpStatus.BAD_REQUEST,
@@ -1522,6 +1655,41 @@ export const SUCCESS = {
   PRODUCT_FILTERS_LOADED: 'Filters loaded.',
   SEARCH_SUGGESTIONS_LOADED: 'Suggestions loaded.',
 
+  HOMEPAGE_LOADED: 'Homepage loaded.',
+  COLLECTION_LOADED: 'Collection loaded.',
+
+  // admin: homepages
+  HOMEPAGES_LOADED: 'Homepages loaded.',
+  HOMEPAGE_DRAFT_LOADED: 'Draft loaded.',
+  HOMEPAGE_DRAFT_CREATED: 'Draft created.',
+  HOMEPAGE_DRAFT_SAVED: 'Draft saved.',
+  HOMEPAGE_PREVIEW_LOADED: 'Preview loaded.',
+  HOMEPAGE_PUBLISHED: 'Published. The new homepage is live.',
+  HOMEPAGE_SCHEDULED: 'Scheduled. It goes live by itself at that time.',
+  HOMEPAGE_SCHEDULE_CANCELLED: 'Schedule cancelled. The version is a draft again.',
+  HOMEPAGE_VERSIONS_LOADED: 'Versions loaded.',
+  HOMEPAGE_ROLLED_BACK:
+    'The earlier homepage is live again, with current prices and stock.',
+  HOME_OPTIONS_LOADED: 'Options loaded.',
+  HOME_TABS_LOADED: 'Tabs loaded.',
+  HOME_TABS_SAVED: 'Tabs saved. The app shows them now.',
+  DELIVERY_SETTINGS_LOADED: 'Delivery settings loaded.',
+  DELIVERY_SETTINGS_SAVED: 'Delivery settings saved. They are live now.',
+  BANNERS_LOADED: 'Banners loaded.',
+  BANNER_LOADED: 'Banner loaded.',
+  BANNER_CREATED: 'Banner added.',
+  BANNER_UPDATED: 'Banner saved.',
+  BANNER_DELETED: 'Banner deleted.',
+  COLLECTIONS_LOADED: 'Collections loaded.',
+  COLLECTION_CREATED: 'Collection added.',
+  COLLECTION_UPDATED: 'Collection saved.',
+  COLLECTION_DELETED: 'Collection deleted.',
+  CAMPAIGNS_LOADED: 'Campaigns loaded.',
+  CAMPAIGN_LOADED: 'Campaign loaded.',
+  CAMPAIGN_CREATED: 'Campaign added.',
+  CAMPAIGN_UPDATED: 'Campaign saved.',
+  CAMPAIGN_DELETED: 'Campaign deleted.',
+
   // admin
   /** Same answer whether or not the admin exists, so the login form never reveals admin accounts. */
   ADMIN_OTP_SENT: (p: MessageParams) =>
@@ -1529,6 +1697,7 @@ export const SUCCESS = {
   ADMIN_ACCOUNT_LOADED: 'Admin account loaded.',
   SELLERS_LOADED: 'Sellers loaded.',
   SELLER_LOADED: 'Seller details loaded.',
+  SELLER_HISTORY_LOADED: 'Seller history loaded.',
   BANK_NUMBER_SHOWN:
     'Bank account number shown. This view has been recorded in the audit log.',
   REVIEW_STARTED: 'Review started.',
@@ -1548,6 +1717,8 @@ export const SUCCESS = {
     'Correction requested. The seller can now update the KYC.',
   SELLER_APPROVED: 'Seller approved. Their warehouses are now active.',
   SELLER_REJECTED: 'Seller application rejected.',
+  WAREHOUSE_APPROVED: (p: MessageParams) =>
+    `Warehouse ${p.code} approved. It is now active.`,
   SAME_DAY_APPROVED: (p: MessageParams) =>
     `Same-day delivery approved for warehouse ${p.code}.`,
   SAME_DAY_REJECTED: (p: MessageParams) =>

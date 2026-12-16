@@ -10,6 +10,7 @@ import {
   SellerBankAccount,
   SellerDocument,
   SellerGstRegistration,
+  SellerOnboardingEvent,
   SellerOnboardingStatus,
   VerificationStatus,
 } from '@prisma/client';
@@ -36,6 +37,7 @@ import {
   ListSellersQueryDto,
   OptionalReasonDto,
   ReasonDto,
+  SellerEventsQueryDto,
   VerificationDecisionDto,
 } from './dto';
 
@@ -125,11 +127,7 @@ export class SellerReviewService {
         where: { sellerId, isCurrent: false },
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.sellerOnboardingEvent.findMany({
-        where: { sellerId },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
+      this.eventsPage(sellerId),
       // Same bank account on another seller = strong fraud signal.
       this.prisma.sellerBankAccount.findMany({
         where: {
@@ -165,8 +163,30 @@ export class SellerReviewService {
       warehouses: seller.warehouses,
       categories: seller.sellerCategories,
       agreements: seller.agreements,
-      events,
+      events: events.data,
+      eventCount: events.meta.total_items,
     };
+  }
+
+  /** The seller's audit history, newest first. */
+  async listEvents(sellerId: string, query: SellerEventsQueryDto) {
+    const seller = await this.prisma.seller.findFirst({
+      where: { id: sellerId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!seller) throw new AppError('SELLER_NOT_FOUND');
+    return this.eventsPage(sellerId, query);
+  }
+
+  private eventsPage(sellerId: string, query: SellerEventsQueryDto = {}) {
+    return paginate<SellerOnboardingEvent>(
+      this.prisma.sellerOnboardingEvent,
+      {
+        where: { sellerId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      },
+      { page: query.page, per_page: query.limit ?? 10 },
+    );
   }
 
   async documentFile(

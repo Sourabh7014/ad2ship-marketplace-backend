@@ -15,6 +15,11 @@ import {
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import process from 'node:process';
+import {
+  CONTENT_MANAGER_ROLE,
+  HOMEPAGE_PERMISSIONS,
+  seedHomeTabs,
+} from './seed_homepage';
 import { seedSizes } from './seed_sizes';
 
 const prisma = new PrismaClient();
@@ -36,6 +41,7 @@ interface RoleDef {
 }
 
 const ADMIN_PERMISSIONS: PermissionDef[] = [
+  ...HOMEPAGE_PERMISSIONS,
   { code: 'seller.kyc.read', description: 'View sellers and their KYC' },
   {
     code: 'seller.kyc.review',
@@ -145,6 +151,7 @@ const ADMIN_ROLES: RoleDef[] = [
     name: 'Finance Manager',
     permissions: ['seller.kyc.read', 'refund.approve', 'payout.release'],
   },
+  CONTENT_MANAGER_ROLE,
 ];
 
 const SELLER_ROLES: RoleDef[] = [
@@ -978,6 +985,8 @@ async function main() {
   console.log(
     `  · taxonomy: ${await prisma.category.count()} categories, ${await prisma.categoryAttribute.count()} attributes`,
   );
+
+  await seedHomeTabs(prisma);
 
   const sizes = await seedSizes(prisma);
   console.log(

@@ -32,6 +32,14 @@ export interface ProductSearch {
   minPrice?: number;
   maxPrice?: number;
   minDiscount?: number;
+  /** Only products that can be bought now. */
+  inStock?: boolean;
+  /** Products these sellers sell now (not `sellerIds`, who added them). */
+  listingSellerIds?: string[];
+  /** Sell only from these warehouses (same-day delivery); undefined = every active one. */
+  nodeIds?: string[];
+  /** More conditions over `p`, `br`, `c` and `best` (homepage collections and tabs). */
+  extra?: Prisma.Sql[];
   /** Default NEWEST. Only the product list uses it. */
   sort?: ProductSort;
 }
@@ -107,6 +115,10 @@ export function toProductSearch(
     minPrice: query.minPrice,
     maxPrice: query.maxPrice,
     minDiscount: query.minDiscount,
+    inStock: query.inStock,
+    listingSellerIds: query.listingSellerId
+      ? [query.listingSellerId]
+      : undefined,
     sort: query.sort,
   };
 }
@@ -115,16 +127,22 @@ export function toProductSearch(
  * Live offers: an active listing of an active size, its seller approved and active, with its
  * stock in active warehouses (0 when out of stock). The same rules as isOfferLive and offerStock
  * in shop-rules.ts — change both together.
+ * With `nodeIds` only the stock of those warehouses counts, so the price and the stock of a
+ * same-day product come from the same offer.
  */
-const LIVE_OFFERS = Prisma.sql`
-  SELECT v.catalog_product_id AS product_id, v.size, l.id AS listing_id,
+const liveOffers = (nodeIds?: string[]) => Prisma.sql`
+  SELECT v.catalog_product_id AS product_id, v.size, l.id AS listing_id, l.seller_id,
          l.mrp, l.selling_price,
          (
            SELECT COALESCE(SUM(GREATEST(b.on_hand - b.reserved - b.safety_stock, 0)), 0)
            FROM inventory_balances b
            JOIN warehouses w ON w.id = b.warehouse_id
            WHERE b.seller_listing_id = l.id
-             AND w.status = 'ACTIVE' AND w.deleted_at IS NULL
+             AND w.status = 'ACTIVE' AND w.deleted_at IS NULL${
+               nodeIds
+                 ? Prisma.sql` AND w.id = ANY(${nodeIds}::uuid[])`
+                 : Prisma.empty
+             }
          ) AS stock
   FROM seller_listings l
   JOIN product_variants v ON v.id = l.product_variant_id
@@ -144,8 +162,8 @@ const LIVE_OFFERS = Prisma.sql`
  *   then lowest listing id) — the price on its card. `in_stock` is false when no size is in stock.
  *   A product with no live offer has no `best` row (filteredProducts() joins it with LEFT JOIN).
  */
-export const WITH_OFFERS = Prisma.sql`
-  WITH live_offer AS (${LIVE_OFFERS}),
+export const withOffers = (nodeIds?: string[]) => Prisma.sql`
+  WITH live_offer AS (${liveOffers(nodeIds)}),
   offer AS (SELECT * FROM live_offer WHERE stock > 0),
   best AS (
     SELECT DISTINCT ON (product_id) product_id, mrp, selling_price,
@@ -153,6 +171,7 @@ export const WITH_OFFERS = Prisma.sql`
     FROM live_offer
     ORDER BY product_id, (stock > 0) DESC, selling_price, listing_id
   )`;
+export const WITH_OFFERS = withOffers();
 
 /** Whole percent off MRP of a product's best offer, rounded down like discountPercent(). */
 export const DISCOUNT = Prisma.sql`floor((best.mrp - best.selling_price) * 100 / NULLIF(best.mrp, 0))`;
@@ -162,11 +181,12 @@ const NEWEST = Prisma.sql`p.created_at DESC, p.id DESC`;
 /** Every sort shows products that can be bought first, then those out of stock or not yet priced. */
 const IN_STOCK_FIRST = Prisma.sql`COALESCE(best.in_stock, FALSE) DESC`;
 
-const ORDER_BY: Record<ProductSort, Prisma.Sql> = {
-  NEWEST: Prisma.sql`${IN_STOCK_FIRST}, ${NEWEST}`,
-  PRICE_ASC: Prisma.sql`${IN_STOCK_FIRST}, best.selling_price ASC NULLS LAST, ${NEWEST}`,
-  PRICE_DESC: Prisma.sql`${IN_STOCK_FIRST}, best.selling_price DESC NULLS LAST, ${NEWEST}`,
-  DISCOUNT: Prisma.sql`${IN_STOCK_FIRST}, ${DISCOUNT} DESC NULLS LAST, ${NEWEST}`,
+/** Each sort without "in stock first". */
+export const SORT_SQL: Record<ProductSort, Prisma.Sql> = {
+  NEWEST,
+  PRICE_ASC: Prisma.sql`best.selling_price ASC NULLS LAST, ${NEWEST}`,
+  PRICE_DESC: Prisma.sql`best.selling_price DESC NULLS LAST, ${NEWEST}`,
+  DISCOUNT: Prisma.sql`${DISCOUNT} DESC NULLS LAST, ${NEWEST}`,
 };
 
 /**
@@ -211,6 +231,14 @@ export function conditions(f: ProductSearch): Prisma.Sql[] {
     where.push(Prisma.sql`best.selling_price <= ${f.maxPrice}::numeric`);
   if (f.minDiscount !== undefined)
     where.push(Prisma.sql`${DISCOUNT} >= ${f.minDiscount}::int`);
+  if (f.inStock) where.push(Prisma.sql`best.in_stock`);
+  if (f.listingSellerIds?.length)
+    where.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM live_offer lo
+      WHERE lo.product_id = p.id AND lo.seller_id = ANY(${f.listingSellerIds}::uuid[])
+        ${f.inStock ? Prisma.sql`AND lo.stock > 0` : Prisma.empty}
+    )`);
+  if (f.extra) where.push(...f.extra);
   for (const term of f.terms)
     where.push(
       Prisma.sql`(p.title ILIKE ${term} OR br.name ILIKE ${term} OR c.name ILIKE ${term})`,
@@ -234,19 +262,21 @@ export function filteredProducts(f: ProductSearch): Prisma.Sql {
 
 /**
  * `page`: ids of one page in display order. `count`: products matching the filters.
- * Products that can be bought come first in every sort.
+ * Products that can be bought come first in every sort. `order` replaces the sort of `f`.
  */
 export function productSearchSql(
   f: ProductSearch,
   page: { limit: number; offset: number },
+  order: Prisma.Sql = SORT_SQL[f.sort ?? 'NEWEST'],
 ): { page: Prisma.Sql; count: Prisma.Sql } {
   const from = filteredProducts(f);
+  const offers = withOffers(f.nodeIds);
   return {
-    page: Prisma.sql`${WITH_OFFERS}
+    page: Prisma.sql`${offers}
       SELECT p.id ${from}
-      ORDER BY ${ORDER_BY[f.sort ?? 'NEWEST']}
+      ORDER BY ${IN_STOCK_FIRST}, ${order}
       LIMIT ${page.limit}::int OFFSET ${page.offset}::int`,
-    count: Prisma.sql`${WITH_OFFERS}
+    count: Prisma.sql`${offers}
       SELECT COUNT(*)::int AS total ${from}`,
   };
 }

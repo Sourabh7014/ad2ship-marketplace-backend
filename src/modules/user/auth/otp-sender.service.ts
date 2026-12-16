@@ -8,7 +8,7 @@ const DEV_OTP = '123456';
 
 /**
  * Creates and delivers customer-app OTPs (login and mobile number change by SMS, email verification by email).
- * Development mode (OTP_DEV_MODE=true, or NODE_ENV is not "production" when OTP_DEV_MODE is unset):
+ * Development mode (OTP_DEV_MODE=true, or NODE_ENV is "development" when OTP_DEV_MODE is unset):
  * the code is always 123456 and nothing is sent.
  * Otherwise codes are random and must really be delivered — no SMS or email provider is wired yet,
  * so sending fails loudly instead of pretending a code was sent.
@@ -23,7 +23,7 @@ export class OtpSender {
     this.devMode =
       flag !== undefined && flag !== ''
         ? flag === 'true'
-        : config.get<string>('NODE_ENV') !== 'production';
+        : config.get<string>('NODE_ENV') === 'development';
     if (this.devMode)
       this.logger.warn(
         'OTP development mode is ON: every customer and admin OTP is 123456. Never enable this in production.',

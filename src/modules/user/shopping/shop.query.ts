@@ -54,6 +54,36 @@ export const PRODUCT_WITH_OFFERS_INCLUDE = {
   },
 } satisfies Prisma.CatalogProductInclude;
 
+/**
+ * PRODUCT_WITH_OFFERS_INCLUDE with the stock of these warehouses only, so shop-rules.ts picks the
+ * price and sizes a same-day order would get. undefined = every active warehouse.
+ */
+export function productWithOffersInclude(
+  nodeIds?: string[],
+): typeof PRODUCT_WITH_OFFERS_INCLUDE {
+  if (!nodeIds) return PRODUCT_WITH_OFFERS_INCLUDE;
+  const { where, select } = OFFER_INCLUDE.inventory;
+  // Same shape, one more condition: the row type stays ProductWithOffersRow.
+  return {
+    ...PRODUCT_CARD_INCLUDE,
+    variants: {
+      ...PRODUCT_WITH_OFFERS_INCLUDE.variants,
+      include: {
+        listings: {
+          ...LIVE_LISTINGS,
+          include: {
+            ...OFFER_INCLUDE,
+            inventory: {
+              where: { ...where, warehouseId: { in: nodeIds } } as typeof where,
+              select,
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
 export const WISHLIST_ITEM_INCLUDE = {
   catalogProduct: { include: PRODUCT_WITH_OFFERS_INCLUDE },
 } satisfies Prisma.WishlistItemInclude;

@@ -3,6 +3,8 @@ import { AdminAuditModule } from './audit/audit.module';
 import { AdminAuthModule } from './auth/admin-auth.module';
 import { AdminBrandsModule } from './brands/brands.module';
 import { AdminCatalogModule } from './catalog/catalog.module';
+import { AdminCheckoutRulesModule } from './checkout-rules/checkout-rules.module';
+import { AdminCouponsModule } from './coupons/coupons.module';
 import { AdminCustomersModule } from './customers/customers.module';
 import { AdminHomepageModule } from './homepage/homepage.module';
 import { AdminOrdersModule } from './orders/orders.module';
@@ -32,6 +34,8 @@ export const ADMIN_MODULES = [
   AdminCustomersModule,
   AdminTeamModule,
   AdminHomepageModule,
+  AdminCheckoutRulesModule,
+  AdminCouponsModule,
 ];
 
 @Module({

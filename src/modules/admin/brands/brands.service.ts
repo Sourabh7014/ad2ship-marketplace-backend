@@ -189,6 +189,7 @@ export class AdminBrandsService {
             sizeCharts: true,
             documents: true,
             commissionRules: true,
+            couponTargets: true,
           },
         },
       },
@@ -201,6 +202,7 @@ export class AdminBrandsService {
       [c.sizeCharts, 'size charts'],
       [c.documents, 'seller documents'],
       [c.commissionRules, 'commission rules'],
+      [c.couponTargets, 'coupons'],
     ]
       .filter(([n]) => Number(n) > 0)
       .map(([n, what]) => `${n} ${what}`);

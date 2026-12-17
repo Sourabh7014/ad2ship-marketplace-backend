@@ -321,8 +321,8 @@ export class AdminTaxonomyService {
 
   /**
    * Only an unused category can be deleted: no sub-categories, products (also deleted ones, which
-   * still point at it), size charts, seller approvals or commission rules. Its product details and
-   * size-group links go with it.
+   * still point at it), size charts, seller approvals, commission rules or coupons. Its product
+   * details and size-group links go with it.
    */
   async deleteCategory(admin: AdminContext, id: string) {
     const category = await this.prisma.category.findUnique({
@@ -335,6 +335,7 @@ export class AdminTaxonomyService {
             sizeCharts: true,
             sellerCategories: true,
             commissionRules: true,
+            couponTargets: true,
           },
         },
       },
@@ -347,6 +348,7 @@ export class AdminTaxonomyService {
       [c.sizeCharts, 'size charts'],
       [c.sellerCategories, 'seller approvals'],
       [c.commissionRules, 'commission rules'],
+      [c.couponTargets, 'coupons'],
     ]
       .filter(([n]) => Number(n) > 0)
       .map(([n, what]) => `${n} ${what}`);

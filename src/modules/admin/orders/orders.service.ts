@@ -1,17 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
   ActorType,
-  FulfillmentOrder,
   FulfillmentStatus,
-  InventoryMovementType,
-  OrderItemStatus,
   OrderStatus,
-  PaymentAttemptStatus,
   PaymentMethod,
   Prisma,
   RefundMode,
-  RefundStatus,
-  ShipmentStatus,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
@@ -22,6 +16,8 @@ import {
 } from '@/common/messages/labels';
 import { paginate } from '@/common/utils/paginate';
 import { MessageResult } from '@/common/utils/response-builder';
+import { OrderCancellationService } from '@/modules/orders/order-cancellation.service';
+import { inTransaction } from '@/modules/orders/transactions';
 import { toPaise } from '@/modules/seller/products/catalog-rules';
 import type { AdminContext } from '../admin-access';
 import { AdminAuditService } from '../audit/admin-audit.service';
@@ -38,7 +34,6 @@ import {
   paidPaise,
   paiseToAmount,
   refundTotals,
-  reservedByBalance,
 } from './order-rules';
 
 type Tx = Prisma.TransactionClient;
@@ -109,6 +104,7 @@ export class AdminOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AdminAuditService,
+    private readonly cancellation: OrderCancellationService,
   ) {}
 
   list(query: OrderListQueryDto) {
@@ -179,8 +175,8 @@ export class AdminOrdersService {
    */
   async cancel(admin: AdminContext, id: string, dto: CancelOrderDto) {
     const reason = dto.reason.trim();
-    const refund = await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockOrder(tx, id);
+    const refund = await inTransaction(this.prisma, async (tx) => {
+      const order = await this.cancellation.lock(tx, id);
       if (
         order.status === OrderStatus.CANCELLED ||
         order.status === OrderStatus.COMPLETED
@@ -194,37 +190,11 @@ export class AdminOrdersService {
       if (open.some((f) => !CANCELLABLE_FULFILLMENT.includes(f.status)))
         throw new AppError('ORDER_ALREADY_SHIPPED');
 
-      const now = new Date();
-      await tx.order.update({
-        where: { id },
-        data: {
-          status: OrderStatus.CANCELLED,
-          cancelledAt: now,
-          cancelReason: reason,
-        },
-      });
-      for (const f of open)
-        await this.cancelFulfillmentTx(tx, admin, f, reason, now);
-      await tx.orderEvent.create({
-        data: {
-          orderId: id,
-          eventType: 'ORDER_CANCELLED',
-          fromStatus: order.status,
-          toStatus: OrderStatus.CANCELLED,
-          actorType: ActorType.PLATFORM,
-          actorId: admin.userId,
-          note: reason,
-        },
-      });
-      const refundPaise = refundTotals(
-        paidPaise(order, order.payments),
-        order.refunds,
-      ).refundable;
-      if (refundPaise > 0)
-        await this.createRefundTx(tx, admin, order, {
-          amount: refundPaise,
-          reason: `Order cancelled: ${reason}`,
-        });
+      const refundPaise = await this.cancellation.cancelOrder(
+        tx,
+        order,
+        this.byAdmin(admin, reason),
+      );
       await this.audit.record(
         admin,
         {
@@ -245,8 +215,9 @@ export class AdminOrdersService {
   }
 
   /**
-   * Cancels one seller part. Its lines are refunded (PENDING refund); when it was the last open
-   * part, the whole order is cancelled and everything left is refunded.
+   * Cancels one seller part. Its lines are refunded (PENDING refund), with its delivery fees where
+   * the order's checkout rule says so; when it was the last open part, the whole order is
+   * cancelled and everything left is refunded.
    */
   async cancelFulfillment(
     admin: AdminContext,
@@ -255,8 +226,8 @@ export class AdminOrdersService {
     dto: CancelOrderDto,
   ) {
     const reason = dto.reason.trim();
-    const refund = await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockOrder(tx, orderId);
+    const refund = await inTransaction(this.prisma, async (tx) => {
+      const order = await this.cancellation.lock(tx, orderId);
       const part = order.fulfillmentOrders.find((f) => f.id === fulfillmentId);
       if (!part) throw new AppError('FULFILLMENT_NOT_FOUND');
       if (!CANCELLABLE_FULFILLMENT.includes(part.status))
@@ -264,58 +235,12 @@ export class AdminOrdersService {
           params: { status: FULFILLMENT_STATUS_LABEL[part.status] },
         });
 
-      const now = new Date();
-      const lines = await tx.orderItem.findMany({
-        where: {
-          fulfillmentOrderId: part.id,
-          status: OrderItemStatus.CONFIRMED,
-        },
-        select: { lineTotal: true },
-      });
-      await this.cancelFulfillmentTx(tx, admin, part, reason, now);
-
-      const lastOpen = !order.fulfillmentOrders.some(
-        (f) => f.id !== part.id && f.status !== FulfillmentStatus.CANCELLED,
+      const refundPaise = await this.cancellation.cancelPart(
+        tx,
+        order,
+        part,
+        this.byAdmin(admin, reason),
       );
-      if (
-        lastOpen &&
-        (order.status === OrderStatus.PENDING_PAYMENT ||
-          order.status === OrderStatus.CONFIRMED)
-      ) {
-        await tx.order.update({
-          where: { id: orderId },
-          data: {
-            status: OrderStatus.CANCELLED,
-            cancelledAt: now,
-            cancelReason: reason,
-          },
-        });
-        await tx.orderEvent.create({
-          data: {
-            orderId,
-            eventType: 'ORDER_CANCELLED',
-            fromStatus: order.status,
-            toStatus: OrderStatus.CANCELLED,
-            actorType: ActorType.PLATFORM,
-            actorId: admin.userId,
-            note: reason,
-          },
-        });
-      }
-
-      const { refundable } = refundTotals(
-        paidPaise(order, order.payments),
-        order.refunds,
-      );
-      const linesPaise = lines.reduce((n, l) => n + toPaise(l.lineTotal), 0);
-      const refundPaise = lastOpen
-        ? refundable
-        : Math.min(linesPaise, refundable);
-      if (refundPaise > 0)
-        await this.createRefundTx(tx, admin, order, {
-          amount: refundPaise,
-          reason: `Seller part ${part.fulfillmentNumber} cancelled: ${reason}`,
-        });
       await this.audit.record(
         admin,
         {
@@ -340,7 +265,7 @@ export class AdminOrdersService {
   ) {
     const amount = toPaise(dto.amount);
     const refund = await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockOrder(tx, orderId);
+      const order = await this.cancellation.lock(tx, orderId);
       if (dto.orderItemId) {
         const item = await tx.orderItem.findFirst({
           where: { id: dto.orderItemId, orderId },
@@ -396,126 +321,21 @@ export class AdminOrdersService {
 
   // ----------------------------------------------------------------- helpers
 
-  /**
-   * Locks the order row for the transaction (so two admins cannot cancel / refund it at the same
-   * time) and loads what the money rules need.
-   */
-  private async lockOrder(tx: Tx, id: string) {
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
-    if (!locked.length) throw new AppError('ORDER_NOT_FOUND');
-    return tx.order.findUniqueOrThrow({
-      where: { id },
-      include: { fulfillmentOrders: true, payments: true, refunds: true },
-    });
-  }
-
-  /**
-   * Cancels one seller part inside the caller's transaction: its open lines, the stock still
-   * reserved for them (one ORDER_RELEASED movement per balance), and local shipments not picked up.
-   */
-  private async cancelFulfillmentTx(
-    tx: Tx,
-    admin: AdminContext,
-    part: FulfillmentOrder,
-    reason: string,
-    now: Date,
-  ) {
-    const { count } = await tx.fulfillmentOrder.updateMany({
-      where: { id: part.id, status: { in: CANCELLABLE_FULFILLMENT } },
-      data: {
-        status: FulfillmentStatus.CANCELLED,
-        cancelledAt: now,
-        cancelledBy: ActorType.PLATFORM,
-        cancelReason: reason,
-      },
-    });
-    if (!count) throw new AppError('STATUS_CHANGED');
-
-    const items = await tx.orderItem.findMany({
-      where: { fulfillmentOrderId: part.id, status: OrderItemStatus.CONFIRMED },
-      select: { id: true },
-    });
-    const itemIds = items.map((i) => i.id);
-    if (itemIds.length) {
-      await tx.orderItem.updateMany({
-        where: { id: { in: itemIds } },
-        data: { status: OrderItemStatus.CANCELLED },
-      });
-      const movements = await tx.inventoryMovement.findMany({
-        where: { orderItemId: { in: itemIds } },
-        select: {
-          orderItemId: true,
-          inventoryBalanceId: true,
-          reservedDelta: true,
-        },
-      });
-      for (const itemId of itemIds) {
-        const reserved = reservedByBalance(
-          movements.filter((m) => m.orderItemId === itemId),
-        );
-        for (const [balanceId, units] of reserved)
-          await this.releaseStock(tx, admin, balanceId, itemId, units);
-      }
-    }
-
-    await tx.shipment.updateMany({
-      where: {
-        fulfillmentOrderId: part.id,
-        status: {
-          in: [ShipmentStatus.CREATED, ShipmentStatus.PICKUP_SCHEDULED],
-        },
-      },
-      data: { status: ShipmentStatus.CANCELLED },
-    });
-    await tx.orderEvent.create({
-      data: {
-        orderId: part.orderId,
-        fulfillmentOrderId: part.id,
-        eventType: 'FULFILLMENT_CANCELLED',
-        fromStatus: part.status,
-        toStatus: FulfillmentStatus.CANCELLED,
-        actorType: ActorType.PLATFORM,
-        actorId: admin.userId,
-        note: reason,
-      },
-    });
-  }
-
-  /** Gives reserved units back (never below 0), with the matching ledger row. */
-  private async releaseStock(
-    tx: Tx,
-    admin: AdminContext,
-    balanceId: string,
-    orderItemId: string,
-    units: number,
-  ) {
-    const balance = await tx.inventoryBalance.findUnique({
-      where: { id: balanceId },
-      select: { reserved: true },
-    });
-    const release = Math.min(units, balance?.reserved ?? 0);
-    if (release <= 0) return;
-    await tx.inventoryBalance.update({
-      where: { id: balanceId },
-      data: { reserved: { decrement: release } },
-    });
-    await tx.inventoryMovement.create({
-      data: {
-        inventoryBalanceId: balanceId,
-        movementType: InventoryMovementType.ORDER_RELEASED,
-        reservedDelta: -release,
-        orderItemId,
-        actorId: admin.userId,
-        note: 'Order cancelled by the Ad2Ship team',
-      },
-    });
+  /** Admins may also cancel a packed part, as long as the courier does not have it. */
+  private byAdmin(admin: AdminContext, reason: string) {
+    return {
+      actor: { type: ActorType.PLATFORM, id: admin.userId },
+      reason,
+      from: CANCELLABLE_FULFILLMENT,
+      stockNote: 'Order cancelled by the Ad2Ship team',
+      now: new Date(),
+    };
   }
 
   /**
    * A PENDING refund on a locked order. `strict` (a refund typed by an admin) checks the amount
-   * against what is left and the mode against the payment method; the cancel flows pass amounts
-   * they already capped.
+   * against what is left and the mode against the payment method; other callers pass amounts they
+   * already capped.
    */
   async createRefundTx(
     tx: Tx,
@@ -547,39 +367,12 @@ export class AdminOrdersService {
           field: 'amount',
         });
     }
-    const payment =
-      mode === RefundMode.SOURCE
-        ? [...order.payments]
-            .filter((p) => p.status === PaymentAttemptStatus.CAPTURED)
-            .sort(
-              (a, b) =>
-                (b.capturedAt ?? b.createdAt).getTime() -
-                (a.capturedAt ?? a.createdAt).getTime(),
-            )[0]
-        : undefined;
-    const row = await tx.refund.create({
-      data: {
-        orderId: order.id,
-        paymentId: payment?.id ?? null,
-        orderItemId: input.orderItemId ?? null,
-        returnRequestId: input.returnRequestId ?? null,
-        amount: paiseToAmount(input.amount),
-        mode,
-        status: RefundStatus.PENDING,
-        reason: input.reason,
-      },
-    });
-    await tx.orderEvent.create({
-      data: {
-        orderId: order.id,
-        eventType: 'REFUND_CREATED',
-        toStatus: RefundStatus.PENDING,
-        actorType: ActorType.PLATFORM,
-        actorId: admin.userId,
-        note: `₹${formatRupees(input.amount)}: ${input.reason}`.slice(0, 1000),
-      },
-    });
-    return row;
+    return this.cancellation.createRefund(
+      tx,
+      { type: ActorType.PLATFORM, id: admin.userId },
+      order,
+      { ...input, mode },
+    );
   }
 
   private async answer(

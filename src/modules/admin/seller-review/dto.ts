@@ -8,6 +8,7 @@ import {
   BooleanField,
   ChoiceField,
   CodeField,
+  DecimalField,
   EnumField,
   IntField,
   PincodeListField,
@@ -118,6 +119,13 @@ export class ServiceAreasDto {
 
   @BooleanField('Cash on delivery', { optional: true })
   codAllowed?: boolean;
+
+  /**
+   * What a shipment costs Ad2Ship here, in rupees. Never shown to shoppers: checkout uses it to
+   * choose between warehouses that deliver equally fast. Left out = not known.
+   */
+  @DecimalField('Shipment cost', { optional: true, min: 0, max: 100000 })
+  fulfillmentCost?: number;
 
   @PincodeListField(5000)
   pincodes!: string[];

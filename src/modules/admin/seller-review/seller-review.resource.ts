@@ -334,6 +334,10 @@ export class ServiceAreaResource extends BaseResource {
   @Expose()
   codAllowed: boolean;
 
+  /** Rupees; null when it was not given. */
+  @Expose()
+  fulfillmentCost: number | null;
+
   @Expose()
   isActive: boolean;
 }

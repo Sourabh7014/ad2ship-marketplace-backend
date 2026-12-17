@@ -20,6 +20,7 @@
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:homepage": "nest build --path tsconfig.openapi.json && node test/homepage.e2e.cjs",
+    "test:checkout": "nest build --path tsconfig.openapi.json && node test/checkout.pg.cjs",
     "secrets:scan": "gitleaks dir . --config .gitleaks-dir.toml --redact",
     "secrets:scan:git": "gitleaks git . --redact"
   },

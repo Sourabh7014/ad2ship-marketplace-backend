@@ -4,6 +4,8 @@ import type {
   OperationObject,
   SchemaObject,
 } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+import { checkoutInputs } from './checkout-inputs';
+import { couponInputs } from './coupon-inputs';
 import { homepageInputs } from './homepage-inputs';
 
 const errors: Record<string, string> = {
@@ -65,6 +67,8 @@ function describeInputs(
   ];
   const rules: Record<string, SchemaObject> = {
     ...homepageInputs,
+    ...checkoutInputs,
+    ...couponInputs,
     SendOtpDto: { oneOf: otpMethods, example: login },
     VerifyOtpDto: { oneOf: otpMethods, example: { ...login, otp: '123456' } },
     AddressRefDto: {
@@ -164,6 +168,8 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
         '**Seller** - POST /seller/auth/login with email and password.',
         '**Admin** - POST /admin/auth/send-otp then /admin/auth/verify-otp with identifier and otp.',
         '**Homepages** - admins edit a draft under /admin/homepages/app or /web, preview it, then publish, schedule or roll back. Shoppers read GET /user/home/app (Flutter) or GET /user/home/web (website) without a token.',
+        '**Checkout** - POST /user/checkout/preview works out a cart or Buy Now order and gives a checkoutToken; POST /user/orders places it with that token and an Idempotency-Key header. Admins set fees under /admin/settings/checkout-rules.',
+        '**Coupons** - one per cart and order, never combined. GET /user/checkout/coupons lists what fits and marks the best one; POST /user/cart/coupon keeps the choice, but checkout only uses the couponCode that is sent. Admins manage them under /admin/coupons; sellers agree to pay a share under /seller/campaigns. Seller-funded drafts, previews and approval status are under /seller/coupons. Admin review needs coupon.review.',
         'JSON responses include status, statusCode, message and data. Paged lists add meta and link. File downloads return binary content. Only use test accounts and synthetic data in Try it out.',
       ].join('\n\n'),
     )

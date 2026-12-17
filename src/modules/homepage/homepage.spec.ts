@@ -583,3 +583,38 @@ describe('HomeContentService', () => {
     expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 });
+
+describe('coupon strip', () => {
+  const problems = (item: object) =>
+    itemProblems('COUPON_STRIP', item).map((p) => p.field);
+  const id = '00000000-0000-7000-8000-000000000099';
+
+  it('takes coupons only, with texts of its own', () => {
+    expect(
+      problems({ action: { type: 'COUPON', targetId: id }, title: 'For you' }),
+    ).toEqual([]);
+    expect(problems({ action: { type: 'CATEGORY', targetId: id } })).toEqual([
+      'action.type',
+    ]);
+    expect(problems({ title: 'Only text' })).toEqual(['action']);
+    expect(
+      problems({ action: { type: 'COUPON', targetId: id }, productId: id }),
+    ).toEqual(['productId']);
+  });
+
+  it('gives shoppers the code of the link, and other links none', () => {
+    const coupon = { id, code: 'SAVE100', title: '₹100 off' };
+    const link = { type: 'COUPON' as const, targetId: id };
+    expect(
+      actionView(link, {
+        id,
+        slug: null,
+        title: coupon.title,
+        coupon: coupon as never,
+      }),
+    ).toMatchObject({ type: 'COUPON', targetId: id, couponCode: 'SAVE100' });
+    expect(
+      actionView({ type: 'SEARCH', filters: { q: 'kurta' } }, null).couponCode,
+    ).toBeNull();
+  });
+});

@@ -12,6 +12,7 @@ import type {
   SchemaObject,
   ReferenceObject,
 } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+import { ERRORS, ErrorCode, errorText } from '@/common/messages/catalog';
 
 type Schema = SchemaObject | ReferenceObject;
 type Model = Type<unknown>;
@@ -22,6 +23,8 @@ type ResultOptions = {
   key?: string;
   /** withPagination() wraps the array under data[page] and adds meta and link. */
   page?: string;
+  /** pagedObject(): data is the resource itself, with meta and link. */
+  paged?: boolean;
   token?: true | 'loginOnly';
   extra?: Record<string, Schema>;
 };
@@ -74,7 +77,7 @@ export function ApiResult(
       statusCode: { type: 'integer', enum: [status] },
       message: { type: 'string' },
       data,
-      ...(options.page ? paging : {}),
+      ...(options.page || options.paged ? paging : {}),
     });
     if (options.token) {
       schema.properties!.auth_token = {
@@ -93,6 +96,52 @@ export function ApiResult(
       }),
     )(target, name, descriptor);
   };
+}
+
+/** Values for the numbers in a message, so the examples read like real answers. */
+const SAMPLE_PARAMS = {
+  available: 2,
+  max: 10,
+  amount: '499.00',
+  status: 'delivered',
+  code: 'WELCOME100',
+  used: 25,
+};
+
+/** The error codes a route answers with, grouped by HTTP status, each with an example. */
+export function ApiErrors(...codes: ErrorCode[]) {
+  const statuses = [...new Set(codes.map((c) => ERRORS[c].status))].sort();
+  return applyDecorators(
+    ...statuses.map((status) => {
+      const own = codes.filter((c) => ERRORS[c].status === status);
+      return ApiResponse({
+        status,
+        description: own
+          .map((c) => `**${c}** - ${errorText(c, SAMPLE_PARAMS)}`)
+          .join('\n\n'),
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/ApiError' },
+            examples: Object.fromEntries(
+              own.map((code) => [
+                code,
+                {
+                  value: {
+                    status: false,
+                    statusCode: status,
+                    code,
+                    message: errorText(code, SAMPLE_PARAMS),
+                    data: null,
+                    timestamp: '2026-12-16T06:30:00.000Z',
+                  },
+                },
+              ]),
+            ),
+          },
+        },
+      });
+    }),
+  );
 }
 
 /** Multipart without files is also accepted by handlers with NoFilesInterceptor. */

@@ -240,6 +240,7 @@ export class SameDayOpsService {
       tatHours: dto.tatHours,
       partnerCode: dto.partnerCode ?? null,
       codAllowed: dto.codAllowed ?? true,
+      fulfillmentCost: dto.fulfillmentCost ?? null,
       isActive: true,
     };
 

@@ -1,5 +1,6 @@
 import type { HomeSectionType } from '@prisma/client';
 import type { ProductTileView } from '@/modules/user/shopping/shop-rules';
+import type { CouponOffer } from '@/modules/checkout/coupon-offer';
 import type { ActionView } from './actions';
 
 /** The homepage as data, before the resources turn it into JSON. */
@@ -57,6 +58,13 @@ export interface TrustView {
   text: string | null;
 }
 
+export interface CouponView extends CouponOffer {
+  /** The item; the coupon's own id is couponId. */
+  id: string;
+  couponId: string;
+  action: ActionView;
+}
+
 export interface GroupView {
   id: string;
   title: string;
@@ -83,7 +91,13 @@ export interface SectionView {
   seeAll: ActionView | null;
   campaign: { id: string; startsAt: Date; endsAt: Date } | null;
   items?: (
-    BannerView | TileView | BudgetView | PromoView | TrustView | ProductTileView
+    | BannerView
+    | TileView
+    | BudgetView
+    | PromoView
+    | TrustView
+    | CouponView
+    | ProductTileView
   )[];
   groups?: GroupView[];
   banner?: BannerView;

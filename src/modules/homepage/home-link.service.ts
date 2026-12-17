@@ -6,6 +6,11 @@ import {
   SellerOnboardingStatus,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
+import {
+  OFFER_SELECT,
+  couponOffer,
+  isPublicNow,
+} from '@/modules/checkout/coupon-offer';
 import { ActionInput, LinkTarget, hasTarget, isAllowedUrl } from './actions';
 import { CategoryTree } from './category-tree';
 
@@ -64,7 +69,7 @@ export class HomeLinkService {
       return wanted.length ? query({ in: wanted }) : [];
     };
 
-    const [products, brands, sellers, collections] = await Promise.all([
+    const [products, brands, sellers, collections, offers] = await Promise.all([
       find(HomeActionType.PRODUCT, (id) =>
         this.prisma.catalogProduct.findMany({
           where: { id, deletedAt: null, catalogStatus: CatalogStatus.ACTIVE },
@@ -94,6 +99,13 @@ export class HomeLinkService {
           select: { id: true, slug: true, title: true },
         }),
       ),
+      // Public and running ones only: a private code never gets onto a homepage.
+      find(HomeActionType.COUPON, (id) =>
+        this.prisma.coupon.findMany({
+          where: { id, ...isPublicNow(new Date()) },
+          select: OFFER_SELECT,
+        }),
+      ),
     ]);
 
     const targets = new Map<string, LinkTarget>();
@@ -115,6 +127,13 @@ export class HomeLinkService {
         title: s.displayName,
       });
     for (const c of collections) add(HomeActionType.COLLECTION, c);
+    for (const c of offers)
+      add(HomeActionType.COUPON, {
+        id: c.id,
+        slug: null,
+        title: c.title,
+        coupon: couponOffer(c),
+      });
     return new LinkTargets(targets);
   }
 }

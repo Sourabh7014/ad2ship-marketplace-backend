@@ -16,6 +16,7 @@ import { SuccessMessage } from '@/common/messages/app-error';
 import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
+import { OrdersModule } from '@/modules/orders/orders.module';
 import { AdminAuthModule } from '../auth/admin-auth.module';
 import { ADMIN_PERMISSION, AdminAccess, adminContext } from '../admin-access';
 import { AdminAuditModule } from '../audit/audit.module';
@@ -332,7 +333,7 @@ export class AdminRefundsController {
 }
 
 @Module({
-  imports: [AdminAuthModule, AdminAuditModule],
+  imports: [AdminAuthModule, AdminAuditModule, OrdersModule],
   controllers: [
     AdminOrdersController,
     AdminReturnsController,

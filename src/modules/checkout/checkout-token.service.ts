@@ -109,7 +109,9 @@ export class CheckoutTokenService {
 
   private invalid() {
     return new AppError('CHECKOUT_INPUT_INVALID', {
-      params: { detail: 'Open the checkout again and place the order from it.' },
+      params: {
+        detail: 'Open the checkout again and place the order from it.',
+      },
       field: 'checkoutToken',
     });
   }

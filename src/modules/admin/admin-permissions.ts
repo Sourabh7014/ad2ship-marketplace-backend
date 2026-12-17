@@ -25,6 +25,11 @@ export const ADMIN_PERMISSION = {
   HOMEPAGE_MANAGE: 'homepage.manage',
   HOMEPAGE_CONTENT: 'homepage.content.manage',
   HOMEPAGE_PUBLISH: 'homepage.publish',
+  CHECKOUT_READ: 'checkout.read',
+  CHECKOUT_MANAGE: 'checkout.manage',
+  COUPON_REVIEW: 'coupon.review',
+  COUPON_READ: 'coupon.read',
+  COUPON_MANAGE: 'coupon.manage',
 } as const;
 
 export const ALL_ADMIN_PERMISSIONS: readonly string[] =

@@ -43,19 +43,21 @@ const COD_PAID: PaymentStatus[] = [
 
 /**
  * What the customer has paid on the order, in paise. Prepaid: the captured gateway payments.
- * COD: the order total once the cash is collected, else nothing.
+ * COD: the order total once the cash is collected, else nothing. Parts cancelled before that
+ * were never collected: payableTotal (null on older orders) is the total without them.
  */
 export function paidPaise(
   order: {
     paymentMethod: PaymentMethod;
     paymentStatus: PaymentStatus;
     grandTotal: Money;
+    payableTotal?: Money | null;
   },
   payments: { status: PaymentAttemptStatus; amount: Money }[],
 ): number {
   if (order.paymentMethod === PaymentMethod.COD)
     return COD_PAID.includes(order.paymentStatus)
-      ? toPaise(order.grandTotal)
+      ? toPaise(order.payableTotal ?? order.grandTotal)
       : 0;
   return payments
     .filter((p) => p.status === PaymentAttemptStatus.CAPTURED)

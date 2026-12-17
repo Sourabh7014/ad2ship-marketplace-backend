@@ -62,7 +62,10 @@ const itemKinds: SchemaObject[] = Object.entries(ITEM_FIELDS).map(
         ? ' Needs a categoryId, a collectionId or an action; with only an action also a title.'
         : '') +
       (kind === 'BUDGET' ? ' Needs minPrice, maxPrice or both.' : '') +
-      (kind === 'GROUP' ? ' Needs a collectionId or an action.' : ''),
+      (kind === 'GROUP' ? ' Needs a collectionId or an action.' : '') +
+      (kind === 'COUPON'
+        ? ' The action is { type: COUPON, targetId } of a public coupon; title and subtitle replace its texts.'
+        : ''),
     required: ['revision', ...needs],
   }),
 );
@@ -85,7 +88,7 @@ export const homepageInputs: Record<string, SchemaObject> = {
   HomeActionDto: {
     anyOf: [
       {
-        title: 'PRODUCT, CATEGORY, COLLECTION, BRAND, SELLER',
+        title: 'PRODUCT, CATEGORY, COLLECTION, BRAND, SELLER, COUPON',
         required: ['type', 'targetId'],
       },
       { title: 'HOME_SECTION', required: ['type', 'sectionKey'] },

@@ -1,4 +1,5 @@
 import {
+  HomeActionType,
   HomeContentSource as Source,
   HomePlatform,
   HomeSectionType,
@@ -21,7 +22,8 @@ export type ItemKind =
   | 'PRODUCT'
   | 'GROUP'
   | 'BRAND'
-  | 'SELLER';
+  | 'SELLER'
+  | 'COUPON';
 
 /** [fewest, most] */
 export type Range = readonly [min: number, max: number];
@@ -170,6 +172,11 @@ export const SECTION_RULES: Record<HomeSectionType, SectionRule> = {
     sources: MANUAL,
     item: 'SELLER',
   },
+  COUPON_STRIP: {
+    platforms: { [APP]: [1, 10], [WEB]: [1, 10] },
+    sources: MANUAL,
+    item: 'COUPON',
+  },
 };
 
 /** Sections that list products: they have a "See all" page. */
@@ -231,6 +238,8 @@ export const ITEM_FIELDS: Record<
   },
   BRAND: { needs: ['brandId'], takes: ['title', 'imageId'] },
   SELLER: { needs: ['sellerId'], takes: ['title', 'imageId'] },
+  // The coupon is the target of the link; the texts replace its own.
+  COUPON: { needs: ['action'], takes: ['title', 'subtitle'] },
 };
 
 export type ItemField =
@@ -371,6 +380,12 @@ export function itemProblems(
   }
   if (kind === 'GROUP' && !isSet(item.collectionId) && !isSet(item.action))
     add('collectionId', 'Choose a collection or a link.');
+  if (
+    kind === 'COUPON' &&
+    isSet(item.action) &&
+    (item.action as { type?: string }).type !== HomeActionType.COUPON
+  )
+    add('action.type', 'Choose a coupon.');
   return problems;
 }
 

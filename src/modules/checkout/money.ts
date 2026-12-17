@@ -48,6 +48,20 @@ export function allocate(total: number, weights: number[]): number[] {
   return out;
 }
 
+/**
+ * Fills a table whose rows add up to `rows` and whose columns add up to `columns` (both totals are
+ * the same), as evenly as whole paise allow. Used to share a discount over items and over the
+ * funders who pay for it at once, so that neither side is a paisa off.
+ */
+export function splitMatrix(rows: number[], columns: number[]): number[][] {
+  const left = [...columns];
+  return rows.map((row) => {
+    const parts = allocate(row, left);
+    parts.forEach((p, i) => (left[i] -= p));
+    return parts;
+  });
+}
+
 export interface GstSplit {
   taxable: number;
   cgst: number;

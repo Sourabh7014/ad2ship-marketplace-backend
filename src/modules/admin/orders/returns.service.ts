@@ -1,3 +1,5 @@
+import { allocate, sum } from '@/modules/checkout/money';
+import { toPaise } from '@/modules/seller/products/catalog-rules';
 import { Injectable } from '@nestjs/common';
 import {
   ActorType,
@@ -12,6 +14,7 @@ import { successText } from '@/common/messages/catalog';
 import { RETURN_STATUS_LABEL } from '@/common/messages/labels';
 import { paginate } from '@/common/utils/paginate';
 import { MessageResult } from '@/common/utils/response-builder';
+import { OrderCancellationService } from '@/modules/orders/order-cancellation.service';
 import type { AdminContext } from '../admin-access';
 import { AdminAuditService } from '../audit/admin-audit.service';
 import {
@@ -85,6 +88,7 @@ export class AdminReturnsService {
     private readonly prisma: PrismaService,
     private readonly orders: AdminOrdersService,
     private readonly audit: AdminAuditService,
+    private readonly cancellation: OrderCancellationService,
   ) {}
 
   list(query: ReturnListQueryDto) {
@@ -189,14 +193,39 @@ export class AdminReturnsService {
           paidPaise(order, order.payments),
           order.refunds,
         );
-        refundPaise = Math.min(
-          lineRefundPaise(
-            ret.orderItem.lineTotal,
-            ret.orderItem.quantity,
-            ret.quantity,
-          ),
-          refundable,
+        // Reverse the same units as the ledger. An average would refund a
+        // free reward as though it had been purchased at half price.
+        const allocation = await tx.orderDiscountAllocation.findFirst({
+          where: { orderItemId: ret.orderItemId },
+          include: { contributions: true },
+        });
+        let due = lineRefundPaise(
+          ret.orderItem.lineTotal,
+          ret.orderItem.quantity,
+          ret.quantity,
         );
+        if (allocation?.unitAmounts.length) {
+          const start = allocation.reversedUnits;
+          if (start + ret.quantity > allocation.unitAmounts.length)
+            throw new AppError('STATUS_CHANGED');
+          const price = toPaise(ret.orderItem.unitSellingPrice);
+          const net = allocation.unitAmounts.map((off) => price - off);
+          const tax = toPaise(ret.orderItem.lineTotal) - sum(net);
+          const weights = net.map(
+            (_, i) =>
+              price -
+              sum(
+                allocation.contributions.map((c) =>
+                  c.reducesTax ? c.unitAmounts[i] : 0,
+                ),
+              ),
+          );
+          const gst = allocate(tax, weights);
+          due = sum(
+            net.map((n, i) => n + gst[i]).slice(start, start + ret.quantity),
+          );
+        }
+        refundPaise = Math.min(due, refundable);
         if (refundPaise > 0) {
           await this.orders.createRefundTx(tx, admin, order, {
             amount: refundPaise,
@@ -206,6 +235,12 @@ export class AdminReturnsService {
           });
           to = ReturnStatus.REFUND_INITIATED;
         }
+        await this.cancellation.returnUnits(
+          tx,
+          ret.orderItem.orderId,
+          ret.orderItemId,
+          ret.quantity,
+        );
         await tx.orderItem.updateMany({
           where: {
             id: ret.orderItemId,

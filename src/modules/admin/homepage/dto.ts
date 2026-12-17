@@ -250,6 +250,7 @@ export const OPTION_TYPES = [
   'COLLECTION',
   'CAMPAIGN',
   'BANNER',
+  'COUPON',
 ] as const;
 export type OptionType = (typeof OPTION_TYPES)[number];
 

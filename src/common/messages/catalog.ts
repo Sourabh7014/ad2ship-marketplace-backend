@@ -1008,6 +1008,93 @@ export const ERRORS = {
       `Your wishlist can hold up to ${p.max} products. Remove one to add another.`,
   },
 
+  // ------------------------------------------------------ user: checkout
+  CART_EMPTY: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Your cart is empty. Add something to it first.',
+  },
+  CHECKOUT_INPUT_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      String(p.detail || 'Some of the checkout details are not valid.'),
+  },
+  CHECKOUT_EXPIRED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This checkout was open for too long. Please review your order again.',
+  },
+  CHECKOUT_ALREADY_USED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'An order has already been placed from this checkout. Please look in your orders.',
+  },
+  CHECKOUT_PRICE_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'The price of your order has changed. Please review it and try again.',
+  },
+  CART_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Your cart has changed. Please review your order again.',
+  },
+  DELIVERY_OPTION_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'The delivery of your order has changed. Please review it and try again.',
+  },
+  DELIVERY_UNAVAILABLE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This cannot be delivered to your address this way.',
+  },
+  INSUFFICIENT_STOCK: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      Number(p.available) > 0
+        ? `Only ${p.available} can be delivered to you. Please choose a smaller quantity.`
+        : 'This item is out of stock for your address.',
+  },
+  WAREHOUSE_CAPACITY_FULL: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'No more same-day deliveries can be taken today. Please choose another delivery option.',
+  },
+  MIN_ORDER_VALUE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) => `The smallest order for this delivery is ₹${p.amount}.`,
+  },
+  ADDRESS_INCOMPLETE: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'This address is not complete. Please check the name, phone, city, state and pincode.',
+  },
+  COUPON_NOT_APPLICABLE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This coupon cannot be used for this order.',
+  },
+  PAYMENT_METHOD_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Choose how you want to pay.',
+  },
+  PAYMENT_METHOD_UNAVAILABLE: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This payment method is not available for this order.',
+  },
+  CHECKOUT_CONFIGURATION_MISSING: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message:
+      'This order cannot be placed right now. Please try again later or contact support.',
+  },
+  IDEMPOTENCY_KEY_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'The Idempotency-Key header is required: 16 to 100 letters, digits, dashes or underscores.',
+  },
+  IDEMPOTENCY_CONFLICT: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This Idempotency-Key was already used for a different order. Use a new one for each order.',
+  },
+
   // ------------------------------------------------- homepage & collections
   SAME_DAY_PINCODE_REQUIRED: {
     status: HttpStatus.BAD_REQUEST,
@@ -1430,6 +1517,117 @@ export const ERRORS = {
       `A ${p.rate} rate from ${p.date} already exists. A new rate must start after it.`,
   },
 
+  // ------------------------------------------ admin: checkout & coupons
+  CHECKOUT_RULE_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This checkout rule was not found. Please refresh and try again.',
+  },
+  CHECKOUT_RULE_OVERLAP: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Another checkout rule already covers part of this period. End it first, or start this one when it ends.',
+  },
+  COUPON_REVIEW_CONFLICT: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Coupon version or status changed. Refresh before taking this action.',
+  },
+  COUPON_TARGET_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Select eligible items from your own listings. Restricted groups cannot be empty.',
+  },
+  COUPON_REWARD_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Only Buy X Get Y requires positive buy and reward quantities and allows a repeat limit.',
+  },
+  COUPON_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This coupon was not found. Please refresh and try again.',
+  },
+  COUPON_CODE_TAKEN: {
+    status: HttpStatus.CONFLICT,
+    message: (p) => `The coupon code ${p.code} already exists.`,
+  },
+  COUPON_CODE_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Use 3 to 40 letters, digits, dashes or underscores for the code.',
+  },
+  COUPON_ALREADY_USED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Customers have already used this coupon, so its discount, funding and targets cannot be changed. Turn it off and add a new one instead.',
+  },
+  COUPON_PERCENT_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'A percentage discount can be at most 100.',
+  },
+  COUPON_SELLER_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Choose the sellers that pay for this coupon.',
+  },
+  COUPON_ONE_SELLER: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'A coupon paid for by a seller belongs to one seller. Choose one, or share the funding with Ad2Ship.',
+  },
+  COUPON_SHARE_REQUIRED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Enter the percentage of the discount that sellers pay.',
+  },
+  COUPON_SHIPPING_FUNDING: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'A free-delivery coupon can only be paid for by Ad2Ship.',
+  },
+  COUPON_NO_AGREEMENT: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'No seller has agreed to pay for this coupon yet, so it cannot be turned on.',
+  },
+  COUPON_ALERT_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This alert was not found. Please refresh and try again.',
+  },
+  CAMPAIGN_SELLER_NOT_INCLUDED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'This seller does not pay for this coupon.',
+  },
+  CAMPAIGN_ALREADY_INVITED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This seller has already been invited or has agreed.',
+  },
+
+  // ----------------------------------------------------- seller: campaigns
+  SELLER_CAMPAIGN_NOT_FOUND: {
+    status: HttpStatus.NOT_FOUND,
+    message: 'This campaign was not found. Please refresh and try again.',
+  },
+  CAMPAIGN_NOT_OPEN: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'This campaign can no longer be answered. Please refresh to see its current state.',
+  },
+  CAMPAIGN_TERMS_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'The terms of this campaign have changed. Please read them again before you agree.',
+  },
+  CAMPAIGN_COMMITMENT_TOO_LOW: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `You have already paid ₹${p.amount} for this campaign, so your limit cannot be lower.`,
+  },
+  COUPON_USAGE_TOO_LOW: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `This coupon has already been used ${p.used} times, so the limit cannot be lower.`,
+  },
+  COUPON_EXPIRED: {
+    status: HttpStatus.CONFLICT,
+    message: 'This coupon has expired. Change its end date first.',
+  },
+
   // ---------------------------------------------------- admin: customers
   CUSTOMER_NOT_FOUND: {
     status: HttpStatus.NOT_FOUND,
@@ -1652,6 +1850,15 @@ export const SUCCESS = {
   WISHLIST_ALREADY_ADDED: 'This product is already in your wishlist.',
   WISHLIST_REMOVED: 'Removed from wishlist.',
   MOVED_TO_CART: 'Moved to cart.',
+  CHECKOUT_PREVIEW_LOADED: 'Checkout loaded.',
+  CHECKOUT_COUPONS_LOADED: 'Coupons loaded.',
+  CART_COUPON_LOADED: 'Coupon loaded.',
+  CART_COUPON_APPLIED: 'Coupon applied.',
+  CART_COUPON_REMOVED: 'Coupon removed.',
+  OFFERS_LOADED: 'Offers loaded.',
+  ORDER_PLACED: 'Order placed.',
+  ORDER_CANCELLED_REFUND_SOON: (p: MessageParams) =>
+    `Cancelled. Your refund of ₹${p.amount} is being processed.`,
   PRODUCT_FILTERS_LOADED: 'Filters loaded.',
   SEARCH_SUGGESTIONS_LOADED: 'Suggestions loaded.',
 
@@ -1666,7 +1873,8 @@ export const SUCCESS = {
   HOMEPAGE_PREVIEW_LOADED: 'Preview loaded.',
   HOMEPAGE_PUBLISHED: 'Published. The new homepage is live.',
   HOMEPAGE_SCHEDULED: 'Scheduled. It goes live by itself at that time.',
-  HOMEPAGE_SCHEDULE_CANCELLED: 'Schedule cancelled. The version is a draft again.',
+  HOMEPAGE_SCHEDULE_CANCELLED:
+    'Schedule cancelled. The version is a draft again.',
   HOMEPAGE_VERSIONS_LOADED: 'Versions loaded.',
   HOMEPAGE_ROLLED_BACK:
     'The earlier homepage is live again, with current prices and stock.',
@@ -1838,6 +2046,38 @@ export const SUCCESS = {
   STATUTORY_RATES_LOADED: 'TCS / TDS rates loaded.',
   STATUTORY_RATE_CREATED: 'Rate added.',
   STATUTORY_RATE_DELETED: 'Rate deleted.',
+
+  // admin: checkout & coupons
+  CHECKOUT_RULES_LOADED: 'Checkout rules loaded.',
+  CHECKOUT_RULE_CREATED: 'Checkout rule added.',
+  CHECKOUT_RULE_UPDATED: 'Checkout rule updated.',
+  CHECKOUT_RULE_ENDED: 'Checkout rule ended.',
+  CHECKOUT_RULE_PREVIEW_LOADED: 'Charges worked out.',
+  COUPONS_LOADED: 'Coupons loaded.',
+  COUPON_LOADED: 'Coupon loaded.',
+  SELLER_COUPON_SAVED: 'Coupon saved.',
+  COUPON_CREATED: 'Coupon added. Turn it on when it is ready.',
+  COUPON_UPDATED: 'Coupon updated.',
+  COUPON_ACTIVATED: 'Coupon turned on.',
+  COUPON_DEACTIVATED: 'Coupon turned off.',
+  COUPON_REDEMPTIONS_LOADED: 'Coupon uses loaded.',
+  COUPON_AGREEMENTS_LOADED: 'Seller agreements loaded.',
+  COUPON_SELLER_INVITED: 'Seller invited.',
+  COUPON_BUDGET_LOADED: 'Budget loaded.',
+  COUPON_IMPACT_LOADED: 'Estimate loaded.',
+  COUPON_ALERTS_LOADED: 'Budget alerts loaded.',
+  COUPON_ALERT_SEEN: 'Alert marked as seen.',
+  COUPON_REPORT_LOADED: 'Coupon report loaded.',
+
+  // seller: campaigns
+  SELLER_CAMPAIGNS_LOADED: 'Campaigns loaded.',
+  SELLER_CAMPAIGN_LOADED: 'Campaign loaded.',
+  CAMPAIGN_ESTIMATE_LOADED: 'Estimate loaded.',
+  CAMPAIGN_ACCEPTED: 'You have joined the campaign.',
+  CAMPAIGN_DECLINED: 'You have declined the campaign.',
+  CAMPAIGN_LEFT:
+    'You have left the campaign. Orders that already used it stay as they are.',
+  CAMPAIGN_REPORT_LOADED: 'Campaign report loaded.',
 
   // admin: customers
   CUSTOMERS_LOADED: 'Customers loaded.',

@@ -8,7 +8,7 @@ import {
 } from '@/common/messages/labels';
 
 /** ACTIVE, UPCOMING or ENDED right now. */
-function ruleState(
+export function ruleState(
   from: Date | string,
   to: Date | string | null,
   now = new Date(),

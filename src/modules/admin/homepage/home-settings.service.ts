@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 import { AppError, FieldError } from '@/common/messages/app-error';
 import { PrismaService } from '@/database/prisma.service';
+import { isPublicNow } from '@/modules/checkout/coupon-offer';
 import { ALL_TAB } from '@/modules/homepage/content-rules';
 import { HomeLinkService } from '@/modules/homepage/home-link.service';
 import { productImageUrl } from '@/modules/user/shopping/shop-rules';
@@ -301,6 +302,23 @@ export class HomeSettingsService {
             `${c.startsAt.toISOString()} – ${c.endsAt.toISOString()}`,
           ),
         );
+      }
+      case 'COUPON': {
+        // Public and running ones only, so content managers see no private codes.
+        const { OR: dates, ...running } = isPublicNow(new Date());
+        const rows = await prisma.coupon.findMany({
+          where: {
+            ...running,
+            AND: [
+              { OR: dates },
+              ...(named ? [{ OR: [{ code: named }, { title: named }] }] : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          take,
+          select: { id: true, code: true, title: true },
+        });
+        return rows.map((c) => option(c.id, c.code, c.title));
       }
       case 'BANNER': {
         const rows = await prisma.banner.findMany({

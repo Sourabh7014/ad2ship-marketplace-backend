@@ -29,6 +29,7 @@ import type { HomeRequest, HomeRow } from './home-sql';
 import type {
   BannerView,
   BudgetView,
+  CouponView,
   GroupView,
   PromoView,
   SectionView,
@@ -269,6 +270,8 @@ export class PageBuilder {
       }
       case HomeSectionType.PROMO_STRIP:
         return withItems(each((item) => this.promo(section, item)));
+      case HomeSectionType.COUPON_STRIP:
+        return withItems(each((item) => this.coupon(section, item)));
       case HomeSectionType.TRUST_STRIP:
         return withItems(
           section.items.map((item) => ({
@@ -438,6 +441,26 @@ export class PageBuilder {
       title: item.title ?? '',
       subtitle: item.subtitle,
       action: link && this.action(link),
+    };
+  }
+
+  private coupon(
+    section: SectionContent,
+    item: ItemContent,
+  ): CouponView | null {
+    const link = actionInput(item);
+    const coupon = link && this.targets.get(link)?.coupon;
+    if (!coupon) {
+      this.warn(section, 'A coupon is off, private or outside its dates.');
+      return null;
+    }
+    return {
+      ...coupon,
+      id: item.id,
+      couponId: coupon.id,
+      title: item.title ?? coupon.title,
+      description: item.subtitle ?? coupon.description,
+      action: this.action(link),
     };
   }
 

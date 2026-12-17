@@ -76,7 +76,7 @@ export function standardSchedule(
     day = 1;
     while (!works(day)) day++;
   }
-  for (let left = node.handlingDays; left > 0; ) {
+  for (let left = node.handlingDays; left > 0;) {
     day++;
     if (works(day)) left--;
   }

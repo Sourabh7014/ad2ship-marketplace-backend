@@ -1,5 +1,6 @@
-import { DeliveryType, DiscountFunding, PaymentMethod } from '@prisma/client';
+import { DeliveryType, FunderType, PaymentMethod } from '@prisma/client';
 import { toPaise } from '@/modules/seller/products/catalog-rules';
+import type { FunderPart, TaxPolicy } from './coupon-rules';
 import { GstSplit, Money, allocate, gstSplit, sum } from './money';
 
 /**
@@ -17,6 +18,9 @@ export interface FeeRule {
   pricesIncludeGst: boolean;
   sellerDiscountReducesTax: boolean;
   platformDiscountReducesTax: boolean;
+  /** null or left out = not decided, so such money cannot be used. */
+  brandDiscountReducesTax?: boolean | null;
+  bankDiscountReducesTax?: boolean | null;
   limitsAfterCoupon: boolean;
   codEnabled: boolean;
   codFee: Money;
@@ -50,6 +54,8 @@ export interface PricedUnit {
   itemsTotal: number;
   /** Share of the coupon. */
   discount: number;
+  /** Who pays that share; the parts add up to it. */
+  parts: FunderPart[];
   tax: GstSplit;
   /** What the shopper pays for it, GST included. */
   lineTotal: number;
@@ -57,7 +63,10 @@ export interface PricedUnit {
 
 export interface PricedShipment {
   itemsTotal: number;
+  /** What the shopper pays for delivery, after a free-delivery coupon. */
   shippingFee: number;
+  /** Taken off the delivery fee by a coupon. */
+  shippingDiscount: number;
   codFee: number;
   /** GST contained in its two fees. */
   feeTax: GstSplit;
@@ -83,8 +92,11 @@ export interface Pricing {
   totalMrp: number;
   productDiscount: number;
   itemsTotal: number;
+  /** Off the items. */
   couponDiscount: number;
   shippingFee: number;
+  /** Off the delivery fee; shippingFee is already without it. */
+  shippingDiscount: number;
   codFee: number;
   tax: GstSplit;
   grandTotal: number;
@@ -98,6 +110,13 @@ export const deliveryFeeOf = (
   type === DeliveryType.SAME_DAY
     ? rule.sameDayDeliveryFee
     : rule.standardDeliveryFee;
+
+export const taxPolicyOf = (rule: FeeRule): TaxPolicy => ({
+  [FunderType.PLATFORM]: rule.platformDiscountReducesTax,
+  [FunderType.SELLER]: rule.sellerDiscountReducesTax,
+  [FunderType.BRAND]: rule.brandDiscountReducesTax ?? null,
+  [FunderType.BANK]: rule.bankDiscountReducesTax ?? null,
+});
 
 const paiseOrNull = (value: Money | null | undefined) =>
   value === null || value === undefined ? null : toPaise(value);
@@ -158,31 +177,29 @@ export function priceCheckout(input: {
   units: PriceUnit[];
   rule: FeeRule;
   limits: LimitsByType;
+  /** What coupon-rules.ts worked out. */
   coupon: {
-    discount: number;
-    /** Per unit. */
-    eligible: boolean[];
-    fundedBy: DiscountFunding;
+    /** Per unit: who pays how much of its discount. */
+    parts: FunderPart[][];
+    /** Off the delivery fees; paid for by the platform. */
+    shipping: Partial<Record<DeliveryType, number>>;
   } | null;
   paymentMethod?: PaymentMethod;
 }): Pricing {
   const { units, rule, limits, coupon } = input;
 
   const gross = units.map((u) => u.price * u.quantity);
-  const discounts = coupon
-    ? allocate(
-        coupon.discount,
-        gross.map((g, i) => (coupon.eligible[i] ? g : 0)),
-      )
-    : units.map(() => 0);
-  const reducesTax =
-    coupon?.fundedBy === DiscountFunding.SELLER
-      ? rule.sellerDiscountReducesTax
-      : rule.platformDiscountReducesTax;
+  const parts = units.map((_, i) => coupon?.parts[i] ?? []);
+  const discounts = parts.map((p) => sum(p.map((x) => x.amount)));
+  const taxPolicy = taxPolicyOf(rule);
 
   const priced = units.map((unit, i): PricedUnit => {
+    // Each funder's money follows its own approved GST treatment.
+    const untaxed = sum(
+      parts[i].filter((p) => taxPolicy[p.type]).map((p) => p.amount),
+    );
     const tax = gstSplit(
-      gross[i] - (reducesTax ? discounts[i] : 0),
+      gross[i] - untaxed,
       unit.gstPercent,
       rule.pricesIncludeGst,
       unit.sameState,
@@ -191,6 +208,7 @@ export function priceCheckout(input: {
       mrpTotal: unit.mrp * unit.quantity,
       itemsTotal: gross[i],
       discount: discounts[i],
+      parts: parts[i],
       tax,
       lineTotal:
         gross[i] - discounts[i] + (rule.pricesIncludeGst ? 0 : tax.gst),
@@ -226,14 +244,23 @@ export function priceCheckout(input: {
     (_, s) => inShipment(s, units)[0].deliveryType,
   );
   const shipping = goods.map(() => 0);
+  const waived = goods.map(() => 0);
   for (const charge of charges) {
     const members = typeOf.flatMap((t, s) =>
       t === charge.deliveryType ? [s] : [],
     );
-    allocate(
+    const fees = allocate(
       charge.fee,
       members.map((s) => goods[s]),
-    ).forEach((fee, i) => (shipping[members[i]] = fee));
+    );
+    const off = Math.min(
+      coupon?.shipping[charge.deliveryType] ?? 0,
+      charge.fee,
+    );
+    allocate(off, fees).forEach((less, i) => {
+      waived[members[i]] = less;
+      shipping[members[i]] = fees[i] - less;
+    });
   }
   const codFee =
     input.paymentMethod === PaymentMethod.COD ? toPaise(rule.codFee) : 0;
@@ -242,9 +269,10 @@ export function priceCheckout(input: {
   const shipments = goods.map((itemsTotal, s): PricedShipment => ({
     itemsTotal,
     shippingFee: shipping[s],
+    shippingDiscount: waived[s],
     codFee: cod[s],
     feeTax: gstSplit(
-      shipping[s] + cod[s],
+      shipping[s] + cod[s] + (taxPolicy[FunderType.PLATFORM] ? 0 : waived[s]),
       rule.feeGstPercent,
       true,
       inShipment(s, units)[0].sameState,
@@ -255,6 +283,7 @@ export function priceCheckout(input: {
   const totalMrp = sum(priced.map((p) => p.mrpTotal));
   const itemsTotal = sum(gross);
   const couponDiscount = sum(discounts);
+  const shippingDiscount = sum(waived);
   return {
     units: priced,
     shipments,
@@ -264,12 +293,13 @@ export function priceCheckout(input: {
     itemsTotal,
     couponDiscount,
     shippingFee: sum(shipping),
+    shippingDiscount,
     codFee,
     tax: [
       ...priced.map((p) => p.tax),
       ...shipments.map((s) => s.feeTax),
     ].reduce(addTax, NO_TAX),
     grandTotal: sum(shipments.map((s) => s.payable)),
-    totalSavings: totalMrp - itemsTotal + couponDiscount,
+    totalSavings: totalMrp - itemsTotal + couponDiscount + shippingDiscount,
   };
 }

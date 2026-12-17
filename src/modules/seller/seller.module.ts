@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SellerAuthModule } from './auth/auth.module';
+import { SellerCouponsModule } from './coupons/coupons.module';
+import { SellerCampaignsModule } from './campaigns/campaigns.module';
 import { SellerCatalogAccessModule } from './catalog-access/catalog-access.module';
 import { SellerInventoryModule } from './inventory/inventory.module';
 import { SellerKycModule } from './kyc/kyc.module';
@@ -22,6 +24,8 @@ export const SELLER_MODULES = [
   SellerProductsModule,
   SellerListingsModule,
   SellerInventoryModule,
+  SellerCampaignsModule,
+  SellerCouponsModule,
 ];
 
 @Module({

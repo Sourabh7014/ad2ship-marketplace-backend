@@ -9,6 +9,7 @@ import {
 import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
 import { TRUST_ICONS } from '@/modules/homepage/section-rules';
+import { CouponOfferResource } from '../offers/coupon-offer.resource';
 import { DELIVERY_REASONS } from '../shopping/delivery';
 import type { DeliveryReason, DeliveryStatus } from '../shopping/delivery';
 import { PRODUCT_SORTS } from '../shopping/dto/shopping.dto';
@@ -67,7 +68,7 @@ export class HomeActionResource extends BaseResource {
   @Expose()
   type: HomeActionType;
 
-  /** Product, category, collection, brand or seller id. */
+  /** Product, category, collection, brand, seller or coupon id. */
   @Expose()
   targetId: string | null;
 
@@ -90,9 +91,23 @@ export class HomeActionResource extends BaseResource {
   @Expose()
   @Type(() => HomeFiltersResource)
   filters: HomeFiltersResource | null;
+
+  /** COUPON only: the code to copy, or to send to POST /user/cart/coupon. */
+  @Expose()
+  couponCode: string | null;
 }
 
 // ------------------------------------------------------------------- items
+
+/** A public coupon. id is the item's, couponId the coupon's. */
+export class HomeCouponResource extends CouponOfferResource {
+  @Expose()
+  couponId: string;
+
+  @Expose()
+  @Type(() => HomeActionResource)
+  action: HomeActionResource;
+}
 
 export class HomeBannerResource extends BaseResource {
   @Expose()
@@ -384,6 +399,13 @@ export class HomeTrustSectionResource extends HomeSectionResource {
   items: HomeTrustResource[];
 }
 
+/** COUPON_STRIP */
+export class HomeCouponSectionResource extends HomeSectionResource {
+  @Expose()
+  @Type(() => HomeCouponResource)
+  items: HomeCouponResource[];
+}
+
 /** PRODUCT_CAROUSEL, LOOK_COLLECTION */
 export class HomeProductSectionResource extends HomeSectionResource {
   /** Cards of GET /user/products; every one can be bought now. */
@@ -417,6 +439,7 @@ export const SECTION_RESOURCE: Record<HomeSectionType, SectionModel> = {
   LOOK_COLLECTION: HomeProductSectionResource,
   FEATURED_BRANDS: HomeTileSectionResource,
   FEATURED_SELLERS: HomeTileSectionResource,
+  COUPON_STRIP: HomeCouponSectionResource,
 };
 
 const SECTION_MODELS = [...new Set(Object.values(SECTION_RESOURCE))];

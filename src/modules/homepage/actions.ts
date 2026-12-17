@@ -1,4 +1,5 @@
 import { HomeActionType, Prisma } from '@prisma/client';
+import type { CouponOffer } from '@/modules/checkout/coupon-offer';
 
 /**
  * A link on the homepage as data: the app and the website each turn it into their own route.
@@ -49,6 +50,8 @@ export interface ActionView {
   sectionKey: string | null;
   url: string | null;
   filters: ActionFilters | null;
+  /** COUPON only. */
+  couponCode: string | null;
 }
 
 /** Types whose targetId is the id of a record. */
@@ -58,6 +61,7 @@ export const TARGET_TYPES = [
   HomeActionType.COLLECTION,
   HomeActionType.BRAND,
   HomeActionType.SELLER,
+  HomeActionType.COUPON,
 ] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
 
@@ -192,6 +196,8 @@ export interface LinkTarget {
   id: string;
   slug: string | null;
   title: string;
+  /** COUPON only. */
+  coupon?: CouponOffer;
 }
 
 /**
@@ -220,5 +226,6 @@ export function actionView(
     sectionKey: action.sectionKey ?? null,
     url: action.url ?? null,
     filters,
+    couponCode: target?.coupon?.code ?? null,
   };
 }

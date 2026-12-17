@@ -8,10 +8,7 @@ import {
 import { isValidPrice } from '@/modules/seller/products/catalog-rules';
 import { accessIsCurrent } from '@/modules/seller/catalog-access/catalog-access.service';
 import { SHIPPING_NODE } from '@/modules/user/shopping/delivery';
-import {
-  isOfferLive,
-  isProductLive,
-} from '@/modules/user/shopping/shop-rules';
+import { isOfferLive, isProductLive } from '@/modules/user/shopping/shop-rules';
 
 /** The rows a checkout reads, and whether a listing may be sold at all. */
 
@@ -133,7 +130,9 @@ export function canBeSold(listing: CheckoutListing, today: Date): boolean {
     product.brand.isActive &&
     brandAllowed &&
     chain.every((c) => c.isActive) &&
-    chain.some((c) => seller.sellerCategories.some((g) => g.categoryId === c.id))
+    chain.some((c) =>
+      seller.sellerCategories.some((g) => g.categoryId === c.id),
+    )
   );
 }
 

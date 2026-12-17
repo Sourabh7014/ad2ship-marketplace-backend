@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   ActorType,
+  CheckoutSource,
   DeliveryType,
   FulfillmentStatus,
   OrderItemStatus,
@@ -335,6 +336,20 @@ export class AdminFulfillmentResource extends BaseResource {
   @Expose()
   cancelReason: string | null;
 
+  /** This part's lines after discount, in rupees. The next four are null on older orders. */
+  @Expose()
+  itemsTotal: number | null;
+
+  @Expose()
+  shippingFee: number | null;
+
+  @Expose()
+  codFee: number | null;
+
+  /** Cash the courier collects for this part (COD), or what was paid for it. 0 once cancelled. */
+  @Expose()
+  payableTotal: number | null;
+
   @Expose()
   slaBreached: boolean;
 
@@ -484,6 +499,26 @@ export class AdminOrderDetailResource extends AdminOrderListItemResource {
 
   @Expose()
   codFee: number;
+
+  /** CART or BUY_NOW; null on older orders, like the next four. */
+  @ApiProperty({ enum: CheckoutSource, nullable: true })
+  @Expose()
+  checkoutSource: CheckoutSource | null;
+
+  @Expose()
+  couponCode: string | null;
+
+  /** GST in the total. */
+  @Expose()
+  taxTotal: number | null;
+
+  /** grandTotal without cancelled parts: what COD couriers still collect. */
+  @Expose()
+  payableTotal: number | null;
+
+  /** An unpaid prepaid order is cancelled at this time. */
+  @Expose()
+  reservationExpiresAt: Date | null;
 
   @Expose()
   cancelledAt: Date | null;

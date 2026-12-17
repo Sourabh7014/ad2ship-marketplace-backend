@@ -30,3 +30,6 @@ export const SellerAccess = (...permissions: string[]) =>
 export const CATALOG_MANAGE = 'catalog.manage';
 /** Stock levels. */
 export const INVENTORY_MANAGE = 'inventory.manage';
+/** Coupon campaigns the seller pays for. */
+export const COUPONS_MANAGE = 'coupons.manage';
+export const CAMPAIGNS_MANAGE = 'campaigns.manage';

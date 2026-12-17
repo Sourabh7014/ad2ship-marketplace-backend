@@ -103,6 +103,18 @@ export class ResponseBuilder<T = any> {
     return this;
   }
 
+  /** An object that holds one page of a list: its fields stay as they are, with meta and link. */
+  static pagedObject<T>(data: T, meta: PaginationMeta) {
+    return ResponseBuilder.asSuccess()
+      .withData(data)
+      .with('meta', meta)
+      .with('link', {
+        next: meta.current_page < meta.total_pages,
+        prev: meta.current_page > 1,
+      })
+      .build();
+  }
+
   when(condition: boolean, callback: (builder: this) => this): this {
     return condition ? callback(this) : this;
   }

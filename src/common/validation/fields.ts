@@ -287,6 +287,54 @@ export function EnumField(
   );
 }
 
+/** A list of whole numbers in a body, always optional. [] is accepted. */
+export function IntListField(
+  pluralLabel: string,
+  opts: { min: number; max: number; maxItems: number },
+) {
+  const message = `${pluralLabel} must be whole numbers between ${opts.min} and ${opts.max}.`;
+  return applyDecorators(
+    ApiProperty({
+      type: 'array',
+      required: false,
+      maxItems: opts.maxItems,
+      items: { type: 'integer', minimum: opts.min, maximum: opts.max },
+    }),
+    IsOptional(),
+    IsArray({ message: `${pluralLabel} must be a list.` }),
+    ArrayMaxSize(opts.maxItems, {
+      message: `You can send up to ${opts.maxItems} ${lowerFirst(pluralLabel)}.`,
+    }),
+    IsInt({ each: true, message }),
+    Min(opts.min, { each: true, message }),
+    Max(opts.max, { each: true, message }),
+  );
+}
+
+/** A list of enum values in a body, always optional. [] is accepted: it clears the list. */
+export function EnumListField(enumObject: object, pluralLabel: string) {
+  const values = Object.values(enumObject) as string[];
+  return applyDecorators(
+    ApiProperty({
+      enum: values,
+      isArray: true,
+      required: false,
+      maxItems: values.length,
+    }),
+    Transform(({ value }) =>
+      Array.isArray(value)
+        ? [...new Set(value.map((v) => toUpperEnumInput({ value: v })))]
+        : value,
+    ),
+    IsOptional(),
+    IsArray({ message: `${pluralLabel} must be a list.` }),
+    IsIn(values, {
+      each: true,
+      message: `Some of the selected ${lowerFirst(pluralLabel)} are not valid.`,
+    }),
+  );
+}
+
 export function ChoiceField(
   values: readonly string[],
   label: string,
@@ -326,15 +374,19 @@ export function IdField(label: string, opts: FieldOptions = {}) {
   );
 }
 
+/** `optional`: the list may be left out. An empty one is refused unless `allowEmpty` (it clears the list). */
 export function IdListField(
   pluralLabel: string,
   singularLabel: string,
   max: number,
+  opts: { optional?: boolean; allowEmpty?: boolean } = {},
 ) {
   return applyDecorators(
+    ...(opts.optional ? [IsOptional()] : []),
     ApiProperty({
       type: 'array',
-      minItems: 1,
+      ...(opts.optional ? { required: false } : {}),
+      minItems: opts.allowEmpty ? 0 : 1,
       maxItems: max,
       items: { type: 'string', format: 'uuid' },
     }),
@@ -342,9 +394,13 @@ export function IdListField(
       Array.isArray(value) ? value.map(toIdString) : value,
     ),
     IsArray({ message: `${pluralLabel} must be a list.` }),
-    ArrayNotEmpty({
-      message: `Select at least one ${lowerFirst(singularLabel)}.`,
-    }),
+    ...(opts.allowEmpty
+      ? []
+      : [
+          ArrayNotEmpty({
+            message: `Select at least one ${lowerFirst(singularLabel)}.`,
+          }),
+        ]),
     ArrayMaxSize(max, {
       message: `You can select up to ${max} ${lowerFirst(pluralLabel)}.`,
     }),

@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import process from 'node:process';
+import { CAMPAIGN_PERMISSION, CHECKOUT_PERMISSIONS,SELLER_COUPON_PERMISSION } from './seed_checkout';
 import {
   CONTENT_MANAGER_ROLE,
   HOMEPAGE_PERMISSIONS,
@@ -42,6 +43,7 @@ interface RoleDef {
 
 const ADMIN_PERMISSIONS: PermissionDef[] = [
   ...HOMEPAGE_PERMISSIONS,
+  ...CHECKOUT_PERMISSIONS,
   { code: 'seller.kyc.read', description: 'View sellers and their KYC' },
   {
     code: 'seller.kyc.review',
@@ -109,6 +111,8 @@ const SELLER_PERMISSIONS: PermissionDef[] = [
     code: 'store.settings.manage',
     description: 'Change store notification settings',
   },
+  CAMPAIGN_PERMISSION,
+  SELLER_COUPON_PERMISSION,
 ];
 
 const ADMIN_ROLES: RoleDef[] = [

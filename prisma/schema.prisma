@@ -278,6 +278,8 @@ model Seller {
   settings          SellerSetting?
   homeItems         HomeSectionItem[]
   couponTargets     CouponTarget[]
+  ownedCoupons      Coupon[]
+  couponAgreements  CouponAgreement[]
 
   @@index([onboardingStatus, submittedAt])
   @@map("sellers")
@@ -323,9 +325,10 @@ model SellerUser {
   deletedAt          DateTime?   @map("deleted_at")
   password           String
 
-  seller        Seller         @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  role          SellerRole     @relation(fields: [roleId], references: [id])
-  refreshTokens RefreshToken[]
+  seller           Seller            @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  role             SellerRole        @relation(fields: [roleId], references: [id])
+  refreshTokens    RefreshToken[]
+  couponAgreements CouponAgreement[]
 
   @@index([sellerId])
   @@index([roleId])
@@ -962,6 +965,8 @@ model CatalogProduct {
   @@index([catalogStatus, firstPublishedAt(sort: Desc)])
   @@index([styleGroupCode])
   @@index([attributes(ops: JsonbPathOps)], type: Gin)
+  productIdTargets CouponTarget[] @relation("TargetproductId")
+  excludedProductIdTargets CouponTarget[] @relation("TargetexcludedProductId")
   @@map("catalog_products")
 }
 
@@ -1035,6 +1040,7 @@ model ProductVariant {
 
   @@unique([catalogProductId, size])
   @@index([barcode])
+  variantIdTargets CouponTarget[] @relation("TargetvariantId")
   @@map("product_variants")
 }
 
@@ -1072,6 +1078,8 @@ model SellerListing {
   @@unique([sellerId, sellerSku])
   @@unique([sellerId, productVariantId])
   @@index([productVariantId, listingStatus])
+  listingIdTargets CouponTarget[] @relation("TargetlistingId")
+  excludedListingIdTargets CouponTarget[] @relation("TargetexcludedListingId")
   @@map("seller_listings")
 }
 
@@ -1323,6 +1331,7 @@ model User {
   upiIds            UserUpiId[]
   couponRedemptions CouponRedemption[]
   orderKeys         OrderIdempotencyKey[]
+  couponAttempt     CouponAttempt?
 
   @@map("users")
 }
@@ -1437,8 +1446,9 @@ model Cart {
   userId    String   @unique @map("user_id") @db.Uuid
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items CartItem[]
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items  CartItem[]
+  coupon CartCoupon?
 
   @@map("carts")
 }
@@ -1631,6 +1641,7 @@ model FulfillmentOrder {
   shipments           Shipment[]
   events              OrderEvent[]
   capacityReservation FulfillmentCapacityReservation?
+  discountAllocations OrderDiscountAllocation[]
 
   @@index([orderId])
   @@index([sellerId, status, createdAt])
@@ -2153,6 +2164,7 @@ enum HomeSectionType {
   LOOK_COLLECTION
   FEATURED_BRANDS
   FEATURED_SELLERS
+  COUPON_STRIP // app, web: public coupons
 
   @@map("home_section_type")
 }
@@ -2192,6 +2204,7 @@ enum HomeActionType {
   SEARCH
   HOME_SECTION
   EXTERNAL_URL
+  COUPON // target = a public coupon
 
   @@map("home_action_type")
 }
@@ -2424,6 +2437,7 @@ model Collection {
   homeItems    HomeSectionItem[]
 
   @@index([imageId])
+  collectionIdTargets CouponTarget[] @relation("TargetcollectionId")
   @@map("collections")
 }
 
@@ -2507,6 +2521,9 @@ model CheckoutPricingRule {
   pricesIncludeGst           Boolean   @map("prices_include_gst")
   sellerDiscountReducesTax   Boolean   @map("seller_discount_reduces_tax")
   platformDiscountReducesTax Boolean   @map("platform_discount_reduces_tax")
+  /// The same for brand and bank money. null = finance has not decided, so such a coupon cannot be used.
+  brandDiscountReducesTax    Boolean?  @map("brand_discount_reduces_tax")
+  bankDiscountReducesTax     Boolean?  @map("bank_discount_reduces_tax")
   allowNonGstSellers         Boolean   @map("allow_non_gst_sellers") // composition / enrolment sellers: no GST, own state only
   limitsAfterCoupon          Boolean   @map("limits_after_coupon") // order value for the delivery limits: after or before the coupon
   codEnabled                 Boolean   @map("cod_enabled")
@@ -2516,6 +2533,8 @@ model CheckoutPricingRule {
   prepaidEnabled             Boolean   @map("prepaid_enabled")
   reservationMinutes         Int       @map("reservation_minutes") // how long an unpaid order holds stock
   refundFeesOnPartialCancel  Boolean   @map("refund_fees_on_partial_cancel")
+  /// Let checkout use the best public coupon by itself, for clients that ask for it.
+  autoApplyCoupons           Boolean   @default(false) @map("auto_apply_coupons")
   note                       String?   @db.VarChar(500)
   effectiveFrom              DateTime  @map("effective_from")
   effectiveTo                DateTime? @map("effective_to") // excluded
@@ -2527,9 +2546,36 @@ model CheckoutPricingRule {
   @@map("checkout_pricing_rules")
 }
 
+enum CouponReview {
+  DRAFT
+  PENDING_REVIEW
+  REJECTED
+  APPROVED
+  CANCELLED
+  ARCHIVED
+
+  @@map("coupon_review")
+}
+
+model CouponEvent {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  couponId  String   @map("coupon_id") @db.Uuid
+  version   Int
+  actorId   String   @map("actor_id") @db.Uuid
+  action    String   @db.VarChar(40)
+  snapshot  Json
+  createdAt DateTime @default(now()) @map("created_at")
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@index([couponId, version])
+  @@map("coupon_events")
+}
+
 enum CouponDiscountType {
+  BUY_X_GET_Y
   FIXED
   PERCENT
+  FREE_SHIPPING // the delivery fee, up to max_discount; paid for by PLATFORM
 
   @@map("coupon_discount_type")
 }
@@ -2538,42 +2584,66 @@ enum CouponDiscountType {
 enum DiscountFunding {
   PLATFORM
   SELLER
+  SHARED // several funders: see coupon_funders
 
   @@map("discount_funding")
 }
 
 /// Codes are stored in capitals. Empty payment_methods / delivery_types = all of them.
 model Coupon {
-  id                    String             @id @default(uuid(7)) @db.Uuid
-  code                  String             @unique @db.VarChar(40)
-  title                 String             @db.VarChar(120)
-  description           String?            @db.VarChar(500)
-  discountType          CouponDiscountType @map("discount_type")
-  discountValue         Decimal            @map("discount_value") @db.Decimal(12, 2) // rupees or percent
-  maxDiscount           Decimal?           @map("max_discount") @db.Decimal(12, 2)
-  minOrderValue         Decimal?           @map("min_order_value") @db.Decimal(12, 2) // of the items it applies to
-  fundedBy              DiscountFunding    @map("funded_by")
-  startsAt              DateTime           @map("starts_at")
-  endsAt                DateTime?          @map("ends_at") // excluded
-  usageLimit            Int?               @map("usage_limit")
-  usageLimitPerCustomer Int?               @map("usage_limit_per_customer")
+  ownerSellerId  String?       @map("owner_seller_id") @db.Uuid
+  ownerSeller    Seller?       @relation(fields: [ownerSellerId], references: [id], onDelete: Restrict)
+  review         CouponReview?
+  reviewReason   String?       @map("review_reason") @db.VarChar(500)
+  suspended      Boolean       @default(false)
+  buyQuantity    Int?          @map("buy_quantity")
+  rewardQuantity Int?          @map("reward_quantity")
+  repeatLimit    Int?          @map("repeat_limit")
+  events         CouponEvent[]
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  code                    String             @unique @db.VarChar(40)
+  title                   String             @db.VarChar(120)
+  description             String?            @db.VarChar(500)
+  discountType            CouponDiscountType @map("discount_type")
+  discountValue           Decimal            @map("discount_value") @db.Decimal(12, 2) // rupees or percent
+  maxDiscount             Decimal?           @map("max_discount") @db.Decimal(12, 2)
+  minOrderValue           Decimal?           @map("min_order_value") @db.Decimal(12, 2) // of the items it applies to
+  fundedBy                DiscountFunding    @map("funded_by")
+  startsAt                DateTime           @map("starts_at")
+  endsAt                  DateTime?          @map("ends_at") // excluded
+  usageLimit              Int?               @map("usage_limit")
+  usageLimitPerCustomer   Int?               @map("usage_limit_per_customer")
   /// Redemptions that are not released. Raised atomically: … WHERE used_count < usage_limit.
-  usedCount             Int                @default(0) @map("used_count")
-  firstOrderOnly        Boolean            @default(false) @map("first_order_only")
-  paymentMethods        PaymentMethod[]    @default([]) @map("payment_methods")
-  deliveryTypes         DeliveryType[]     @default([]) @map("delivery_types")
+  usedCount               Int                @default(0) @map("used_count")
+  firstOrderOnly          Boolean            @default(false) @map("first_order_only")
+  paymentMethods          PaymentMethod[]    @default([]) @map("payment_methods")
+  deliveryTypes           DeliveryType[]     @default([]) @map("delivery_types")
   /// Give the use back when the whole order is cancelled. An unpaid order always gives it back.
-  restoreOnCancel       Boolean            @map("restore_on_cancel")
-  isListed              Boolean            @default(true) @map("is_listed") // false = works only when typed
-  isActive              Boolean            @default(false) @map("is_active")
-  createdById           String?            @map("created_by_id") @db.Uuid
-  createdAt             DateTime           @default(now()) @map("created_at")
-  updatedAt             DateTime           @default(now()) @updatedAt @map("updated_at")
+  restoreOnCancel         Boolean            @map("restore_on_cancel")
+  isListed                Boolean            @default(true) @map("is_listed") // false = works only when typed
+  isActive                Boolean            @default(false) @map("is_active")
+  /// Goes up with every change of the terms. Orders keep the version and terms they were placed with.
+  version                 Int                @default(1)
+  /// Money limits of the campaign in rupees; null = none. Spending is in coupon_budgets.
+  totalBudget             Decimal?           @map("total_budget") @db.Decimal(14, 2)
+  dailyBudget             Decimal?           @map("daily_budget") @db.Decimal(14, 2) // per Indian day
+  maxDiscountPerCustomer  Decimal?           @map("max_discount_per_customer") @db.Decimal(12, 2)
+  /// How often restore_on_cancel may give the use back to one customer; null = always.
+  restoreLimitPerCustomer Int?               @map("restore_limit_per_customer") @db.SmallInt
+  alertPercents           Int[]              @default(dbgenerated("ARRAY[(50)::smallint, (75)::smallint, (90)::smallint, (100)::smallint]")) @map("alert_percents") @db.SmallInt
+  createdById             String?            @map("created_by_id") @db.Uuid
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @default(now()) @updatedAt @map("updated_at")
 
   targets     CouponTarget[]
   redemptions CouponRedemption[]
   allocations OrderDiscountAllocation[]
+  funders     CouponFunder[]
+  agreements  CouponAgreement[]
+  budgets     CouponBudget[]
+  cartCoupons CartCoupon[]
 
+  @@index([ownerSellerId, review])
   @@index([isActive, isListed, startsAt])
   @@map("coupons")
 }
@@ -2582,6 +2652,18 @@ model Coupon {
 /// match. CHECK (migration): exactly one id is set. Restrict: deleting a brand must not quietly
 /// open its coupon to every brand.
 model CouponTarget {
+  productId String? @map("product_id") @db.Uuid
+  product CatalogProduct? @relation("TargetproductId", fields: [productId], references: [id], onDelete: Restrict)
+  variantId String? @map("variant_id") @db.Uuid
+  variant ProductVariant? @relation("TargetvariantId", fields: [variantId], references: [id], onDelete: Restrict)
+  listingId String? @map("listing_id") @db.Uuid
+  listing SellerListing? @relation("TargetlistingId", fields: [listingId], references: [id], onDelete: Restrict)
+  collectionId String? @map("collection_id") @db.Uuid
+  collection Collection? @relation("TargetcollectionId", fields: [collectionId], references: [id], onDelete: Restrict)
+  excludedProductId String? @map("excluded_product_id") @db.Uuid
+  excludedProduct CatalogProduct? @relation("TargetexcludedProductId", fields: [excludedProductId], references: [id], onDelete: Restrict)
+  excludedListingId String? @map("excluded_listing_id") @db.Uuid
+  excludedListing SellerListing? @relation("TargetexcludedListingId", fields: [excludedListingId], references: [id], onDelete: Restrict)
   id         String  @id @default(uuid(7)) @db.Uuid
   couponId   String  @map("coupon_id") @db.Uuid
   sellerId   String? @map("seller_id") @db.Uuid
@@ -2599,6 +2681,18 @@ model CouponTarget {
   @@index([sellerId])
   @@index([brandId])
   @@index([categoryId])
+  @@unique([couponId, productId])
+  @@index([productId])
+  @@unique([couponId, variantId])
+  @@index([variantId])
+  @@unique([couponId, listingId])
+  @@index([listingId])
+  @@unique([couponId, collectionId])
+  @@index([collectionId])
+  @@unique([couponId, excludedProductId])
+  @@index([excludedProductId])
+  @@unique([couponId, excludedListingId])
+  @@index([excludedListingId])
   @@map("coupon_targets")
 }
 
@@ -2612,15 +2706,24 @@ enum CouponRedemptionStatus {
 
 /// One coupon per order.
 model CouponRedemption {
-  id             String                 @id @default(uuid(7)) @db.Uuid
-  couponId       String                 @map("coupon_id") @db.Uuid
-  userId         String                 @map("user_id") @db.Uuid
-  orderId        String                 @unique @map("order_id") @db.Uuid
-  discountAmount Decimal                @map("discount_amount") @db.Decimal(12, 2)
-  status         CouponRedemptionStatus
-  releasedAt     DateTime?              @map("released_at")
-  createdAt      DateTime               @default(now()) @map("created_at")
-  updatedAt      DateTime               @default(now()) @updatedAt @map("updated_at")
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  couponId         String                  @map("coupon_id") @db.Uuid
+  userId           String                  @map("user_id") @db.Uuid
+  orderId          String                  @unique @map("order_id") @db.Uuid
+  discountAmount   Decimal                 @map("discount_amount") @db.Decimal(12, 2)
+  status           CouponRedemptionStatus
+  /// What the order agreed to: later changes of the coupon do not touch it (modules/checkout/coupon-terms.ts).
+  couponVersion    Int                     @default(1) @map("coupon_version")
+  terms            Json?
+  eligibleAmount   Decimal?                @map("eligible_amount") @db.Decimal(12, 2) // selling prices of the items it applied to
+  shippingDiscount Decimal                 @default(0) @map("shipping_discount") @db.Decimal(12, 2) // part of discount_amount
+  reversedAmount   Decimal                 @default(0) @map("reversed_amount") @db.Decimal(12, 2)
+  budgetDay        DateTime?               @map("budget_day") @db.Date // the Indian day whose daily budget paid
+  restoreOnCancel  Boolean?                @map("restore_on_cancel") // null = written before this column: the coupon decides
+  releasedFrom     CouponRedemptionStatus? @map("released_from")
+  releasedAt       DateTime?               @map("released_at")
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @default(now()) @updatedAt @map("updated_at")
 
   coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -2628,6 +2731,7 @@ model CouponRedemption {
 
   @@index([couponId, userId, status])
   @@index([couponId, createdAt])
+  @@index([createdAt])
   @@index([userId])
   @@map("coupon_redemptions")
 }
@@ -2635,19 +2739,27 @@ model CouponRedemption {
 /// A coupon's discount per order line and who pays for it. The rows of an order add up to
 /// orders.discount_total; settlement reads them.
 model OrderDiscountAllocation {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  orderId     String          @map("order_id") @db.Uuid
-  orderItemId String          @map("order_item_id") @db.Uuid
-  couponId    String          @map("coupon_id") @db.Uuid
-  fundedBy    DiscountFunding @map("funded_by")
-  amount      Decimal         @db.Decimal(12, 2)
-  createdAt   DateTime        @default(now()) @map("created_at")
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  orderId            String          @map("order_id") @db.Uuid
+  orderItemId        String?         @map("order_item_id") @db.Uuid
+  fulfillmentOrderId String?         @map("fulfillment_order_id") @db.Uuid // a discount on its delivery fee
+  couponId           String          @map("coupon_id") @db.Uuid
+  fundedBy           DiscountFunding @map("funded_by")
+  amount             Decimal         @db.Decimal(12, 2)
+  /// Paise per unit; they add up to amount. One entry for a delivery fee.
+  unitAmounts        Int[]           @default([]) @map("unit_amounts")
+  reversedUnits      Int             @default(0) @map("reversed_units") @db.SmallInt
+  reversedAmount     Decimal         @default(0) @map("reversed_amount") @db.Decimal(12, 2)
+  createdAt          DateTime        @default(now()) @map("created_at")
 
-  order     Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
-  coupon    Coupon    @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  order            Order                       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderItem        OrderItem?                  @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  coupon           Coupon                      @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  fulfillmentOrder FulfillmentOrder?           @relation(fields: [fulfillmentOrderId], references: [id], onDelete: Restrict)
+  contributions    OrderDiscountContribution[]
 
   @@unique([orderItemId, couponId])
+  @@unique([fulfillmentOrderId, couponId])
   @@index([orderId])
   @@index([couponId])
   @@map("order_discount_allocations")
@@ -2687,4 +2799,167 @@ model OrderIdempotencyKey {
   @@index([orderId])
   @@index([expiresAt])
   @@map("order_idempotency_keys")
+}
+
+// =====================================================================
+// 15. Coupon campaigns — who pays, what sellers agreed to, and what was spent (docs/coupons.md)
+// =====================================================================
+
+enum FunderType {
+  PLATFORM
+  SELLER // the seller of each item, for that item
+  BRAND
+  BANK
+
+  @@map("funder_type")
+}
+
+/// Who pays which share of a coupon. The shares of a coupon add up to 100.
+model CouponFunder {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  couponId     String     @map("coupon_id") @db.Uuid
+  type         FunderType
+  sharePercent Decimal    @map("share_percent") @db.Decimal(5, 2)
+  budget       Decimal?   @db.Decimal(14, 2) // the most this funder pays altogether; null = no limit of its own
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, type])
+  @@map("coupon_funders")
+}
+
+enum CouponAgreementStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+  ENDED // withdrawn, replaced, or the terms changed
+
+  @@map("coupon_agreement_status")
+}
+
+/// A seller's consent to pay for a coupon. Terms, share and commitment are never edited once
+/// accepted: a change ends the agreement and needs a new one. Order contributions point here.
+/// Partial unique (migration): one open (INVITED / ACCEPTED) agreement per coupon and seller.
+model CouponAgreement {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  couponId      String                @map("coupon_id") @db.Uuid
+  sellerId      String                @map("seller_id") @db.Uuid
+  status        CouponAgreementStatus @default(INVITED)
+  couponVersion Int                   @map("coupon_version")
+  sharePercent  Decimal               @map("share_percent") @db.Decimal(5, 2)
+  terms         Json // what the seller was shown
+  termsHash     String                @map("terms_hash") @db.Char(64)
+  maxCommitment Decimal?              @map("max_commitment") @db.Decimal(14, 2) // set when accepted
+  respondedById String?               @map("responded_by_id") @db.Uuid
+  respondedAt   DateTime?             @map("responded_at")
+  endedAt       DateTime?             @map("ended_at")
+  reason        String?               @db.VarChar(500)
+  createdAt     DateTime              @default(now()) @map("created_at")
+  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at")
+
+  coupon        Coupon                      @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  seller        Seller                      @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  respondedBy   SellerUser?                 @relation(fields: [respondedById], references: [id], onDelete: SetNull)
+  contributions OrderDiscountContribution[]
+
+  @@index([couponId, status])
+  @@index([sellerId, status, createdAt])
+  @@index([respondedById])
+  @@map("coupon_agreements")
+}
+
+enum CouponBudgetKind {
+  TOTAL
+  DAILY
+  FUNDER
+  SELLER
+
+  @@map("coupon_budget_kind")
+}
+
+/// What a coupon has spent against one limit. key: TOTAL, DAILY:2026-12-16, FUNDER:PLATFORM or
+/// SELLER:<seller id>. net = confirmed − reversed; left = limit − reserved − net. Raised by one
+/// conditional UPDATE, so orders placed at once cannot overspend it together.
+model CouponBudget {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  couponId    String           @map("coupon_id") @db.Uuid
+  kind        CouponBudgetKind
+  key         String           @db.VarChar(60)
+  limitAmount Decimal?         @map("limit_amount") @db.Decimal(14, 2) // null = not limited, only counted
+  reserved    Decimal          @default(0) @db.Decimal(14, 2) // unpaid orders
+  confirmed   Decimal          @default(0) @db.Decimal(14, 2)
+  reversed    Decimal          @default(0) @db.Decimal(14, 2) // cancelled or returned after it was confirmed
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  coupon Coupon              @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  alerts CouponBudgetAlert[]
+
+  @@unique([couponId, key])
+  @@map("coupon_budgets")
+}
+
+/// Written once when spending reaches a percentage of a limit.
+model CouponBudgetAlert {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  budgetId    String    @map("budget_id") @db.Uuid
+  percent     Int       @db.SmallInt
+  usedAmount  Decimal   @map("used_amount") @db.Decimal(14, 2)
+  limitAmount Decimal   @map("limit_amount") @db.Decimal(14, 2)
+  seenAt      DateTime? @map("seen_at")
+  seenById    String?   @map("seen_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  budget CouponBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  @@unique([budgetId, percent])
+  @@index([seenAt, createdAt])
+  @@map("coupon_budget_alerts")
+}
+
+/// One funder's part of an allocation. The parts add up to the allocation, unit by unit.
+model OrderDiscountContribution {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  allocationId   String     @map("allocation_id") @db.Uuid
+  funderType     FunderType @map("funder_type")
+  sellerId       String?    @map("seller_id") @db.Uuid // SELLER
+  agreementId    String?    @map("agreement_id") @db.Uuid // SELLER: the consent it rests on
+  reducesTax     Boolean    @map("reduces_tax") // GST treatment that was applied
+  amount         Decimal    @db.Decimal(12, 2)
+  unitAmounts    Int[]      @default([]) @map("unit_amounts") // paise
+  reversedAmount Decimal    @default(0) @map("reversed_amount") @db.Decimal(12, 2)
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  allocation OrderDiscountAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  agreement  CouponAgreement?        @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+
+  @@unique([allocationId, funderType])
+  @@index([sellerId, createdAt])
+  @@index([agreementId])
+  @@map("order_discount_contributions")
+}
+
+/// The coupon a shopper chose for the cart. Buy Now never reads it.
+model CartCoupon {
+  cartId    String   @id @map("cart_id") @db.Uuid
+  couponId  String   @map("coupon_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@map("cart_coupons")
+}
+
+/// Unknown codes a customer typed lately, so codes cannot be guessed by trying.
+model CouponAttempt {
+  userId      String   @id @map("user_id") @db.Uuid
+  failures    Int      @default(0) @db.SmallInt
+  windowStart DateTime @map("window_start")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("coupon_attempts")
 }

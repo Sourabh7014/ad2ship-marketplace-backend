@@ -69,11 +69,4 @@ export class CheckoutConfigService {
   }
 }
 
-/**
- * Whether prepaid orders can be paid. There is no gateway yet, so this is false and no setting
- * turns it on: the payment phase replaces this provider when it can take and confirm payments.
- */
-@Injectable()
-export class PrepaidGateway {
-  readonly isReady: boolean = false;
-}
+export { PrepaidGateway } from '@/modules/payments/prepaid-gateway';

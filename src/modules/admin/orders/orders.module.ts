@@ -42,13 +42,30 @@ import {
 import { AdminOrdersService } from './orders.service';
 import { AdminRefundsService } from './refunds.service';
 import { AdminReturnsService } from './returns.service';
+import { PaymentService } from '@/modules/payments/payment.service';
+import { GatewayRefundService } from '@/modules/payments/refund.service';
+import { PaymentStatusResource } from '@/modules/payments/payment.resource';
 
 /** Customer orders. Every route needs order.manage. */
 @ApiTags('Admin / Orders')
 @Controller('orders')
 @AdminAccess(ADMIN_PERMISSION.ORDER_MANAGE)
 export class AdminOrdersController {
-  constructor(private readonly orders: AdminOrdersService) {}
+  constructor(
+    private readonly orders: AdminOrdersService,
+    private readonly payments: PaymentService,
+  ) {}
+
+  @ApiOperation({
+    summary: 'Reconcile sandbox attempts against provider records',
+  })
+  @ApiResult(PaymentStatusResource)
+  @Post(':id/payments/reconcile')
+  @HttpCode(HttpStatus.OK)
+  @SuccessMessage('PAYMENT_LOADED')
+  async reconcile(@Param('id') id: string) {
+    return ResponseBuilder.success(await this.payments.reconcile(parseId(id)));
+  }
 
   /** ?status &paymentStatus &paymentMethod &userId &sellerId &from &to &q &page &limit — `data.orders`. */
   @ApiOperation({ summary: 'Find orders' })
@@ -249,14 +266,30 @@ export class AdminReturnsController {
 }
 
 /**
- * Refund approval. Every route needs refund.approve. There is no gateway integration yet: the
- * money is sent outside this API and the result is recorded with mark-processed / mark-failed.
+ * Refund approval. Every route needs refund.approve.
  */
 @ApiTags('Admin / Refunds')
 @Controller('refunds')
 @AdminAccess(ADMIN_PERMISSION.REFUND_APPROVE)
 export class AdminRefundsController {
-  constructor(private readonly refunds: AdminRefundsService) {}
+  constructor(
+    private readonly refunds: AdminRefundsService,
+    private readonly gateway: GatewayRefundService,
+  ) {}
+
+  @ApiOperation({
+    summary: 'Submit or synchronize an approved sandbox source refund',
+  })
+  @ApiResult(AdminRefundResource)
+  @Post(':id/sync')
+  @HttpCode(HttpStatus.OK)
+  @SuccessMessage('REFUND_LOADED')
+  async sync(@Param('id') id: string) {
+    await this.gateway.sync(parseId(id));
+    return ResponseBuilder.success(
+      AdminRefundResource.transform(await this.refunds.detail(parseId(id))),
+    );
+  }
 
   /** ?status &orderId &page &limit — `data.refunds`. */
   @ApiOperation({ summary: 'List refunds' })

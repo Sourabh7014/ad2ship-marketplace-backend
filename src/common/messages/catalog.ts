@@ -1071,6 +1071,31 @@ export const ERRORS = {
     status: HttpStatus.BAD_REQUEST,
     message: 'This coupon cannot be used for this order.',
   },
+  PAYMENT_NOT_OPEN: {
+    status: HttpStatus.CONFLICT,
+    message: 'This order is not open for payment. Refresh the order.',
+  },
+  PAYMENT_IN_PROGRESS: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Payment is in progress. Check the payment status before retrying.',
+  },
+  PAYMENT_UNAVAILABLE: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'Payment service unavailable. Check the status and try again.',
+  },
+  PAYMENT_VERIFICATION_FAILED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The payment details could not be verified.',
+  },
+  PAYMENT_SIGNATURE_INVALID: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: 'Invalid payment signature.',
+  },
+  GATEWAY_REFUND_MANAGED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Use gateway refund synchronization for this refund.',
+  },
   PAYMENT_METHOD_REQUIRED: {
     status: HttpStatus.BAD_REQUEST,
     message: 'Choose how you want to pay.',
@@ -1995,6 +2020,8 @@ export const SUCCESS = {
   // admin: orders, returns & refunds
   ORDERS_LOADED: 'Orders loaded.',
   ORDER_LOADED: 'Order loaded.',
+  PAYMENT_LOADED: 'Payment details loaded.',
+  PAYMENT_WEBHOOK: 'Notification received.',
   ORDER_CANCELLED: 'Order cancelled.',
   FULFILLMENT_CANCELLED: 'This part of the order has been cancelled.',
   CANCELLED_WITH_REFUND: (p: MessageParams) =>

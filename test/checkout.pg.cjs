@@ -28,7 +28,7 @@ try {
 const dbName = decodeURIComponent(url.pathname.slice(1));
 if (!['localhost', '127.0.0.1'].includes(url.hostname))
   stop('the database is not on this computer.');
-if (dbName !== 'ad2ship_checkout_test' || url.searchParams.has('host'))
+if (!/^ad2ship_checkout_test(?:_[0-9]{8})?$/.test(dbName) || url.searchParams.has('host'))
   stop('expected the local ad2ship_checkout_test database.');
 url.searchParams.set('connection_limit', '30');
 url.searchParams.set('pool_timeout', '30');
@@ -36,6 +36,7 @@ url.searchParams.set('pool_timeout', '30');
 process.chdir(__dirname); // no .env here
 Object.assign(process.env, {
   NODE_ENV: 'test',
+  PAYMENT_MODE: 'disabled',
   OTP_DEV_MODE: 'false',
   DATABASE_URL: url.toString(),
   JWT_SECRET: randomBytes(32).toString('hex'),
@@ -419,6 +420,12 @@ const unique = () => `${RUN}${(++counter).toString(36).padStart(3, '0')}`;
   // ---------------------------------------------------------------- the races
 
   const scenarios = {
+    'sandbox payment lifecycle': async () =>
+      require('./payments.pg.cjs')({
+        load, get, prisma, PrepaidGateway, eq, check, codeOf, unique, actor,
+        customer, shop, item, ready, newCoupon, activate, balanceOf, budgetOf,
+        movementsOf, adminOrders, mine, expiry,
+      }),
     'last unit in stock': async (name) => {
       const it = await item(await shop(), 1);
       const jobs = await Promise.all(
@@ -1146,7 +1153,7 @@ const unique = () => `${RUN}${(++counter).toString(36).padStart(3, '0')}`;
           expiresAt: new Date(Date.now() + 600000),
         },
       });
-      const app = module.createNestApplication({ logger: false });
+      const app = module.createNestApplication({ logger: false, rawBody: true });
       app.useGlobalPipes(
         new ValidationPipe({
           transform: true,
@@ -1158,6 +1165,19 @@ const unique = () => `${RUN}${(++counter).toString(36).padStart(3, '0')}`;
       app.useGlobalFilters(new HttpExceptionFilter());
       await app.listen(0, '127.0.0.1');
       const base = await app.getUrl();
+      const { Razorpay } = load('modules/payments/razorpay');
+      const gateways = get(PrepaidGateway);
+      const original = gateways.get;
+      gateways.get = () => new Razorpay('rzp_test_example','fake','synthetic');
+      try {
+        const body = '{ "payload": {} }';
+        const signature = require('node:crypto').createHmac('sha256','synthetic').update(body).digest('hex');
+        const postWebhook = async (raw) => (await fetch(base + '/webhooks/payments/razorpay',{
+          method:'POST',body:raw,headers:{'Content-Type':'application/json','x-razorpay-signature':signature},
+        })).status;
+        eq('HTTP signature preserves whitespace',await postWebhook(body),200);
+        eq('HTTP signature rejects rewritten bytes',await postWebhook('{"payload":{}}'),401);
+      } finally { gateways.get=original; }
       async function call(
         auth,
         route,

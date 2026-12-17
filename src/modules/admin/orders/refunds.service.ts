@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ActorType, Prisma, RefundStatus, ReturnStatus } from '@prisma/client';
+import { ActorType, Prisma, RefundStatus } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
 import { REFUND_STATUS_LABEL } from '@/common/messages/labels';
@@ -11,11 +11,7 @@ import {
   MarkRefundProcessedDto,
   RefundListQueryDto,
 } from './dto';
-import {
-  paidPaise,
-  paymentStatusAfterRefund,
-  refundTotals,
-} from './order-rules';
+import { completeRefund } from '@/modules/payments/refund.service';
 import { userRef } from './orders.service';
 
 type Tx = Prisma.TransactionClient;
@@ -36,7 +32,13 @@ const refundInclude = {
   },
   returnRequest: { select: { id: true, returnNumber: true, status: true } },
   payment: {
-    select: { id: true, gateway: true, gatewayPaymentId: true, method: true },
+    select: {
+      id: true,
+      gateway: true,
+      gatewayPaymentId: true,
+      method: true,
+      sandbox: true,
+    },
   },
 } satisfies Prisma.RefundInclude;
 
@@ -48,8 +50,7 @@ export type RefundRow = Prisma.RefundGetPayload<{
  * Refund approval for the finance team (permission refund.approve). Operations raise refunds
  * (order cancel, return quality check, or by hand); finance approves (PENDING → PROCESSING) and
  * records the result: PROCESSED with the gateway / bank reference, or FAILED with a reason.
- * There is no payment-gateway integration yet: approving does not call Razorpay / Cashfree, the
- * money is sent outside this API and the outcome is recorded here.
+ * Approval queues a sandbox source refund. Bank transfers retain their manual workflow.
  */
 @Injectable()
 export class AdminRefundsService {
@@ -84,6 +85,9 @@ export class AdminRefundsService {
     await this.prisma.$transaction(async (tx) => {
       await this.move(tx, refund, [RefundStatus.PENDING], {
         status: RefundStatus.PROCESSING,
+        ...(refund.mode === 'SOURCE' && refund.payment?.sandbox
+          ? { gatewayStartedAt: new Date() }
+          : {}),
       });
       await this.timeline(
         tx,
@@ -111,6 +115,7 @@ export class AdminRefundsService {
     dto: MarkRefundProcessedDto,
   ) {
     const refund = await this.detail(id);
+    if (refund.gatewayStartedAt) throw new AppError('GATEWAY_REFUND_MANAGED');
     const note = dto.note?.trim() || null;
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${refund.orderId}::uuid FOR UPDATE`;
@@ -121,30 +126,7 @@ export class AdminRefundsService {
         gatewayRefundId: dto.gatewayRefundId?.trim() || refund.gatewayRefundId,
       });
 
-      const order = await tx.order.findUniqueOrThrow({
-        where: { id: refund.orderId },
-        include: { payments: true, refunds: true },
-      });
-      const paid = paidPaise(order, order.payments);
-      const { refunded } = refundTotals(paid, order.refunds);
-      const paymentStatus = paymentStatusAfterRefund(
-        order.paymentStatus,
-        paid,
-        refunded,
-      );
-      if (paymentStatus !== order.paymentStatus)
-        await tx.order.update({
-          where: { id: order.id },
-          data: { paymentStatus },
-        });
-      if (refund.returnRequestId)
-        await tx.returnRequest.updateMany({
-          where: {
-            id: refund.returnRequestId,
-            status: ReturnStatus.REFUND_INITIATED,
-          },
-          data: { status: ReturnStatus.COMPLETED, completedAt: now },
-        });
+      const paymentStatus = await completeRefund(tx, refund, now);
 
       await this.timeline(
         tx,
@@ -175,6 +157,7 @@ export class AdminRefundsService {
   /** Not approved, or the transfer bounced. Raise a new refund to try again. */
   async markFailed(admin: AdminContext, id: string, dto: MarkRefundFailedDto) {
     const refund = await this.detail(id);
+    if (refund.gatewayStartedAt) throw new AppError('GATEWAY_REFUND_MANAGED');
     const reason = dto.reason.trim();
     await this.prisma.$transaction(async (tx) => {
       await this.move(

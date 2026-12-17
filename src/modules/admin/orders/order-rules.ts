@@ -53,14 +53,14 @@ export function paidPaise(
     grandTotal: Money;
     payableTotal?: Money | null;
   },
-  payments: { status: PaymentAttemptStatus; amount: Money }[],
+  payments: { status: PaymentAttemptStatus; amount: Money; excess?: boolean }[],
 ): number {
   if (order.paymentMethod === PaymentMethod.COD)
     return COD_PAID.includes(order.paymentStatus)
       ? toPaise(order.payableTotal ?? order.grandTotal)
       : 0;
   return payments
-    .filter((p) => p.status === PaymentAttemptStatus.CAPTURED)
+    .filter((p) => !p.excess && p.status === PaymentAttemptStatus.CAPTURED)
     .reduce((sum, p) => sum + toPaise(p.amount), 0);
 }
 
@@ -76,11 +76,12 @@ export interface RefundTotals {
 /** Failed refunds do not count; pending and processing ones are already promised. */
 export function refundTotals(
   paid: number,
-  refunds: { status: RefundStatus; amount: Money }[],
+  refunds: { status: RefundStatus; amount: Money; excess?: boolean }[],
 ): RefundTotals {
   let refunded = 0;
   let inProgress = 0;
   for (const r of refunds) {
+    if (r.excess) continue;
     if (r.status === RefundStatus.PROCESSED) refunded += toPaise(r.amount);
     else if (r.status !== RefundStatus.FAILED) inProgress += toPaise(r.amount);
   }

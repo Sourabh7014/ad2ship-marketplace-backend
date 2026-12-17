@@ -376,6 +376,9 @@ export class AdminPaymentResource extends BaseResource {
   gatewayOrderId: string;
 
   @Expose()
+  excess: boolean;
+
+  @Expose()
   gatewayPaymentId: string | null;
 
   @Expose()
@@ -398,6 +401,12 @@ export class AdminPaymentResource extends BaseResource {
 }
 
 export class AdminRefundSummaryResource extends BaseResource {
+  @Expose()
+  excess: boolean;
+
+  @Expose()
+  gatewayStartedAt: Date | null;
+
   @Expose()
   id: string;
 

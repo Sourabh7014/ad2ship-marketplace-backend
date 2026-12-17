@@ -1831,13 +1831,18 @@ model Payment {
   failureReason    String?              @map("failure_reason")
   capturedAt       DateTime?            @map("captured_at")
   rawResponse      Json?                @map("raw_response")
+  sandbox          Boolean              @default(false)
+  excess           Boolean              @default(false) // captured twice, returned separately
+  nextCheckAt      DateTime?            @map("next_check_at")
   createdAt        DateTime             @default(now()) @map("created_at")
   updatedAt        DateTime             @default(now()) @updatedAt @map("updated_at")
 
   order   Order    @relation(fields: [orderId], references: [id])
   refunds Refund[]
 
-  @@unique([gateway, gatewayOrderId])
+  // One regular attempt per gateway order (partial unique index in SQL).
+  @@index([gateway, gatewayOrderId])
+  @@index([nextCheckAt])
   @@index([orderId])
   @@map("payments")
 }
@@ -1869,6 +1874,8 @@ model Refund {
   mode            RefundMode   @default(SOURCE)
   status          RefundStatus @default(PENDING)
   gatewayRefundId String?      @unique @map("gateway_refund_id") @db.VarChar(80)
+  excess          Boolean      @default(false)
+  gatewayStartedAt DateTime?   @map("gateway_started_at")
   reason          String?
   failureReason   String?      @map("failure_reason")
   processedAt     DateTime?    @map("processed_at")
@@ -1885,6 +1892,17 @@ model Refund {
   @@index([orderItemId])
   @@index([returnRequestId])
   @@map("refunds")
+}
+
+/// Digest of an authenticated delivery. Committed together with its effects.
+model GatewayNotification {
+  digest    String         @id @db.Char(64)
+  gateway   PaymentGateway
+  orderId   String         @map("order_id") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([orderId])
+  @@map("gateway_notifications")
 }
 
 // =====================================================================

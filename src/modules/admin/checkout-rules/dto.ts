@@ -87,7 +87,7 @@ export class CreateCheckoutRuleDto {
   @DecimalField('Largest COD order', { optional: true, min: 0, max: MAX })
   codMaxOrderValue?: number;
 
-  /** Has no effect until a payment gateway is connected. */
+  /** Also requires a configured, healthy sandbox gateway. */
   @BooleanField('Online payment')
   prepaidEnabled!: boolean;
 

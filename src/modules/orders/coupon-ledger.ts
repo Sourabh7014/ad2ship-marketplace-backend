@@ -289,6 +289,49 @@ export async function recordCoupon(tx: Tx, input: CouponOrder): Promise<void> {
   }
 }
 
+/** Called under the order lock. Spend only the original, still-reserved shares. */
+export async function confirmCoupon(tx: Tx, orderId: string) {
+  const redemption = await tx.couponRedemption.findUnique({
+    where: { orderId },
+  });
+  if (!redemption || redemption.status !== CouponRedemptionStatus.RESERVED)
+    return;
+  const { couponId, budgetDay } = redemption;
+  await tx.$queryRaw`SELECT id FROM coupons WHERE id = ${couponId}::uuid FOR UPDATE`;
+  const allocations = await tx.orderDiscountAllocation.findMany({
+    where: { orderId },
+    include: { contributions: true },
+  });
+  const claims = new Map<string, number>();
+  const add = (key: string, amount: number) =>
+    claims.set(key, (claims.get(key) ?? 0) + amount);
+  for (const { contributions } of allocations) {
+    for (const part of contributions) {
+      const amount = toPaise(part.amount) - toPaise(part.reversedAmount);
+      if (!amount) continue;
+      add(TOTAL_KEY, amount);
+      add(funderKey(part.funderType), amount);
+      if (part.sellerId) add(sellerKey(part.sellerId), amount);
+      if (budgetDay) add(dailyKey(budgetDay), amount);
+    }
+  }
+  for (const key of [...claims.keys()].sort()) {
+    const amount = paiseToAmount(claims.get(key)!);
+    const { count } = await tx.couponBudget.updateMany({
+      where: { couponId, key, reserved: { gte: amount } },
+      data: {
+        reserved: { decrement: amount },
+        confirmed: { increment: amount },
+      },
+    });
+    if (count !== 1) throw new Error('Missing coupon reservation');
+  }
+  await tx.couponRedemption.update({
+    where: { orderId },
+    data: { status: CouponRedemptionStatus.REDEEMED },
+  });
+}
+
 /** What is given back. `units`: how many units of a line; left out = all that are left. */
 export interface Reversal {
   orderItems: { id: string; units?: number }[];

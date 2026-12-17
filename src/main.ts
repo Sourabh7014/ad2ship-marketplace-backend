@@ -15,7 +15,9 @@ import { validationExceptionFactory } from './common/validation/validation-excep
 };
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
 
   // Production: only our own frontends. Development: any origin (local ports vary).
   const allowedOrigins = [

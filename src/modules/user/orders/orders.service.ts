@@ -115,9 +115,10 @@ const DETAIL_SELECT = {
   couponCode: true,
   cancelledAt: true,
   cancelReason: true,
-  payments: { select: { status: true, amount: true } },
+  payments: { select: { status: true, amount: true, excess: true } },
   refunds: {
     select: {
+      excess: true,
       id: true,
       amount: true,
       mode: true,
@@ -149,6 +150,10 @@ type DetailRow = Prisma.OrderGetPayload<{ select: typeof DETAIL_SELECT }>;
 export const CUSTOMER_EVENTS: Record<string, { title: string; note: boolean }> =
   {
     ORDER_PLACED: { title: 'Order placed', note: false },
+    PAYMENT_CONFIRMED: {
+      title: 'Payment received and order confirmed',
+      note: false,
+    },
     ORDER_CANCELLED: { title: 'Order cancelled', note: true },
     FULFILLMENT_CANCELLED: { title: 'Package cancelled', note: true },
     REFUND_CREATED: { title: 'Refund started', note: false },

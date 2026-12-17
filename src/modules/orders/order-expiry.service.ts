@@ -15,18 +15,21 @@ import { inTransaction, isNotMigrated } from './transactions';
 /** Orders looked at per run; the rest wait a minute. */
 const BATCH = 100;
 
-/** Money that is on its way or already here: such an order is never expired. */
-const PAYING: PaymentAttemptStatus[] = [
-  PaymentAttemptStatus.AUTHORIZED,
-  PaymentAttemptStatus.CAPTURED,
-];
-
-/** Unpaid orders whose time is up. */
+/** Sandbox authorizations are only valid during the order's reservation window.
+ * Legacy authorizations retain their previous protection. Late captures are refunded.
+ */
 const due = (now: Date) =>
   ({
     status: OrderStatus.PENDING_PAYMENT,
     reservationExpiresAt: { lte: now },
-    payments: { none: { status: { in: PAYING } } },
+    payments: {
+      none: {
+        OR: [
+          { status: PaymentAttemptStatus.CAPTURED },
+          { status: PaymentAttemptStatus.AUTHORIZED, sandbox: { not: true } },
+        ],
+      },
+    },
   }) satisfies Prisma.OrderWhereInput;
 
 /**

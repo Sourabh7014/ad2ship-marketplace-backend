@@ -678,7 +678,7 @@ function setup(change: (seed: Tables) => void = () => undefined) {
   const env = { getOrThrow: () => 'test-secret', get: () => undefined };
   const config = new CheckoutConfigService(env as unknown as ConfigService);
   const tokens = new CheckoutTokenService(env as unknown as ConfigService);
-  const gateway: { isReady: boolean } = new PrepaidGateway();
+  const gateway = new PrepaidGateway();
   const finder = new CouponFinderService();
   const attempts = new CouponAttemptsService(prisma);
   const checkout = new CheckoutService(config, gateway, finder);

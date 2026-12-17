@@ -11,6 +11,7 @@ type Money = number | string | { toString(): string };
  */
 export interface PricingSnapshot {
   version: 1;
+  cartItems?: { id: string; listingId: string }[];
   rule: {
     id: string;
     refundFeesOnPartialCancel: boolean;

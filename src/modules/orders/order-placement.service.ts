@@ -571,6 +571,9 @@ export class OrderPlacementService {
     const coupon = calc.coupon?.row ?? null;
     return {
       version: 1,
+      cartItems: calc.lines.flatMap((l) =>
+        l.cartItemId ? [{ id: l.cartItemId, listingId: l.listingId }] : [],
+      ),
       rule: {
         id: rule.id,
         name: rule.name,

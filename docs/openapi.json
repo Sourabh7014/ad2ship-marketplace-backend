@@ -16660,6 +16660,889 @@
         ]
       }
     },
+    "/user/orders/{id}/payments/initiate": {
+      "post": {
+        "operationId": "OrderPaymentsController_initiate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentSessionResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "**ORDER_NOT_FOUND** - This order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "ORDER_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "ORDER_NOT_FOUND",
+                      "message": "This order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**PAYMENT_NOT_OPEN** - This order is not open for payment. Refresh the order.\n\n**PAYMENT_IN_PROGRESS** - Payment is in progress. Check the payment status before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_NOT_OPEN": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "PAYMENT_NOT_OPEN",
+                      "message": "This order is not open for payment. Refresh the order.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "PAYMENT_IN_PROGRESS": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "PAYMENT_IN_PROGRESS",
+                      "message": "Payment is in progress. Check the payment status before retrying.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Start or resume hosted sandbox checkout",
+        "tags": [
+          "User / Order payments"
+        ]
+      }
+    },
+    "/user/orders/{id}/payments/retry": {
+      "post": {
+        "operationId": "OrderPaymentsController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentSessionResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "**ORDER_NOT_FOUND** - This order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "ORDER_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "ORDER_NOT_FOUND",
+                      "message": "This order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**PAYMENT_NOT_OPEN** - This order is not open for payment. Refresh the order.\n\n**PAYMENT_IN_PROGRESS** - Payment is in progress. Check the payment status before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_NOT_OPEN": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "PAYMENT_NOT_OPEN",
+                      "message": "This order is not open for payment. Refresh the order.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "PAYMENT_IN_PROGRESS": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "PAYMENT_IN_PROGRESS",
+                      "message": "Payment is in progress. Check the payment status before retrying.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Recheck payment before resuming checkout or retrying a failed attempt",
+        "tags": [
+          "User / Order payments"
+        ]
+      }
+    },
+    "/user/orders/{id}/payments/verify": {
+      "post": {
+        "operationId": "OrderPaymentsController_verify",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentStatusResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_VERIFICATION_FAILED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "PAYMENT_VERIFICATION_FAILED",
+                      "message": "The payment details could not be verified.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_SIGNATURE_INVALID": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 401,
+                      "code": "PAYMENT_SIGNATURE_INVALID",
+                      "message": "Invalid payment signature.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "**ORDER_NOT_FOUND** - This order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "ORDER_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "ORDER_NOT_FOUND",
+                      "message": "This order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Verify hosted checkout against the provider",
+        "tags": [
+          "User / Order payments"
+        ]
+      }
+    },
+    "/user/orders/{id}/payments": {
+      "get": {
+        "operationId": "OrderPaymentsController_status",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentStatusResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "**ORDER_NOT_FOUND** - This order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "ORDER_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "ORDER_NOT_FOUND",
+                      "message": "This order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**PAYMENT_NOT_OPEN** - This order is not open for payment. Refresh the order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_NOT_OPEN": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "PAYMENT_NOT_OPEN",
+                      "message": "This order is not open for payment. Refresh the order.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          }
+        ],
+        "summary": "Read current order and payment attempt statuses",
+        "tags": [
+          "User / Order payments"
+        ]
+      }
+    },
+    "/webhooks/payments/razorpay": {
+      "post": {
+        "operationId": "PaymentWebhookController_razorpay",
+        "parameters": [
+          {
+            "name": "x-razorpay-signature",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_VERIFICATION_FAILED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "PAYMENT_VERIFICATION_FAILED",
+                      "message": "The payment details could not be verified.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_SIGNATURE_INVALID": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 401,
+                      "code": "PAYMENT_SIGNATURE_INVALID",
+                      "message": "Invalid payment signature.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "summary": "Receive a signed Razorpay test webhook",
+        "tags": [
+          "Payment webhooks"
+        ]
+      }
+    },
+    "/webhooks/payments/cashfree": {
+      "post": {
+        "operationId": "PaymentWebhookController_cashfree",
+        "parameters": [
+          {
+            "name": "x-webhook-signature",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-webhook-timestamp",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_VERIFICATION_FAILED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "PAYMENT_VERIFICATION_FAILED",
+                      "message": "The payment details could not be verified.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_SIGNATURE_INVALID": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 401,
+                      "code": "PAYMENT_SIGNATURE_INVALID",
+                      "message": "Invalid payment signature.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "summary": "Receive a signed Cashfree sandbox webhook",
+        "tags": [
+          "Payment webhooks"
+        ]
+      }
+    },
     "/user/offers": {
       "get": {
         "description": "?sellerId &brandId &categoryId &deliveryType &page &limit — `data.offers`, newest first.",
@@ -24113,6 +24996,91 @@
         ]
       }
     },
+    "/admin/orders/{id}/payments/reconcile": {
+      "post": {
+        "operationId": "AdminOrdersController_reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentStatusResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: order.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Reconcile sandbox attempts against provider records",
+        "tags": [
+          "Admin / Orders"
+        ]
+      }
+    },
     "/admin/orders": {
       "get": {
         "description": "?status &paymentStatus &paymentMethod &userId &sellerId &from &to &q &page &limit — `data.orders`.",
@@ -25419,6 +26387,91 @@
         "summary": "Cancel a return before pickup",
         "tags": [
           "Admin / Returns"
+        ]
+      }
+    },
+    "/admin/refunds/{id}/sync": {
+      "post": {
+        "operationId": "AdminRefundsController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdminRefundResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: refund.approve",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Submit or synchronize an approved sandbox source refund",
+        "tags": [
+          "Admin / Refunds"
         ]
       }
     },
@@ -52987,6 +54040,165 @@
           "reason": "Ordered the wrong size"
         }
       },
+      "PaymentSessionResource": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "attemptId": {
+            "type": "string"
+          },
+          "gateway": {
+            "type": "string",
+            "enum": [
+              "RAZORPAY",
+              "CASHFREE"
+            ]
+          },
+          "gatewayOrderId": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number",
+            "description": "Server-calculated amount in paise."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR"
+            ]
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string",
+            "description": "Public Razorpay test key ID."
+          },
+          "paymentSessionId": {
+            "type": "string",
+            "description": "Cashfree sandbox checkout session. Do not log."
+          }
+        },
+        "required": [
+          "orderId",
+          "attemptId",
+          "gateway",
+          "gatewayOrderId",
+          "amountPaise",
+          "currency",
+          "expiresAt"
+        ]
+      },
+      "PaymentAttemptResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "gateway": {
+            "type": "string",
+            "enum": [
+              "RAZORPAY",
+              "CASHFREE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "AUTHORIZED",
+              "CAPTURED",
+              "FAILED"
+            ]
+          },
+          "excess": {
+            "type": "boolean",
+            "description": "Duplicate capture, tracked separately for refund."
+          }
+        },
+        "required": [
+          "id",
+          "gateway",
+          "amountPaise",
+          "status",
+          "excess"
+        ]
+      },
+      "PaymentStatusResource": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_PAYMENT",
+              "CONFIRMED",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PAID",
+              "FAILED",
+              "PARTIALLY_REFUNDED",
+              "REFUNDED",
+              "COD_PENDING",
+              "COD_COLLECTED"
+            ]
+          },
+          "reservationExpiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAttemptResource"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "status",
+          "paymentStatus",
+          "reservationExpiresAt",
+          "attempts"
+        ]
+      },
+      "VerifyPaymentDto": {
+        "type": "object",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "description": "Local attempt ID from initiation."
+          },
+          "paymentId": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Required for Razorpay only. razorpay_payment_id"
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Required for Razorpay only. razorpay_signature"
+          }
+        },
+        "required": [
+          "attemptId"
+        ]
+      },
       "CouponOfferResource": {
         "type": "object",
         "properties": {
@@ -57180,6 +58392,9 @@
           "gatewayOrderId": {
             "type": "string"
           },
+          "excess": {
+            "type": "boolean"
+          },
           "gatewayPaymentId": {
             "type": "string",
             "nullable": true
@@ -57212,6 +58427,7 @@
           "id",
           "gateway",
           "gatewayOrderId",
+          "excess",
           "gatewayPaymentId",
           "method",
           "amount",
@@ -57240,6 +58456,14 @@
               "PROCESSED",
               "FAILED"
             ]
+          },
+          "excess": {
+            "type": "boolean"
+          },
+          "gatewayStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
           },
           "id": {
             "type": "string"
@@ -57289,6 +58513,8 @@
         "required": [
           "mode",
           "status",
+          "excess",
+          "gatewayStartedAt",
           "id",
           "orderId",
           "orderItemId",
@@ -57812,6 +59038,14 @@
               "FAILED"
             ]
           },
+          "excess": {
+            "type": "boolean"
+          },
+          "gatewayStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string"
           },
@@ -57876,6 +59110,8 @@
         "required": [
           "mode",
           "status",
+          "excess",
+          "gatewayStartedAt",
           "id",
           "orderId",
           "orderItemId",
@@ -63495,7 +64731,7 @@
           },
           "prepaidEnabled": {
             "type": "boolean",
-            "description": "Has no effect until a payment gateway is connected."
+            "description": "Also requires a configured, healthy sandbox gateway."
           },
           "reservationMinutes": {
             "type": "integer",

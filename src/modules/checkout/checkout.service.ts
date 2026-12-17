@@ -600,7 +600,10 @@ export class CheckoutService {
       if (!cod && shipments.some((s) => !s.node.area.codAllowed))
         cod = 'COD_NOT_SERVED';
     }
-    const prepaid = rule?.prepaidEnabled && this.gateway.isReady;
+    const prepaid =
+      rule?.prepaidEnabled &&
+      this.gateway.isReady &&
+      (!pricing || pricing.grandTotal - pricing.codFee >= 100);
     return [
       answer(PaymentMethod.PREPAID, prepaid ? null : 'PREPAID_NOT_READY'),
       answer(PaymentMethod.COD, cod, rule ? toPaise(rule.codFee) : 0),

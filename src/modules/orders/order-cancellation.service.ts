@@ -230,7 +230,9 @@ export class OrderCancellationService {
     const payment =
       mode === RefundMode.SOURCE
         ? [...order.payments]
-            .filter((p) => p.status === PaymentAttemptStatus.CAPTURED)
+            .filter(
+              (p) => !p.excess && p.status === PaymentAttemptStatus.CAPTURED,
+            )
             .sort(
               (a, b) =>
                 (b.capturedAt ?? b.createdAt).getTime() -
@@ -265,10 +267,30 @@ export class OrderCancellationService {
   // ----------------------------------------------------------------- helpers
 
   private async closeOrder(tx: Tx, order: LockedOrder, by: Cancellation) {
+    if (
+      order.status === OrderStatus.PENDING_PAYMENT &&
+      order.payments.some((p) => p.sandbox)
+    ) {
+      // Keep the mapping and polling schedule so late captures still reach finance.
+      await tx.payment.updateMany({
+        where: {
+          orderId: order.id,
+          sandbox: true,
+          status: { in: ['CREATED', 'AUTHORIZED'] },
+        },
+        data: {
+          status: 'FAILED',
+          failureReason: 'Order closed before capture',
+        },
+      });
+    }
     await tx.order.update({
       where: { id: order.id },
       data: {
         status: OrderStatus.CANCELLED,
+        ...(order.status === OrderStatus.PENDING_PAYMENT
+          ? { paymentStatus: PaymentStatus.FAILED }
+          : {}),
         cancelledAt: by.now,
         cancelReason: by.reason,
         ...(order.payableTotal !== null && !collected(order)

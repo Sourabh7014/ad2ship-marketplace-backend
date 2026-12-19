@@ -1,0 +1,24 @@
+# gitleaks settings for scanning the working folder only:
+#
+#   gitleaks dir . --config .gitleaks-dir.toml     # files on disk (skips the local .env files)
+#   gitleaks git .                                 # git history, with the default rules
+#
+# or: npm run secrets:scan / npm run secrets:scan:git (both with --redact).
+# Plain `gitleaks dir .` without --config reports the local .env keys: those are not leaks.
+#
+# A folder scan also reads git-ignored files, so it reports the real secrets in the local .env,
+# .env.local and .env.<name>.local (JWT, encryption and R2 keys), which are meant to be there.
+# This file is used only when passed with --config: it is not named .gitleaks.toml, so
+# `gitleaks git` never loads it and still reports a .env that gets committed.
+# .env.example is committed, so it is scanned as usual.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Local, git-ignored env files (see .gitignore)"
+paths = [
+  '''^\.env$''',
+  '''^\.env\.local$''',
+  '''^\.env\.[^/\\]+\.local$''',
+]

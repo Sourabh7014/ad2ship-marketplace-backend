@@ -10,6 +10,17 @@
         "outDir": "dist/src"
       }
     ],
-    "watchAssets": true
+    "watchAssets": true,
+    "plugins": [
+      {
+        "name": "@nestjs/swagger",
+        "options": {
+          "dtoFileNameSuffix": [".dto.ts", "/dto.ts", ".resource.ts", "team.module.ts", "customers.module.ts"],
+          "controllerFileNameSuffix": [".controller.ts", ".module.ts"],
+          "controllerKeyOfComment": "description",
+          "introspectComments": true
+        }
+      }
+    ]
   }
 }

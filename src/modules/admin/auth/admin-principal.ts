@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
+import { effectiveAdminPermissions } from '../admin-permissions';
 
 export const adminInclude = {
   role: { include: { permissions: { include: { permission: true } } } },
@@ -17,6 +18,10 @@ export function toAdminPrincipal(admin: AdminWithRole): AuthenticatedAdminUser {
     role: admin.role.code,
     // Kept as a list for the admin panel, which already reads `roles`.
     roles: [admin.role.code],
-    permissions: admin.role.permissions.map((rp) => rp.permission.code),
+    // SUPER_ADMIN gets every admin permission even if the DB has not been re-seeded.
+    permissions: effectiveAdminPermissions(
+      admin.role.code,
+      admin.role.permissions.map((rp) => rp.permission.code),
+    ),
   };
 }

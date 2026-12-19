@@ -8,6 +8,9 @@ yarn.lock
 .env.local
 .env.*.local
 
+# Secret scan reports (list file paths and line numbers of secrets)
+gitleaks-report*.json
+
 # Build
 dist/
 build/
@@ -43,3 +46,15 @@ uploads/*
 
 public/assets/seller/*
 !public/assets/seller/.gitkeep
+
+
+output/*
+BACKEND_REVIEW.md
+scripts/*
+docs/homepage.md
+docs/checkout-handoff.md
+docs/checkout.md
+docs/coupons.md
+docs/antigravity-homepage-editor-prompt.md
+docs/antigravity-customer-homepage-prompt.md
+docs/payments.md

@@ -14,6 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { AuthenticatedSellerUser } from '@/common/auth/jwt.constants';
@@ -24,6 +25,11 @@ import {
 import { SuccessMessage } from '@/common/messages/app-error';
 import { IdResource } from '@/common/resources/id.resource';
 import { UploadedFileLike } from '@/common/storage/kyc-file-storage.service';
+import {
+  ApiFileResponse,
+  ApiFileUpload,
+  ApiResult,
+} from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { SellerJwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -62,6 +68,7 @@ import {
 
 const KycAccess = () =>
   applyDecorators(
+    ApiBearerAuth('seller'),
     UseGuards(SellerJwtAuthGuard, PermissionsGuard),
     RequirePermissions('seller.kyc.manage'),
   );
@@ -76,10 +83,13 @@ const sellerContext = (user: AuthenticatedSellerUser): SellerContext => ({
  * profile → gst-registrations → documents/upload + documents → account → warehouse
  * → categories → agreement → status (checklist) → submit
  */
+@ApiTags('Seller / KYC')
 @Controller('kyc')
 export class SellerKycController {
   constructor(private readonly kyc: SellerKycService) {}
 
+  @ApiOperation({ summary: 'Save business details' })
+  @ApiResult(KycProfileResource)
   @KycAccess()
   @Post('profile')
   @SuccessMessage('BUSINESS_DETAILS_SAVED')
@@ -91,6 +101,8 @@ export class SellerKycController {
     return ResponseBuilder.success(KycProfileResource.transform(seller));
   }
 
+  @ApiOperation({ summary: 'List GST registrations' })
+  @ApiResult(GstRegistrationResource, { list: true })
   @KycAccess()
   @Get('gst-registrations')
   @SuccessMessage('GST_DETAILS_LOADED')
@@ -99,6 +111,8 @@ export class SellerKycController {
     return ResponseBuilder.success(GstRegistrationResource.collection(rows));
   }
 
+  @ApiOperation({ summary: 'Add a GST registration' })
+  @ApiResult(GstRegistrationResource)
   @KycAccess()
   @Post('gst-registrations')
   async addGst(
@@ -115,6 +129,8 @@ export class SellerKycController {
     );
   }
 
+  @ApiOperation({ summary: 'Remove a GST registration' })
+  @ApiResult(IdResource)
   @KycAccess()
   @Delete('gst-registrations/:id')
   @SuccessMessage('GST_DETAILS_REMOVED')
@@ -130,6 +146,9 @@ export class SellerKycController {
   }
 
   /** multipart/form-data, field "file" — PDF / JPG / PNG / WEBP, max 5 MB. Returns the fileKey. */
+  @ApiOperation({ summary: 'Upload KYC evidence for a file key' })
+  @ApiFileUpload(true)
+  @ApiResult(StoredFileResource)
   @KycAccess()
   @Post('documents/upload')
   @SuccessMessage('FILE_UPLOADED')
@@ -147,6 +166,8 @@ export class SellerKycController {
   }
 
   /** The message names the document, e.g. "PAN card saved." */
+  @ApiOperation({ summary: 'Attach an uploaded document' })
+  @ApiResult(DocumentResource)
   @KycAccess()
   @Post('documents')
   async saveDocument(
@@ -161,6 +182,8 @@ export class SellerKycController {
   }
 
   /** Preview your own current document. :ref = document id, or a type such as PAN_CARD. */
+  @ApiOperation({ summary: 'Download a current KYC document' })
+  @ApiFileResponse(true)
   @KycAccess()
   @Get('documents/:ref/file')
   documentFile(
@@ -171,6 +194,8 @@ export class SellerKycController {
   }
 
   /** Withdraw a not-yet-verified document (history is kept). :ref = document id or type. */
+  @ApiOperation({ summary: 'Withdraw a document' })
+  @ApiResult(DocumentRefResource)
   @KycAccess()
   @Delete('documents/:ref')
   async removeDocument(
@@ -187,6 +212,8 @@ export class SellerKycController {
     );
   }
 
+  @ApiOperation({ summary: 'Submit bank details' })
+  @ApiResult(BankAccountResource)
   @KycAccess()
   @Post('account')
   async saveAccount(
@@ -203,6 +230,8 @@ export class SellerKycController {
     );
   }
 
+  @ApiOperation({ summary: 'Save a pickup warehouse' })
+  @ApiResult(WarehouseResource)
   @KycAccess()
   @Post('warehouse')
   async saveWarehouse(
@@ -216,6 +245,8 @@ export class SellerKycController {
     return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
+  @ApiOperation({ summary: 'List category options' })
+  @ApiResult(CategoryOptionResource, { list: true })
   @KycAccess()
   @Get('categories/options')
   @SuccessMessage('CATEGORY_OPTIONS_LOADED')
@@ -224,6 +255,8 @@ export class SellerKycController {
     return ResponseBuilder.success(CategoryOptionResource.collection(masters));
   }
 
+  @ApiOperation({ summary: 'Request categories' })
+  @ApiResult(SellerCategoryResource, { list: true })
   @KycAccess()
   @Post('categories')
   @SuccessMessage('CATEGORIES_SAVED')
@@ -235,6 +268,8 @@ export class SellerKycController {
     return ResponseBuilder.success(SellerCategoryResource.collection(rows));
   }
 
+  @ApiOperation({ summary: 'Get the current agreement' })
+  @ApiResult(AgreementVersionResource)
   @KycAccess()
   @Get('agreement')
   @SuccessMessage('AGREEMENT_LOADED')
@@ -244,6 +279,8 @@ export class SellerKycController {
     );
   }
 
+  @ApiOperation({ summary: 'Accept the agreement' })
+  @ApiResult(AgreementResource)
   @KycAccess()
   @Post('agreement')
   async acceptAgreement(
@@ -259,6 +296,8 @@ export class SellerKycController {
     return ResponseBuilder.success(AgreementResource.transform(data), message);
   }
 
+  @ApiOperation({ summary: 'Get document requirements' })
+  @ApiResult(KycRequirementsResource)
   @KycAccess()
   @Get('requirements')
   @SuccessMessage('REQUIREMENTS_LOADED')
@@ -270,6 +309,8 @@ export class SellerKycController {
     return ResponseBuilder.success(KycRequirementsResource.transform(result));
   }
 
+  @ApiOperation({ summary: 'Get the onboarding checklist' })
+  @ApiResult(KycStatusResource)
   @KycAccess()
   @Get('status')
   @SuccessMessage('KYC_STATUS_LOADED')
@@ -278,6 +319,8 @@ export class SellerKycController {
     return ResponseBuilder.success(KycStatusResource.transform(status));
   }
 
+  @ApiOperation({ summary: 'Submit KYC for review' })
+  @ApiResult(OnboardingStatusResource)
   @KycAccess()
   @Post('submit')
   @SuccessMessage('KYC_SUBMITTED')
@@ -286,6 +329,8 @@ export class SellerKycController {
     return ResponseBuilder.success(OnboardingStatusResource.transform(status));
   }
 
+  @ApiOperation({ summary: 'Look up a pincode' })
+  @ApiResult(PincodeResource)
   @Get('pincode/:pincode')
   @SuccessMessage('PINCODE_LOADED')
   async getPincodeInfo(@Param('pincode') pincode: string) {
@@ -295,12 +340,16 @@ export class SellerKycController {
 }
 
 /** Pickup / return locations after onboarding, and the same-day program request. */
+@ApiTags('Seller / Warehouse')
 @Controller('warehouses')
+@ApiBearerAuth('seller')
 @UseGuards(SellerJwtAuthGuard, PermissionsGuard)
 @RequirePermissions('warehouse.manage')
 export class SellerWarehouseController {
   constructor(private readonly kyc: SellerKycService) {}
 
+  @ApiOperation({ summary: 'List warehouses' })
+  @ApiResult(WarehouseResource, { list: true })
   @Get()
   @SuccessMessage('WAREHOUSES_LOADED')
   async list(@CurrentUser() user: AuthenticatedSellerUser) {
@@ -308,6 +357,8 @@ export class SellerWarehouseController {
     return ResponseBuilder.success(WarehouseResource.collection(rows));
   }
 
+  @ApiOperation({ summary: 'Add a warehouse' })
+  @ApiResult(WarehouseResource)
   @Post()
   async create(
     @CurrentUser() user: AuthenticatedSellerUser,
@@ -320,6 +371,8 @@ export class SellerWarehouseController {
     return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
+  @ApiOperation({ summary: 'Edit a warehouse' })
+  @ApiResult(WarehouseResource)
   @Patch(':id')
   async update(
     @CurrentUser() user: AuthenticatedSellerUser,
@@ -334,6 +387,8 @@ export class SellerWarehouseController {
     return ResponseBuilder.success(WarehouseResource.transform(data), message);
   }
 
+  @ApiOperation({ summary: 'Request same-day approval' })
+  @ApiResult(WarehouseResource)
   @Post(':id/same-day-request')
   @SuccessMessage('SAME_DAY_REQUESTED')
   async requestSameDay(

@@ -9,3 +9,10 @@ export class HealthResource extends BaseResource {
   @Expose()
   timestamp: Date;
 }
+
+/** GET /features. */
+export class FeaturesResource extends BaseResource {
+  /** Same-day (quick) delivery. false: show nothing about it; past orders keep their label. */
+  @Expose()
+  sameDayDelivery: boolean;
+}

@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   BusinessType,
   SellerAccountStatus,
@@ -49,6 +50,7 @@ export class SellerSummaryResource extends BaseResource {
   )
   onboardingStatus: number;
 
+  @ApiProperty({ enum: SellerOnboardingStatus })
   @Expose()
   @Transform(({ obj }) => obj.onboardingStatus)
   onboardingStatusKey: SellerOnboardingStatus;
@@ -107,6 +109,7 @@ export class CurrentSellerResource extends SellerSummaryResource {
   @Expose()
   phone: string;
 
+  @ApiProperty({ enum: SellerAccountStatus })
   @Expose()
   accountStatus: SellerAccountStatus;
 
@@ -114,6 +117,7 @@ export class CurrentSellerResource extends SellerSummaryResource {
   @Transform(({ obj }) => obj.riskLevel)
   riskStatus: string;
 
+  @ApiProperty({ enum: BusinessType, nullable: true })
   @Expose()
   businessType: BusinessType | null;
 

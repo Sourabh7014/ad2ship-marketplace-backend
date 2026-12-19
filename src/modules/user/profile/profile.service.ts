@@ -1,25 +1,24 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, StreamableFile } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
+import { UploadedFileLike } from '@/common/storage/file-type';
+import { ProfilePhotoStorageService } from '@/common/storage/profile-photo-storage.service';
 import { parseDateOfBirth } from '../user.mapper';
+import { findUserProfile } from '../user.query';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 /** Returns rows; the controller shapes them with ./profile.resource.ts. */
 @Injectable()
 export class UserProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly photos: ProfilePhotoStorageService,
+  ) {}
 
-  async getProfile(userId: string) {
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      include: {
-        _count: { select: { addresses: { where: { deletedAt: null } } } },
-      },
-    });
-    if (!user) throw new AppError('SESSION_INVALID');
-    return user;
+  getProfile(userId: string) {
+    return findUserProfile(this.prisma, userId);
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
@@ -57,8 +56,39 @@ export class UserProfileService {
   }
 
   /**
-   * Closes the account: hides it and its addresses and ends every login.
-   * Logging in again with the same number re-opens it.
+   * Saves a new photo in place of the current one, whose file is then deleted — unless both
+   * got the same name (same user, same millisecond): then the upload replaced it in place.
+   */
+  async updatePhoto(userId: string, file: UploadedFileLike | undefined) {
+    const { photoKey: oldKey } = await this.getProfile(userId);
+    const photoKey = await this.photos.save(userId, file);
+    try {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { photoKey },
+      });
+    } catch (err) {
+      await this.photos.remove(photoKey);
+      throw err;
+    }
+    if (oldKey && oldKey !== photoKey) await this.photos.remove(oldKey);
+    return this.getProfile(userId);
+  }
+
+  /** The user's own photo, streamed to them. */
+  async getPhoto(userId: string): Promise<StreamableFile> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { photoKey: true },
+    });
+    if (!user?.photoKey) throw new AppError('PHOTO_NOT_FOUND');
+    const { stream, mime } = await this.photos.open(user.photoKey);
+    return new StreamableFile(stream, { type: mime, disposition: 'inline' });
+  }
+
+  /**
+   * Closes the account: hides it, its addresses and its UPI IDs, deletes its saved cards,
+   * forgets the products it viewed and ends every login. Logging in again with the same number re-opens it.
    */
   async deleteAccount(userId: string, dto: DeleteAccountDto) {
     const now = new Date();
@@ -68,6 +98,12 @@ export class UserProfileService {
         data: { deletedAt: now },
       }),
       this.prisma.userAddress.updateMany({
+        where: { userId, deletedAt: null },
+        data: { deletedAt: now, isDefault: false },
+      }),
+      this.prisma.userSavedCard.deleteMany({ where: { userId } }),
+      this.prisma.productView.deleteMany({ where: { userId } }),
+      this.prisma.userUpiId.updateMany({
         where: { userId, deletedAt: null },
         data: { deletedAt: now, isDefault: false },
       }),

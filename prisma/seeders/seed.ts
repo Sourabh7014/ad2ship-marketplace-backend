@@ -15,6 +15,12 @@ import {
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import process from 'node:process';
+import { CAMPAIGN_PERMISSION, CHECKOUT_PERMISSIONS,SELLER_COUPON_PERMISSION } from './seed_checkout';
+import {
+  CONTENT_MANAGER_ROLE,
+  HOMEPAGE_PERMISSIONS,
+  seedHomeTabs,
+} from './seed_homepage';
 import { seedSizes } from './seed_sizes';
 
 const prisma = new PrismaClient();
@@ -36,6 +42,8 @@ interface RoleDef {
 }
 
 const ADMIN_PERMISSIONS: PermissionDef[] = [
+  ...HOMEPAGE_PERMISSIONS,
+  ...CHECKOUT_PERMISSIONS,
   { code: 'seller.kyc.read', description: 'View sellers and their KYC' },
   {
     code: 'seller.kyc.review',
@@ -46,23 +54,42 @@ const ADMIN_PERMISSIONS: PermissionDef[] = [
     description: 'Final approve / reject of a seller',
   },
   {
+    code: 'seller.manage',
+    description:
+      'Suspend / reactivate seller accounts and block / unblock listings',
+  },
+  {
     code: 'warehouse.same_day.manage',
     description: 'Approve same-day nodes and their pincodes',
   },
-  { code: 'catalog.qc', description: 'Approve / reject catalog products' },
+  {
+    // The code is older than the change: admins no longer approve products.
+    code: 'catalog.qc',
+    description:
+      'Decide brand access, new brand and new category requests; view products',
+  },
   {
     code: 'catalog.taxonomy.manage',
-    description: 'Manage categories, attributes and brands',
+    description: 'Manage categories, product details, size groups and brands',
   },
   {
     code: 'order.manage',
-    description: 'Operate orders, cancellations and returns',
+    description: 'Operate orders, cancellations, returns and raise refunds',
   },
   { code: 'refund.approve', description: 'Approve refunds' },
-  { code: 'payout.release', description: 'Release seller payouts' },
+  {
+    code: 'payout.release',
+    description: 'Create and release seller payouts, adjust seller accounts',
+  },
   {
     code: 'settings.manage',
     description: 'Commission, tax and platform settings',
+  },
+  { code: 'customer.read', description: 'View customers' },
+  { code: 'customer.manage', description: 'Block / unblock customers' },
+  {
+    code: 'admin.manage',
+    description: 'Manage admins and roles, view the admin activity log',
   },
 ];
 
@@ -84,6 +111,8 @@ const SELLER_PERMISSIONS: PermissionDef[] = [
     code: 'store.settings.manage',
     description: 'Change store notification settings',
   },
+  CAMPAIGN_PERMISSION,
+  SELLER_COUPON_PERMISSION,
 ];
 
 const ADMIN_ROLES: RoleDef[] = [
@@ -108,8 +137,11 @@ const ADMIN_ROLES: RoleDef[] = [
     name: 'Operations Manager',
     permissions: [
       'seller.kyc.read',
+      'seller.manage',
       'warehouse.same_day.manage',
       'order.manage',
+      'customer.read',
+      'customer.manage',
     ],
   },
   {
@@ -117,6 +149,13 @@ const ADMIN_ROLES: RoleDef[] = [
     name: 'Catalog QC',
     permissions: ['catalog.qc', 'catalog.taxonomy.manage'],
   },
+  // Maker–checker for money: operations raise refunds (order.manage), finance approves them.
+  {
+    code: 'FINANCE_MANAGER',
+    name: 'Finance Manager',
+    permissions: ['seller.kyc.read', 'refund.approve', 'payout.release'],
+  },
+  CONTENT_MANAGER_ROLE,
 ];
 
 const SELLER_ROLES: RoleDef[] = [
@@ -950,6 +989,8 @@ async function main() {
   console.log(
     `  · taxonomy: ${await prisma.category.count()} categories, ${await prisma.categoryAttribute.count()} attributes`,
   );
+
+  await seedHomeTabs(prisma);
 
   const sizes = await seedSizes(prisma);
   console.log(

@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { AddressLabel } from '@prisma/client';
 import { Expose, Transform } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
@@ -40,6 +41,7 @@ export class AddressResource extends BaseResource {
   @Expose()
   country: string;
 
+  @ApiProperty({ enum: AddressLabel })
   @Expose()
   @Transform(({ obj }) => obj.label)
   addressType: AddressLabel;

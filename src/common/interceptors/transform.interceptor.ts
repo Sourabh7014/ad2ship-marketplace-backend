@@ -6,10 +6,12 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { ServerResponse } from 'node:http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { SUCCESS, StaticSuccessKey } from '@/common/messages/catalog';
 import { SUCCESS_MESSAGE_KEY } from '@/common/messages/app-error';
+import { prepareFileReply } from './file-reply';
 
 type Payload = Record<string, unknown>;
 
@@ -36,7 +38,11 @@ export class TransformInterceptor implements NestInterceptor {
     return next.handle().pipe(
       map((res: unknown) => {
         // Files (e.g. KYC documents) are streamed as-is.
-        if (res instanceof StreamableFile) return res;
+        if (res instanceof StreamableFile)
+          return prepareFileReply(
+            res,
+            context.switchToHttp().getResponse<ServerResponse>(),
+          );
 
         const statusCode: number =
           context.switchToHttp().getResponse<{ statusCode?: number }>()

@@ -1,6 +1,14 @@
 import { Module } from '@nestjs/common';
 import { SellerAuthModule } from './auth/auth.module';
+import { SellerCouponsModule } from './coupons/coupons.module';
+import { SellerCampaignsModule } from './campaigns/campaigns.module';
+import { SellerCatalogAccessModule } from './catalog-access/catalog-access.module';
+import { SellerInventoryModule } from './inventory/inventory.module';
 import { SellerKycModule } from './kyc/kyc.module';
+import { SellerListingsModule } from './listings/listings.module';
+import { SellerOrdersModule } from './orders/orders.module';
+import { SellerSettlementsModule } from './settlements/settlements.module';
+import { SellerProductsModule } from './products/products.module';
 import { SellerStoreModule } from './store/store.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
 
@@ -14,6 +22,14 @@ export const SELLER_MODULES = [
   SellerKycModule,
   SellerStoreModule,
   TaxonomyModule,
+  SellerCatalogAccessModule,
+  SellerProductsModule,
+  SellerListingsModule,
+  SellerInventoryModule,
+  SellerOrdersModule,
+  SellerSettlementsModule,
+  SellerCampaignsModule,
+  SellerCouponsModule,
 ];
 
 @Module({

@@ -13,10 +13,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { NoFilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { AppError, SuccessMessage } from '@/common/messages/app-error';
 import { IdResource } from '@/common/resources/id.resource';
+import { ApiForm, ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { UserJwtAuthGuard } from '../auth/guards/user-jwt-auth.guard';
@@ -40,11 +42,15 @@ function refId(dto: AddressRefDto): string {
  * User delivery addresses. The POST …/delete, …/remove, …/default and …/set-default
  * aliases are kept for existing app builds; new code should use DELETE /:id and PATCH /:id/default.
  */
+@ApiTags('User / Addresses')
+@ApiBearerAuth('user')
 @UseGuards(UserJwtAuthGuard)
 @Controller('addresses')
 export class UserAddressController {
   constructor(private readonly addresses: UserAddressService) {}
 
+  @ApiOperation({ summary: 'List saved addresses' })
+  @ApiResult(AddressResource, { list: true })
   @Get()
   @SuccessMessage('ADDRESSES_LOADED')
   async list(@CurrentUser() user: AuthenticatedUser) {
@@ -52,6 +58,8 @@ export class UserAddressController {
     return ResponseBuilder.success(AddressResource.collection(rows));
   }
 
+  @ApiOperation({ summary: 'Get a saved address' })
+  @ApiResult(AddressResource)
   @Get(':id')
   @SuccessMessage('ADDRESS_LOADED')
   async get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
@@ -59,6 +67,9 @@ export class UserAddressController {
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Save an address' })
+  @ApiForm()
+  @ApiResult(AddressResource)
   @Post()
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('ADDRESS_ADDED')
@@ -70,6 +81,9 @@ export class UserAddressController {
     return ResponseBuilder.success(AddressResource.transform(row));
   }
 
+  @ApiOperation({ summary: 'Update an address' })
+  @ApiForm()
+  @ApiResult(AddressResource)
   @Patch(':id')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('ADDRESS_UPDATED')
@@ -81,6 +95,9 @@ export class UserAddressController {
     return this.saveAddress(user, parseId(id), dto);
   }
 
+  @ApiOperation({ summary: 'Update an address via PUT' })
+  @ApiForm()
+  @ApiResult(AddressResource)
   @Put(':id')
   @UseInterceptors(NoFilesInterceptor())
   @SuccessMessage('ADDRESS_UPDATED')
@@ -92,12 +109,16 @@ export class UserAddressController {
     return this.saveAddress(user, parseId(id), dto);
   }
 
+  @ApiOperation({ summary: 'Remove an address' })
+  @ApiResult(IdResource)
   @Delete(':id')
   @SuccessMessage('ADDRESS_DELETED')
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.removeAddress(user, parseId(id));
   }
 
+  @ApiOperation({ summary: 'Remove an address by path ID' })
+  @ApiResult(IdResource)
   @Post(':id/delete')
   @HttpCode(HttpStatus.OK)
   @SuccessMessage('ADDRESS_DELETED')
@@ -108,6 +129,9 @@ export class UserAddressController {
     return this.removeAddress(user, parseId(id));
   }
 
+  @ApiOperation({ summary: 'Remove an address by body ID' })
+  @ApiForm()
+  @ApiResult(IdResource)
   @Post(['delete', 'remove'])
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)
@@ -119,12 +143,17 @@ export class UserAddressController {
     return this.removeAddress(user, refId(dto));
   }
 
+  @ApiOperation({ summary: 'Set the default address' })
+  @ApiResult(AddressResource)
   @Patch(':id/default')
   @SuccessMessage('DEFAULT_ADDRESS_SET')
   setDefault(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.makeDefault(user, parseId(id));
   }
 
+  @ApiOperation({ summary: 'Set the default address by body ID' })
+  @ApiForm()
+  @ApiResult(AddressResource)
   @Post(['default', 'set-default'])
   @UseInterceptors(NoFilesInterceptor())
   @HttpCode(HttpStatus.OK)

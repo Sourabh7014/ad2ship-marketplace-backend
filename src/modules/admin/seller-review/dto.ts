@@ -1,12 +1,14 @@
 import {
   DeliveryType,
   SameDayStatus,
+  SellerAccountStatus,
   SellerOnboardingStatus,
 } from '@prisma/client';
 import {
   BooleanField,
   ChoiceField,
   CodeField,
+  DecimalField,
   EnumField,
   IntField,
   PincodeListField,
@@ -18,9 +20,22 @@ export class ListSellersQueryDto {
   @EnumField(SellerOnboardingStatus, 'Onboarding status', { optional: true })
   onboardingStatus?: SellerOnboardingStatus;
 
+  /** ACTIVE, SUSPENDED or BLOCKED. */
+  @EnumField(SellerAccountStatus, 'Account status', { optional: true })
+  accountStatus?: SellerAccountStatus;
+
   @TextField('Search text', 100, { optional: true })
   q?: string;
 
+  @IntField('Page', { optional: true, min: 1 })
+  page?: number;
+
+  @IntField('Page size', { optional: true, min: 1, max: 100 })
+  limit?: number;
+}
+
+/** ?page &limit (10 when not given) */
+export class SellerEventsQueryDto {
   @IntField('Page', { optional: true, min: 1 })
   page?: number;
 
@@ -104,6 +119,13 @@ export class ServiceAreasDto {
 
   @BooleanField('Cash on delivery', { optional: true })
   codAllowed?: boolean;
+
+  /**
+   * What a shipment costs Ad2Ship here, in rupees. Never shown to shoppers: checkout uses it to
+   * choose between warehouses that deliver equally fast. Left out = not known.
+   */
+  @DecimalField('Shipment cost', { optional: true, min: 0, max: 100000 })
+  fulfillmentCost?: number;
 
   @PincodeListField(5000)
   pincodes!: string[];

@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   BusinessType,
   DeliveryType,
@@ -21,6 +22,7 @@ import {
   BankAccountResource,
   DocumentResource,
   GstRegistrationResource,
+  MissingDocumentSchema,
   RegisteredAddressResource,
   SellerCategoryResource,
   WarehouseResource,
@@ -33,6 +35,7 @@ import {
 
 /** `{ onboardingStatus, onboardingStatusLabel, onboardingStatusCode }` from `{ onboardingStatus }`. */
 export class AdminOnboardingStatusResource extends BaseResource {
+  @ApiProperty({ enum: SellerOnboardingStatus })
   @Expose()
   onboardingStatus: SellerOnboardingStatus;
 
@@ -68,6 +71,7 @@ export class AdminSellerListItemResource extends AdminOnboardingStatusResource {
   @Expose()
   phone: string;
 
+  @ApiProperty({ enum: BusinessType, nullable: true })
   @Expose()
   businessType: BusinessType | null;
 
@@ -82,6 +86,7 @@ export class AdminSellerListItemResource extends AdminOnboardingStatusResource {
   @Expose()
   pan: string | null;
 
+  @ApiProperty({ enum: SellerAccountStatus })
   @Expose()
   accountStatus: SellerAccountStatus;
 
@@ -100,6 +105,7 @@ export class AdminSellerResource extends AdminSellerListItemResource {
   @Expose()
   slug: string;
 
+  @ApiProperty({ enum: GstRegistrationType, nullable: true })
   @Expose()
   gstType: GstRegistrationType | null;
 
@@ -154,6 +160,7 @@ export class AdminOnboardingEventResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: OnboardingEventType })
   @Expose()
   eventType: OnboardingEventType;
 
@@ -163,9 +170,11 @@ export class AdminOnboardingEventResource extends BaseResource {
   )
   eventLabel: string;
 
+  @ApiProperty({ enum: SellerOnboardingStatus, nullable: true })
   @Expose()
   fromStatus: SellerOnboardingStatus | null;
 
+  @ApiProperty({ enum: SellerOnboardingStatus, nullable: true })
   @Expose()
   toStatus: SellerOnboardingStatus | null;
 
@@ -202,12 +211,14 @@ export class AdminSellerDetailResource extends BaseResource {
   @Type(() => SellerOwnerResource)
   owner: SellerOwnerResource | null;
 
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'boolean' } })
   @Expose()
   checklist: Record<string, boolean>;
 
   @Expose()
   steps: { key: string; label: string; done: boolean }[];
 
+  @ApiProperty({ type: [MissingDocumentSchema] })
   @Expose()
   missingDocuments: unknown[];
 
@@ -238,9 +249,14 @@ export class AdminSellerDetailResource extends BaseResource {
   @Type(() => AgreementResource)
   agreements: AgreementResource[];
 
+  /** The newest 10; GET sellers/:id/events pages through all of them. */
   @Expose()
   @Type(() => AdminOnboardingEventResource)
   events: AdminOnboardingEventResource[];
+
+  /** All events of the seller, not only the ones in `events`. */
+  @Expose()
+  eventCount: number;
 }
 
 /** Full account number for manual verification (every reveal is audit-logged). */
@@ -274,6 +290,7 @@ export class WarehouseSellerResource extends BaseResource {
   @Expose()
   displayName: string;
 
+  @ApiProperty({ enum: SellerOnboardingStatus })
   @Expose()
   onboardingStatus: SellerOnboardingStatus;
 
@@ -300,6 +317,7 @@ export class ServiceAreaResource extends BaseResource {
   @Expose()
   pincode: string;
 
+  @ApiProperty({ enum: DeliveryType })
   @Expose()
   deliveryType: DeliveryType;
 
@@ -316,6 +334,10 @@ export class ServiceAreaResource extends BaseResource {
   @Expose()
   codAllowed: boolean;
 
+  /** Rupees; null when it was not given. */
+  @Expose()
+  fulfillmentCost: number | null;
+
   @Expose()
   isActive: boolean;
 }
@@ -325,6 +347,7 @@ export class ServiceAreaSummaryResource extends BaseResource {
   @Expose()
   warehouseId: string;
 
+  @ApiProperty({ enum: DeliveryType })
   @Expose()
   deliveryType: DeliveryType;
 

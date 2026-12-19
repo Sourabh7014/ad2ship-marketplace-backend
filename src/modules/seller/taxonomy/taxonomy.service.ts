@@ -123,6 +123,62 @@ export class TaxonomyService {
   }
 
   /**
+   * The product form of a category: its own attributes plus those of its ancestors
+   * (an attribute on "Footwear › Shoes" applies to every shoe type). When a code is defined at
+   * several levels, the most specific one wins. Ordered parent first, then by sort order.
+   */
+  async getCategoryAttributes(categoryId: string) {
+    const chain = await this.ancestorChain(categoryId);
+    const rows = await this.prisma.categoryAttribute.findMany({
+      where: { categoryId: { in: chain.map((c) => c.id) } },
+      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+    });
+    const depth = new Map(chain.map((c, i) => [c.id, i]));
+    rows.sort((a, b) => depth.get(a.categoryId)! - depth.get(b.categoryId)!);
+    const byCode = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) byCode.set(row.code, row); // deeper rows come later and override
+    return [...byCode.values()];
+  }
+
+  /**
+   * Every size a product of this category (and gender) may have, in display order, without
+   * repeats: the default size group first. Used to check variant sizes and size-chart rows.
+   */
+  async getCategorySizeOptions(categoryId: string, gender?: Gender) {
+    const mappings = await this.getCategorySizes(categoryId, gender);
+    const seen = new Set<string>();
+    const sizes: { name: string; code: string; sortOrder: number }[] = [];
+    for (const m of mappings) {
+      for (const s of m.sizeGroup.sizes) {
+        if (seen.has(s.name)) continue;
+        seen.add(s.name);
+        sizes.push({ name: s.name, code: s.code, sortOrder: sizes.length });
+      }
+    }
+    return sizes;
+  }
+
+  /** The category and its active ancestors, root first. */
+  private async ancestorChain(categoryId: string) {
+    const chain: { id: string; parentId: string | null }[] = [];
+    let current = await this.prisma.category.findFirst({
+      where: { id: categoryId, isActive: true },
+      select: { id: true, parentId: true },
+    });
+    if (!current) throw new AppError('CATEGORY_NOT_FOUND');
+    for (let depth = 0; current && depth < 5; depth++) {
+      chain.unshift(current);
+      current = current.parentId
+        ? await this.prisma.category.findFirst({
+            where: { id: current.parentId, isActive: true },
+            select: { id: true, parentId: true },
+          })
+        : null;
+    }
+    return chain;
+  }
+
+  /**
    * Size groups for a category. If the category has none of its own, the nearest ancestor's
    * are used (so a new article type inherits from its sub-category).
    */

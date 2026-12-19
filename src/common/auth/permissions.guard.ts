@@ -1,17 +1,24 @@
 import {
+  applyDecorators,
   CanActivate,
   ExecutionContext,
   Injectable,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ApiForbiddenResponse } from '@nestjs/swagger';
 import { AppError } from '@/common/messages/app-error';
 
 const PERMISSIONS_KEY = 'required_permissions';
 
 /** Route needs ALL of these permission codes (seed: admin_permissions / seller_permissions). */
 export const RequirePermissions = (...permissions: string[]) =>
-  SetMetadata(PERMISSIONS_KEY, permissions);
+  applyDecorators(
+    SetMetadata(PERMISSIONS_KEY, permissions),
+    ApiForbiddenResponse({
+      description: 'Required permissions: ' + permissions.join(', '),
+    }),
+  );
 
 /**
  * Runs after a JWT guard: the JWT strategies put `permissions: string[]` on request.user.

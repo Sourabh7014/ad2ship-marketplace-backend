@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   ApprovalStatus,
   BankAccountType,
@@ -30,7 +31,10 @@ import {
   VERIFICATION_STATUS_LABEL,
 } from '@/common/messages/labels';
 import { stateName as stateNameOf } from '@/common/utils/india';
-import { SELLER_EDITABLE_STATUSES } from './onboarding-snapshot';
+import {
+  type MissingDocument,
+  SELLER_EDITABLE_STATUSES,
+} from './onboarding-snapshot';
 
 /**
  * Seller onboarding responses. The building blocks (GST, documents, bank account,
@@ -44,6 +48,7 @@ export class GstRegistrationResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: GstRegistrationType })
   @Expose()
   type: GstRegistrationType;
 
@@ -70,6 +75,7 @@ export class GstRegistrationResource extends BaseResource {
   @Expose()
   tradeName: string | null;
 
+  @ApiProperty({ enum: VerificationStatus })
   @Expose()
   verificationStatus: VerificationStatus;
 
@@ -91,6 +97,7 @@ export class DocumentResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: DocumentType })
   @Expose()
   documentType: DocumentType;
 
@@ -122,6 +129,7 @@ export class DocumentResource extends BaseResource {
   @Expose()
   isCurrent: boolean;
 
+  @ApiProperty({ enum: VerificationStatus })
   @Expose()
   verificationStatus: VerificationStatus;
 
@@ -150,6 +158,7 @@ export class DocumentRefResource extends BaseResource {
   @Expose()
   id: string;
 
+  @ApiProperty({ enum: DocumentType })
   @Expose()
   documentType: DocumentType;
 }
@@ -181,6 +190,7 @@ export class BankAccountResource extends BaseResource {
   @Transform(({ obj }) => `XXXXXX${obj.accountNumberLast4}`)
   accountNumberMasked: string;
 
+  @ApiProperty({ enum: BankAccountType })
   @Expose()
   accountType: BankAccountType;
 
@@ -193,6 +203,7 @@ export class BankAccountResource extends BaseResource {
   @Expose()
   ifscCode: string;
 
+  @ApiProperty({ enum: VerificationStatus })
   @Expose()
   verificationStatus: VerificationStatus;
 
@@ -230,6 +241,7 @@ export class BankAccountResource extends BaseResource {
 
 /** The same-day program fields of a warehouse row, grouped. */
 export class WarehouseSameDayResource extends BaseResource {
+  @ApiProperty({ enum: SameDayStatus })
   @Expose()
   @Transform(({ obj }) => obj.sameDayStatus)
   status: SameDayStatus;
@@ -268,6 +280,7 @@ export class WarehouseResource extends BaseResource {
   @Transform(({ obj }) => obj.name)
   warehouseName: string;
 
+  @ApiProperty({ enum: NodeType })
   @Expose()
   type: NodeType;
 
@@ -275,6 +288,7 @@ export class WarehouseResource extends BaseResource {
   @Transform(({ obj }) => NODE_TYPE_LABEL[obj.type as NodeType])
   typeLabel: string;
 
+  @ApiProperty({ enum: NodeStatus })
   @Expose()
   status: NodeStatus;
 
@@ -368,6 +382,7 @@ export class SellerCategoryResource extends BaseResource {
   @Transform(({ obj }) => obj.category.level)
   level: string;
 
+  @ApiProperty({ enum: ApprovalStatus })
   @Expose()
   approvalStatus: ApprovalStatus;
 
@@ -424,6 +439,7 @@ export class OnboardingStatusResource extends BaseResource {
   )
   onboardingStatus: number;
 
+  @ApiProperty({ enum: SellerOnboardingStatus })
   @Expose()
   @Transform(({ obj }) => obj.onboardingStatus)
   onboardingStatusKey: SellerOnboardingStatus;
@@ -453,6 +469,7 @@ export class KycProfileResource extends OnboardingStatusResource {
   @Expose()
   phone: string;
 
+  @ApiProperty({ enum: BusinessType, nullable: true })
   @Expose()
   businessType: BusinessType | null;
 
@@ -498,6 +515,7 @@ export class AgreementVersionResource extends BaseResource {
 
 /** One row of the kyc_document_requirements matrix. */
 export class DocumentRequirementResource extends BaseResource {
+  @ApiProperty({ enum: DocumentType })
   @Expose()
   documentType: DocumentType;
 
@@ -517,6 +535,7 @@ export class DocumentRequirementResource extends BaseResource {
 
 /** GET kyc/requirements — `{ businessType, gstType, documents, note? }`. */
 export class KycRequirementsResource extends BaseResource {
+  @ApiProperty({ enum: BusinessType, nullable: true })
   @Expose()
   businessType: BusinessType | null;
 
@@ -528,6 +547,7 @@ export class KycRequirementsResource extends BaseResource {
   )
   businessTypeLabel: string | null;
 
+  @ApiProperty({ enum: GstRegistrationType, nullable: true })
   @Expose()
   gstType: GstRegistrationType | null;
 
@@ -560,6 +580,7 @@ export class KycStatusProfileResource extends BaseResource {
   @Expose()
   phone: string;
 
+  @ApiProperty({ enum: BusinessType, nullable: true })
   @Expose()
   businessType: BusinessType | null;
 
@@ -607,13 +628,16 @@ export class SellerOnboardingEventResource extends BaseResource {
   @Expose()
   eventType: string;
 
+  @ApiProperty({ enum: SellerOnboardingStatus, nullable: true })
   @Expose()
   fromStatus: SellerOnboardingStatus | null;
 
+  @ApiProperty({ enum: SellerOnboardingStatus, nullable: true })
   @Expose()
   toStatus: SellerOnboardingStatus | null;
 
   /** Old name for toStatus, kept for the seller panel. */
+  @ApiProperty({ enum: SellerOnboardingStatus, nullable: true })
   @Expose()
   @Transform(({ obj }) => obj.toStatus)
   newStatus: SellerOnboardingStatus | null;
@@ -651,6 +675,18 @@ export class LegacyWarehouseAddressResource extends BaseResource {
   pincode: string;
 }
 
+export class MissingDocumentSchema implements MissingDocument {
+  @ApiProperty({ enum: DocumentType })
+  documentType: DocumentType;
+  label: string;
+  stateCode: string | null;
+  gstRegistrationId: string | null;
+  @ApiProperty({ enum: ['MISSING', 'REJECTED'] })
+  reason: 'MISSING' | 'REJECTED';
+  rejectionReason: string | null;
+  message: string;
+}
+
 /**
  * GET kyc/status. Source: the onboarding snapshot's seller (with its relations) spread at
  * the top, plus the computed checklist, `requiredAgreementVersion` and `recentEvents`.
@@ -676,6 +712,7 @@ export class KycStatusResource extends OnboardingStatusResource {
   )
   status: number;
 
+  @ApiProperty({ enum: SellerAccountStatus })
   @Expose()
   accountStatus: SellerAccountStatus;
 
@@ -689,6 +726,7 @@ export class KycStatusResource extends OnboardingStatusResource {
   @Transform(({ obj }) => KycStatusProfileResource.transform(obj))
   profile: KycStatusProfileResource;
 
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'boolean' } })
   @Expose()
   checklist: Record<string, boolean>;
 
@@ -698,6 +736,7 @@ export class KycStatusResource extends OnboardingStatusResource {
   @Expose()
   requirementsConfigured: boolean;
 
+  @ApiProperty({ type: [MissingDocumentSchema] })
   @Expose()
   missingDocuments: unknown[];
 

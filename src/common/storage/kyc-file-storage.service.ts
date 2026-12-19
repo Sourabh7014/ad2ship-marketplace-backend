@@ -1,18 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { createReadStream, ReadStream } from 'node:fs';
-import { mkdir, open, stat, writeFile } from 'node:fs/promises';
-import * as path from 'node:path';
+import { Readable } from 'node:stream';
 import { AppError } from '@/common/messages/app-error';
+import { SniffedFileType, UploadedFileLike, sniffFileType } from './file-type';
+import { R2StorageService } from './r2-storage.service';
 
-/** What multer hands us (memory storage). Kept local so we do not depend on @types/multer. */
-export interface UploadedFileLike {
-  buffer: Buffer;
-  size: number;
-  originalname?: string;
-  mimetype?: string;
-}
+export type { UploadedFileLike } from './file-type';
 
 export interface StoredFileInfo {
   fileKey: string;
@@ -20,50 +13,32 @@ export interface StoredFileInfo {
   fileSizeBytes: number;
 }
 
-const MAX_KYC_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_KYC_FILE_BYTES = 5 * 1024 * 1024;
 
-/** Detect the real file type from its first bytes — never trust the client's mimetype. */
-function sniffFileType(head: Buffer): { ext: string; mime: string } | null {
-  if (head.length >= 5 && head.subarray(0, 5).toString('latin1') === '%PDF-')
-    return { ext: 'pdf', mime: 'application/pdf' };
-  if (
-    head.length >= 3 &&
-    head[0] === 0xff &&
-    head[1] === 0xd8 &&
-    head[2] === 0xff
-  )
-    return { ext: 'jpg', mime: 'image/jpeg' };
-  if (
-    head.length >= 8 &&
-    head
-      .subarray(0, 8)
-      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  ) {
-    return { ext: 'png', mime: 'image/png' };
-  }
-  if (
-    head.length >= 12 &&
-    head.subarray(0, 4).toString('latin1') === 'RIFF' &&
-    head.subarray(8, 12).toString('latin1') === 'WEBP'
-  ) {
-    return { ext: 'webp', mime: 'image/webp' };
-  }
-  return null;
+const KYC_MIME: Partial<Record<string, string>> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+} satisfies Record<SniffedFileType['ext'], string>;
+
+/** The folder of a seller's KYC and brand-proof files in the bucket. */
+export function kycFolder(sellerId: string): string {
+  return `sellers/${sellerId}/kyc/`;
 }
 
 /**
- * Private storage for KYC documents (local disk under UPLOAD_DIR; swap for S3 later).
- * Keys look like "sellers/<sellerId>/kyc/<uuid>.<ext>" and are never served publicly —
- * only the admin review API streams them, after a permission check.
+ * KYC and brand-proof documents, in the private Cloudflare R2 bucket (R2StorageService).
+ * Keys look like "sellers/<sellerId>/kyc/<uuid>.<ext>": the same keys the old local-disk storage
+ * used, so rows saved before the move still name the right object once its file is copied
+ * (scripts/migrate-kyc-files-to-r2.ts). Nothing is served publicly: the seller's own preview and
+ * the admin review APIs stream a file after a permission check.
  */
 @Injectable()
 export class KycFileStorageService {
-  private readonly root: string;
+  constructor(private readonly r2: R2StorageService) {}
 
-  constructor(config: ConfigService) {
-    this.root = path.resolve(config.get<string>('UPLOAD_DIR') || 'uploads');
-  }
-
+  /** PDF, JPG, PNG or WEBP (checked from the file's bytes), up to 5 MB. */
   async saveKycDocument(
     sellerId: string,
     file: UploadedFileLike | undefined,
@@ -75,58 +50,39 @@ export class KycFileStorageService {
     const type = sniffFileType(file.buffer.subarray(0, 16));
     if (!type) throw new AppError('FILE_TYPE_NOT_ALLOWED', { field: 'file' });
 
-    const fileKey = `sellers/${sellerId}/kyc/${randomUUID()}.${type.ext}`;
-    const absolute = this.resolve(fileKey);
-    await mkdir(path.dirname(absolute), { recursive: true });
-    await writeFile(absolute, file.buffer, { flag: 'wx' });
+    const fileKey = `${kycFolder(sellerId)}${randomUUID()}.${type.ext}`;
+    await this.r2.put(fileKey, file.buffer, type.mime);
     return { fileKey, fileMime: type.mime, fileSizeBytes: file.size };
   }
 
   /**
-   * A seller may only attach files uploaded into its own KYC folder.
-   * Returns the real type + size read from disk (client-sent values are ignored).
+   * A seller may only attach files uploaded into its own KYC folder. Only saveKycDocument writes
+   * there, after checking the file's bytes, so the type comes from the key's extension and the
+   * size from the bucket; client-sent values are ignored.
    */
   async inspectOwnedKycFile(
     sellerId: string,
     fileKey: string,
   ): Promise<StoredFileInfo> {
-    const prefix = `sellers/${sellerId}/kyc/`;
     if (
-      !fileKey.startsWith(prefix) ||
+      !fileKey.startsWith(kycFolder(sellerId)) ||
       !/^[A-Za-z0-9/_.-]+$/.test(fileKey) ||
       fileKey.includes('..')
     ) {
       throw new AppError('FILE_NOT_FOUND', { field: 'fileKey' });
     }
-    const absolute = this.resolve(fileKey);
-    const info = await stat(absolute).catch(() => null);
-    if (!info?.isFile())
-      throw new AppError('FILE_NOT_FOUND', { field: 'fileKey' });
+    const object = await this.r2.head(fileKey);
+    if (!object) throw new AppError('FILE_NOT_FOUND', { field: 'fileKey' });
 
-    const handle = await open(absolute, 'r');
-    try {
-      const head = Buffer.alloc(16);
-      await handle.read(head, 0, 16, 0);
-      const type = sniffFileType(head);
-      if (!type)
-        throw new AppError('FILE_TYPE_NOT_ALLOWED', { field: 'fileKey' });
-      return { fileKey, fileMime: type.mime, fileSizeBytes: info.size };
-    } finally {
-      await handle.close();
-    }
+    const mime = KYC_MIME[fileKey.split('.').pop() ?? ''];
+    if (!mime || (object.contentType && object.contentType !== mime))
+      throw new AppError('FILE_TYPE_NOT_ALLOWED', { field: 'fileKey' });
+    return { fileKey, fileMime: mime, fileSizeBytes: object.size ?? 0 };
   }
 
-  async openForRead(fileKey: string): Promise<ReadStream> {
-    const absolute = this.resolve(fileKey);
-    const info = await stat(absolute).catch(() => null);
-    if (!info?.isFile()) throw new AppError('DOCUMENT_NOT_FOUND');
-    return createReadStream(absolute);
-  }
-
-  private resolve(fileKey: string): string {
-    const absolute = path.resolve(this.root, fileKey);
-    if (!absolute.startsWith(this.root + path.sep))
-      throw new AppError('FILE_NOT_FOUND', { field: 'fileKey' });
-    return absolute;
+  async openForRead(fileKey: string): Promise<Readable> {
+    const object = await this.r2.get(fileKey);
+    if (!object) throw new AppError('DOCUMENT_NOT_FOUND');
+    return object.stream;
   }
 }

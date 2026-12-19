@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CatalogProduct,
   CatalogStatus,
   ListingStatus,
   Prisma,
@@ -12,7 +13,7 @@ import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
 import { LISTING_STATUS_LABEL } from '@/common/messages/labels';
 import { paginate } from '@/common/utils/paginate';
-import { MessageResult } from '@/common/utils/response-builder';
+import { MessageResult, PaginationMeta } from '@/common/utils/response-builder';
 import { CatalogAccessService } from '../catalog-access/catalog-access.service';
 import { isValidPrice, retiredSku } from '../products/catalog-rules';
 import { SellerActor } from '../seller-access';
@@ -50,6 +51,81 @@ export type ListingRow = Prisma.SellerListingGetPayload<{
   include: typeof listingInclude;
 }>;
 
+/** Answers of the seller and brand / category checks, shared by the listings of one bulk run. */
+export interface GoLiveChecks {
+  seller?: Promise<AppError | null>;
+  access: Map<string, Promise<AppError | null>>;
+}
+
+export const newGoLiveChecks = (): GoLiveChecks => ({ access: new Map() });
+
+/** The AppError a check throws, as a value (other errors still throw). */
+export async function caught(
+  check: Promise<unknown>,
+): Promise<AppError | null> {
+  try {
+    await check;
+    return null;
+  } catch (error) {
+    if (error instanceof AppError) return error;
+    throw error;
+  }
+}
+
+/** A product with the listings (sizes) of it that match a filter. */
+export interface ListedProduct {
+  id: string;
+  listings: ListingRow[];
+}
+
+/**
+ * Listings grouped by product. A listing is one size, so there are more listings than products:
+ * pages and `meta.total_items` count products here, `listingCount` the listings. Newest product
+ * first; with a filter, a product shows only the sizes that match it.
+ */
+export async function pageListingsByProduct(
+  prisma: Pick<PrismaService, 'catalogProduct' | 'sellerListing'>,
+  where: Prisma.SellerListingWhereInput,
+  pagination: { page?: number; limit?: number },
+): Promise<{
+  data: ListedProduct[];
+  meta: PaginationMeta;
+  listingCount: number;
+}> {
+  const [products, listingCount] = await Promise.all([
+    paginate<{ id: string }>(
+      prisma.catalogProduct,
+      {
+        where: { variants: { some: { listings: { some: where } } } },
+        select: { id: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      },
+      { page: pagination.page, per_page: pagination.limit ?? 20 },
+    ),
+    prisma.sellerListing.count({ where }),
+  ]);
+  const ids = products.data.map((p) => p.id);
+  const rows: ListingRow[] = ids.length
+    ? await prisma.sellerListing.findMany({
+        where: {
+          AND: [where, { productVariant: { catalogProductId: { in: ids } } }],
+        },
+        include: listingInclude,
+        orderBy: [{ productVariant: { sizeSortOrder: 'asc' } }, { id: 'asc' }],
+      })
+    : [];
+  return {
+    data: ids.flatMap((id) => {
+      const listings = rows.filter(
+        (r) => r.productVariant.catalogProductId === id,
+      );
+      return listings.length ? [{ id, listings }] : [];
+    }),
+    meta: products.meta,
+    listingCount,
+  };
+}
+
 /**
  * A seller's offers (price per size). The price rule 0 < selling price ≤ MRP is only a comment in
  * the schema, so it is enforced here. A listing goes live only when the seller is approved, the
@@ -65,6 +141,32 @@ export class ListingsService {
   ) {}
 
   list(sellerId: string, query: ListingListQueryDto) {
+    return paginate<ListingRow>(
+      this.prisma.sellerListing,
+      {
+        where: this.listWhere(sellerId, query),
+        include: listingInclude,
+        orderBy: [{ updatedAt: 'desc' }],
+      },
+      { page: query.page, per_page: query.limit ?? 20 },
+    );
+  }
+
+  /**
+   * The same listings and filters, grouped by product (GET listings/by-product): pages and
+   * `meta.total_items` count products, `listingCount` the listings (sizes).
+   */
+  listByProduct(sellerId: string, query: ListingListQueryDto) {
+    return pageListingsByProduct(this.prisma, this.listWhere(sellerId, query), {
+      page: query.page,
+      limit: query.limit,
+    });
+  }
+
+  private listWhere(
+    sellerId: string,
+    query: ListingListQueryDto,
+  ): Prisma.SellerListingWhereInput {
     const where: Prisma.SellerListingWhereInput = {
       sellerId,
       deletedAt: null,
@@ -85,11 +187,7 @@ export class ListingsService {
         { productVariant: { variantCode: q.toUpperCase() } },
       ];
     }
-    return paginate<ListingRow>(
-      this.prisma.sellerListing,
-      { where, include: listingInclude, orderBy: [{ updatedAt: 'desc' }] },
-      { page: query.page, per_page: query.limit ?? 20 },
-    );
+    return where;
   }
 
   /** One listing, or `items` for several sizes at once. All are checked before any is saved. */
@@ -375,6 +473,71 @@ export class ListingsService {
 
   /** Seller approved and active, product live, size on, brand / category still allowed, price valid. */
   private async assertCanGoLive(sellerId: string, listing: SellerListing) {
+    const checks = newGoLiveChecks();
+    checks.seller = this.sellerBlocker(sellerId);
+    const sellerError = await checks.seller;
+    if (sellerError) throw sellerError;
+    const variant = await this.prisma.productVariant.findUniqueOrThrow({
+      where: { id: listing.productVariantId },
+      include: { catalogProduct: true },
+    });
+    const error = await this.goLiveBlocker(
+      sellerId,
+      listing,
+      variant,
+      variant.catalogProduct,
+      checks,
+    );
+    if (error) throw error;
+  }
+
+  /**
+   * What stops a listing from going live, or null — the checks of POST listings/:id/status, in
+   * the same order: seller approved and active, product live, size on, brand and product type
+   * still allowed, price valid. `checks` remembers the seller and brand / category answers, so a
+   * bulk publish asks once per seller, brand and product type.
+   */
+  async goLiveBlocker(
+    sellerId: string,
+    listing: Pick<SellerListing, 'mrp' | 'sellingPrice'>,
+    variant: { isActive: boolean },
+    product: Pick<
+      CatalogProduct,
+      'deletedAt' | 'catalogStatus' | 'brandId' | 'categoryId'
+    >,
+    checks: GoLiveChecks,
+  ): Promise<AppError | null> {
+    checks.seller ??= this.sellerBlocker(sellerId);
+    const sellerError = await checks.seller;
+    if (sellerError) return sellerError;
+    if (product.deletedAt || product.catalogStatus !== CatalogStatus.ACTIVE)
+      return new AppError('LISTING_PRODUCT_NOT_LIVE');
+    if (!variant.isActive) return new AppError('VARIANT_INACTIVE');
+    const brandKey = `brand:${product.brandId}`;
+    if (!checks.access.has(brandKey))
+      checks.access.set(
+        brandKey,
+        caught(this.access.assertBrandSellable(sellerId, product.brandId)),
+      );
+    const brandError = await checks.access.get(brandKey)!;
+    if (brandError) return brandError;
+    const categoryKey = `category:${product.categoryId}`;
+    if (!checks.access.has(categoryKey))
+      checks.access.set(
+        categoryKey,
+        caught(
+          this.access.assertCategorySellable(sellerId, product.categoryId),
+        ),
+      );
+    const categoryError = await checks.access.get(categoryKey)!;
+    if (categoryError) return categoryError;
+    if (!isValidPrice(listing.mrp, listing.sellingPrice))
+      return new AppError('PRICE_INVALID', { field: 'sellingPrice' });
+    return null;
+  }
+
+  /** LISTING_SELLER_NOT_APPROVED unless the seller is approved, active and not deleted. */
+  private async sellerBlocker(sellerId: string): Promise<AppError | null> {
     const seller = await this.prisma.seller.findUnique({
       where: { id: sellerId },
       select: { onboardingStatus: true, accountStatus: true, deletedAt: true },
@@ -385,20 +548,8 @@ export class ListingsService {
       seller.onboardingStatus !== SellerOnboardingStatus.APPROVED ||
       seller.accountStatus !== SellerAccountStatus.ACTIVE
     )
-      throw new AppError('LISTING_SELLER_NOT_APPROVED');
-
-    const variant = await this.prisma.productVariant.findUniqueOrThrow({
-      where: { id: listing.productVariantId },
-      include: { catalogProduct: true },
-    });
-    const product = variant.catalogProduct;
-    if (product.deletedAt || product.catalogStatus !== CatalogStatus.ACTIVE)
-      throw new AppError('LISTING_PRODUCT_NOT_LIVE');
-    if (!variant.isActive) throw new AppError('VARIANT_INACTIVE');
-    await this.access.assertBrandSellable(sellerId, product.brandId);
-    await this.access.assertCategorySellable(sellerId, product.categoryId);
-    if (!isValidPrice(listing.mrp, listing.sellingPrice))
-      throw new AppError('PRICE_INVALID', { field: 'sellingPrice' });
+      return new AppError('LISTING_SELLER_NOT_APPROVED');
+    return null;
   }
 
   private statusError(status: ListingStatus) {

@@ -23,6 +23,7 @@ import { IdResource } from '@/common/resources/id.resource';
 import { UploadedFileLike } from '@/common/storage/file-type';
 import { MAX_PRODUCT_IMAGE_BYTES } from '@/common/storage/product-media-storage.service';
 import {
+  ApiErrors,
   ApiFileResponse,
   ApiFileUpload,
   ApiResult,
@@ -32,12 +33,20 @@ import { ResponseBuilder } from '@/common/utils/response-builder';
 import { CATALOG_MANAGE, SellerAccess, sellerActor } from '../seller-access';
 import { AddProductMediaDto, ReorderProductMediaDto } from './dto/media.dto';
 import {
+  BulkPublishDto,
   CatalogSearchQueryDto,
   CreateProductDto,
   ProductListQueryDto,
   ProductStatusDto,
   UpdateProductDto,
 } from './dto/product.dto';
+import { ProductBulkPublishService } from './product-bulk-publish.service';
+import {
+  BulkPublishResultResource,
+  PRODUCT_GROUP_TOTALS_SCHEMA,
+  SellerProductGroupResource,
+} from './product-groups.resource';
+import { ProductGroupsService } from './product-groups.service';
 import {
   CreateSizeChartDto,
   SizeChartQueryDto,
@@ -72,6 +81,8 @@ export class SellerProductsController {
     private readonly products: ProductsService,
     private readonly media: ProductMediaService,
     private readonly variants: ProductVariantsService,
+    private readonly groupsService: ProductGroupsService,
+    private readonly bulk: ProductBulkPublishService,
   ) {}
 
   /** ?status &categoryId &brandId &gender &search &page &limit — `data.products` with paging. */
@@ -122,6 +133,69 @@ export class SellerProductsController {
   ) {
     const stored = await this.media.upload(sellerActor(user), file);
     return ResponseBuilder.success(UploadedImageResource.transform(stored));
+  }
+
+  /**
+   * Your products, one row per design: ?status &categoryId &brandId &gender &search &page &limit.
+   * Colours join a group by style group code (same brand and product type only; never by title);
+   * a product without a valid code is a group of its own. Each group nests its colours, their
+   * sizes and your listing per size. `meta` pages count groups; `data.totals` counts groups,
+   * products, sizes and listings for the whole filter. With a filter, a group shows only the
+   * colours that match it. Declared before :id so "groups" is never read as an id.
+   */
+  @ApiOperation({ summary: 'List your products grouped by design' })
+  @ApiResult(SellerProductGroupResource, {
+    page: 'groups',
+    extra: { totals: PRODUCT_GROUP_TOTALS_SCHEMA },
+  })
+  @Get('groups')
+  @SuccessMessage('PRODUCTS_LOADED')
+  async groups(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Query() query: ProductListQueryDto,
+  ) {
+    const { data, meta, totals } = await this.groupsService.list(
+      user.seller.id,
+      query,
+    );
+    return ResponseBuilder.asSuccess()
+      .withData({ totals })
+      .withPagination(
+        SellerProductGroupResource.collection(data),
+        meta,
+        'groups',
+      )
+      .build();
+  }
+
+  /**
+   * { scope: "SELECTED", productIds } or { scope: "FILTER", filter, expectedGroupCount }, and
+   * includeListings (default true). Makes each of your products live with the checks of
+   * POST :id/status, then your draft / paused listings on it with the checks of
+   * POST /seller/listings/:id/status. Partial success answers 200: every product and size says
+   * PUBLISHED, ALREADY_LIVE, BLOCKED (with `code`, `message`, `blockers`) or SKIPPED. Safe to
+   * repeat. Only your own products: other ids answer PRODUCT_NOT_FOUND; a sellerId in the body is
+   * ignored. FILTER publishes every match (up to 200), never just one page.
+   */
+  @ApiOperation({ summary: 'Publish several products and their listings' })
+  @ApiResult(BulkPublishResultResource)
+  @ApiErrors(
+    'BULK_PUBLISH_NOTHING_SELECTED',
+    'BULK_PUBLISH_EXPECTED_COUNT',
+    'BULK_PUBLISH_TOO_MANY',
+    'BULK_SCOPE_CHANGED',
+  )
+  @Post('bulk-publish')
+  @HttpCode(HttpStatus.OK)
+  async bulkPublish(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Body() dto: BulkPublishDto,
+  ) {
+    const { message, data } = await this.bulk.publish(sellerActor(user), dto);
+    return ResponseBuilder.success(
+      BulkPublishResultResource.transform(data),
+      message,
+    );
   }
 
   /** Own product in any state, or another seller's live product. */

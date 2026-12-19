@@ -3,6 +3,7 @@ import {
   ApprovalStatus,
   CatalogStatus,
   Gender,
+  ListingStatus,
   MediaType,
 } from '@prisma/client';
 import { Expose, Transform, Type } from 'class-transformer';
@@ -11,6 +12,7 @@ import {
   APPROVAL_STATUS_LABEL,
   CATALOG_STATUS_LABEL,
   GENDER_LABEL,
+  LISTING_STATUS_LABEL,
 } from '@/common/messages/labels';
 import {
   BrandRequestResource,
@@ -283,4 +285,184 @@ export class AdminCategoryRequestResource extends CategoryRequestResource {
       : undefined,
   )
   createdCategory?: { id: string; name: string; path: string; level: string };
+}
+
+// ------------------------------------------------------------- product groups
+
+/** The product owner's listing on a size (admin view). */
+export class AdminGroupListingResource extends BaseResource {
+  @Expose()
+  id: string;
+
+  @Expose()
+  sellerSku: string;
+
+  @Expose()
+  mrp: number;
+
+  @Expose()
+  sellingPrice: number;
+
+  @ApiProperty({ enum: ListingStatus })
+  @Expose()
+  listingStatus: ListingStatus;
+
+  @Expose()
+  @Transform(
+    ({ obj }) => LISTING_STATUS_LABEL[obj.listingStatus as ListingStatus],
+  )
+  listingStatusLabel: string;
+
+  @Expose()
+  blockedReason: string | null;
+}
+
+/** A size of a colour: the owner's listing and how many other sellers list it. */
+export class AdminGroupSizeResource extends BaseResource {
+  @Expose()
+  id: string;
+
+  @Expose()
+  size: string;
+
+  @Expose()
+  variantCode: string;
+
+  @Expose()
+  isActive: boolean;
+
+  /** null = the product's seller has no listing (price) for this size. */
+  @Expose()
+  @Type(() => AdminGroupListingResource)
+  ownerListing: AdminGroupListingResource | null;
+
+  /** Listings other sellers have on this size. */
+  @Expose()
+  otherSellerListings: number;
+}
+
+/** One colour (a product) inside an admin group row. */
+export class AdminGroupProductResource extends BaseResource {
+  @Expose()
+  id: string;
+
+  @Expose()
+  title: string;
+
+  @Expose()
+  baseColour: string;
+
+  @Expose()
+  styleGroupCode: string | null;
+
+  @Expose()
+  brandStyleCode: string | null;
+
+  /** DRAFT or ACTIVE (old QC states are shown as DRAFT). */
+  @ApiProperty({ enum: CatalogStatus })
+  @Expose()
+  @Transform(({ obj }) => sellerStatus(obj.catalogStatus as CatalogStatus))
+  catalogStatus: CatalogStatus;
+
+  @Expose()
+  @Transform(
+    ({ obj }) => CATALOG_STATUS_LABEL[obj.catalogStatus as CatalogStatus],
+  )
+  catalogStatusLabel: string;
+
+  @Expose()
+  @Transform(({ obj }) =>
+    obj.mainImage ? mediaUrl(obj.id, obj.mainImage.id) : null,
+  )
+  mainImageUrl: string | null;
+
+  @Expose()
+  imageCount: number;
+
+  @Expose()
+  updatedAt: Date;
+
+  @Expose()
+  @Type(() => AdminGroupSizeResource)
+  sizes: AdminGroupSizeResource[];
+}
+
+/**
+ * A row of GET admin/catalog/products/groups: one design of one seller. Colours are grouped by
+ * style group code within the same seller, brand and product type; never across sellers and
+ * never by title. A product without a valid code is a group of its own. Read-only.
+ */
+export class AdminProductGroupResource extends BaseResource {
+  /** Stable id of the group; not a database id. */
+  @Expose()
+  key: string;
+
+  @Expose()
+  styleGroupCode: string | null;
+
+  @Expose()
+  @Transform(({ obj }) =>
+    obj.seller ? AdminSellerRefResource.transform(obj.seller) : null,
+  )
+  seller: AdminSellerRefResource | null;
+
+  /** The first colour's title. */
+  @Expose()
+  title: string;
+
+  @Expose()
+  @Type(() => RefResource)
+  brand: RefResource;
+
+  @Expose()
+  @Type(() => RefResource)
+  category: RefResource;
+
+  @ApiProperty({ enum: Gender })
+  @Expose()
+  gender: Gender;
+
+  @Expose()
+  @Transform(({ obj }) => GENDER_LABEL[obj.gender as Gender])
+  genderLabel: string;
+
+  @Expose()
+  @Transform(({ obj }) =>
+    obj.mainImage
+      ? mediaUrl(obj.mainImage.catalogProductId, obj.mainImage.id)
+      : null,
+  )
+  mainImageUrl: string | null;
+
+  /** Colours (products) in the group. */
+  @Expose()
+  productCount: number;
+
+  @Expose()
+  liveProductCount: number;
+
+  @Expose()
+  draftProductCount: number;
+
+  /** Sizes over all colours. */
+  @Expose()
+  sizeCount: number;
+
+  /** Sizes the product's seller has a listing for. */
+  @Expose()
+  ownerListingCount: number;
+
+  /** Listings of every seller on these sizes (not deleted). */
+  @Expose()
+  listingCount: number;
+
+  @Expose()
+  liveListingCount: number;
+
+  @Expose()
+  updatedAt: Date;
+
+  @Expose()
+  @Type(() => AdminGroupProductResource)
+  products: AdminGroupProductResource[];
 }

@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import {
+  NOT_ONLY_SAME_DAY,
   OFFER_SELECT,
   couponOffer,
   isPublicNow,
@@ -53,7 +54,15 @@ export class HomeLinkService {
     );
   }
 
-  async load(actions: ActionInput[], tree: CategoryTree): Promise<LinkTargets> {
+  /**
+   * `sameDayOn` false: coupons for same-day delivery alone lead nowhere. Only what shoppers see
+   * asks for it; a homepage with such a coupon can still be edited and published.
+   */
+  async load(
+    actions: ActionInput[],
+    tree: CategoryTree,
+    sameDayOn = true,
+  ): Promise<LinkTargets> {
     const ids = (type: HomeActionType) => [
       ...new Set(
         actions.flatMap((a) =>
@@ -102,7 +111,11 @@ export class HomeLinkService {
       // Public and running ones only: a private code never gets onto a homepage.
       find(HomeActionType.COUPON, (id) =>
         this.prisma.coupon.findMany({
-          where: { id, ...isPublicNow(new Date()) },
+          where: {
+            id,
+            ...isPublicNow(new Date()),
+            ...(sameDayOn ? {} : { AND: [NOT_ONLY_SAME_DAY] }),
+          },
           select: OFFER_SELECT,
         }),
       ),

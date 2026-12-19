@@ -17,6 +17,10 @@ import {
 import { paginate } from '@/common/utils/paginate';
 import { MessageResult } from '@/common/utils/response-builder';
 import { OrderCancellationService } from '@/modules/orders/order-cancellation.service';
+import {
+  deliveryDemoEnabled,
+  simulateScan,
+} from '@/modules/orders/delivery-demo';
 import { inTransaction } from '@/modules/orders/transactions';
 import { toPaise } from '@/modules/seller/products/catalog-rules';
 import type { AdminContext } from '../admin-access';
@@ -24,6 +28,7 @@ import { AdminAuditService } from '../audit/admin-audit.service';
 import {
   CancelOrderDto,
   CreateRefundDto,
+  DeliveryDemoDto,
   OrderListQueryDto,
   OrderNoteDto,
 } from './dto';
@@ -90,7 +95,7 @@ const orderDetailInclude = {
   },
   payments: { orderBy: [{ createdAt: 'asc' }] },
   refunds: { orderBy: [{ createdAt: 'asc' }] },
-  events: { orderBy: [{ createdAt: 'asc' }] },
+  events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
 } satisfies Prisma.OrderInclude;
 
 /**
@@ -160,6 +165,7 @@ export class AdminOrdersService {
     const totals = refundTotals(paid, order.refunds);
     return {
       ...order,
+      deliveryDemoEnabled: deliveryDemoEnabled(order),
       amounts: {
         paid: paiseToAmount(paid),
         refunded: paiseToAmount(totals.refunded),
@@ -298,6 +304,34 @@ export class AdminOrdersService {
       message: successText('REFUND_CREATED', { amount: formatRupees(amount) }),
       data: refund,
     };
+  }
+
+  async deliveryDemo(
+    admin: AdminContext,
+    orderId: string,
+    fulfillmentId: string,
+    dto: DeliveryDemoDto,
+  ) {
+    await inTransaction(this.prisma, async (tx) => {
+      const order = await this.cancellation.lock(tx, orderId);
+      await simulateScan(tx, order, fulfillmentId, admin.userId, dto);
+      await this.audit.record(
+        admin,
+        {
+          action: 'DELIVERY_DEMO_SCAN',
+          entityType: 'order',
+          entityId: orderId,
+          changes: {
+            fulfillmentId,
+            shipmentId: dto.shipmentId,
+            status: dto.status,
+            codCollected: dto.codCollected,
+          },
+        },
+        tx,
+      );
+    });
+    return this.detail(orderId);
   }
 
   /** An internal note on the order timeline (actor: Ad2Ship team). */

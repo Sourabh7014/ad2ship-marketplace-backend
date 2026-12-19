@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { CatalogStatus, ListingStatus } from '@prisma/client';
-import { Expose, Transform } from 'class-transformer';
+import { Expose, Transform, Type } from 'class-transformer';
 import { BaseResource } from '@/common/resources/base.resource';
 import {
   CATALOG_STATUS_LABEL,
@@ -152,4 +152,14 @@ export class ListingResource extends BaseResource {
 
   @Expose()
   updatedAt: Date;
+}
+
+/** A product with your listings of it (one per size, in size order) — GET listings/by-product. */
+export class ListedProductResource extends BaseResource {
+  @Expose()
+  id: string;
+
+  @Expose()
+  @Type(() => ListingResource)
+  listings: ListingResource[];
 }

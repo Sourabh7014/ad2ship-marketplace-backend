@@ -63,6 +63,18 @@ export class OrderNoteDto {
   note!: string;
 }
 
+export class DeliveryDemoDto {
+  @IdField('Shipment')
+  shipmentId!: string;
+
+  @ChoiceField(['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'], 'Next scan')
+  status!: 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
+
+  /** Confirm the exact package amount in rupees, only on a COD delivery. */
+  @DecimalField('Simulated COD amount', { optional: true, min: 0, decimals: 2 })
+  codCollected?: number;
+}
+
 /** A refund the finance team then approves (permission refund.approve). */
 export class CreateRefundDto {
   /** Rupees, at most what is left to refund on the order. */

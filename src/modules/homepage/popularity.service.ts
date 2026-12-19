@@ -7,9 +7,13 @@ import { PrismaService } from '@/database/prisma.service';
  * How much each signal counts for "Trending", and how fast it fades: it is worth half after
  * `halfLifeDays` and nothing after `windowDays`. First guesses, to be tuned with real traffic.
  * Every shopper counts once per product and signal, so one person cannot push a product up.
- * (Product page views join in once they are recorded.)
+ * A guest is known only by an id their device makes up, so all guests together can add no more than
+ * `guestViewCap` to a product: made-up ids cannot carry it past real orders.
  */
 export const TRENDING_WEIGHTS = {
+  view: 1,
+  guestView: 0.5,
+  guestViewCap: 20,
   wishlist: 3,
   cart: 5,
   order: 8,
@@ -23,7 +27,7 @@ export const TRENDING_WEIGHTS = {
 const LOCK_ID = 7_160_001;
 
 /** Timestamps are stored in UTC without a zone. */
-const UTC_NOW = Prisma.sql`(now() AT TIME ZONE 'UTC')`;
+export const UTC_NOW = Prisma.sql`(now() AT TIME ZONE 'UTC')`;
 
 /**
  * Rebuilds product_popularity every ten minutes. One transaction: shoppers see the old scores
@@ -72,16 +76,28 @@ export function scoreSql(w = TRENDING_WEIGHTS): Prisma.Sql {
   const since = Prisma.sql`${UTC_NOW} - ${w.windowDays}::int * interval '1 day'`;
   return Prisma.sql`
     INSERT INTO product_popularity
-      (product_id, wishlist_adds, cart_adds, buyers, delivered_to, score, computed_at)
+      (product_id, viewers, wishlist_adds, cart_adds, buyers, delivered_to, score, computed_at)
     SELECT e.product_id,
+           COUNT(*) FILTER (WHERE e.kind IN ('VIEW', 'GUEST_VIEW')),
            COUNT(*) FILTER (WHERE e.kind = 'WISHLIST'),
            COUNT(*) FILTER (WHERE e.kind = 'CART'),
            COUNT(*) FILTER (WHERE e.kind = 'ORDER'),
            COUNT(*) FILTER (WHERE e.kind = 'DELIVERED'),
-           SUM(e.weight * power(0.5,
-             GREATEST(EXTRACT(EPOCH FROM ${UTC_NOW} - e.at), 0) / 86400 / ${w.halfLifeDays}::float)),
+           COALESCE(SUM(e.points) FILTER (WHERE e.kind <> 'GUEST_VIEW'), 0)
+             + LEAST(COALESCE(SUM(e.points) FILTER (WHERE e.kind = 'GUEST_VIEW'), 0), ${w.guestViewCap}::float),
            ${UTC_NOW}
     FROM (
+      SELECT s.product_id, s.kind,
+             s.weight * power(0.5,
+               GREATEST(EXTRACT(EPOCH FROM ${UTC_NOW} - s.at), 0) / 86400 / ${w.halfLifeDays}::float) AS points
+      FROM (
+      SELECT pv.product_id, pv.user_id,
+             CASE WHEN pv.user_id IS NULL THEN 'GUEST_VIEW' ELSE 'VIEW' END AS kind,
+             CASE WHEN pv.user_id IS NULL THEN ${w.guestView}::float ELSE ${w.view}::float END AS weight,
+             pv.last_viewed_at AS at
+      FROM product_views pv
+      WHERE pv.last_viewed_at > ${since}
+      UNION ALL
       SELECT w.catalog_product_id AS product_id, w.user_id, 'WISHLIST' AS kind,
              ${w.wishlist}::float AS weight, MAX(w.created_at) AS at
       FROM wishlist_items w
@@ -106,7 +122,9 @@ export function scoreSql(w = TRENDING_WEIGHTS): Prisma.Sql {
         ON k.kind = 'ORDER' OR oi.status = 'DELIVERED'
       WHERE oi.created_at > ${since} AND oi.status NOT IN ('CANCELLED', 'RETURNED')
       GROUP BY v.catalog_product_id, o.user_id, k.kind
+      ) s
+      LEFT JOIN users u ON u.id = s.user_id
+      WHERE s.user_id IS NULL OR u.status <> 'BLOCKED'
     ) e
-    JOIN users u ON u.id = e.user_id AND u.status <> 'BLOCKED'
     GROUP BY e.product_id`;
 }

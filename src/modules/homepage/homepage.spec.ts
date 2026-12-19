@@ -13,6 +13,7 @@ import { CategoryTree } from './category-tree';
 import { NEW_ARRIVALS, collectionPick, pinnedThen } from './collection-sql';
 import { isCampaignOn, nextChange, tabScope } from './content-rules';
 import { HomeCache } from './home-cache';
+import { NOT_ONLY_SAME_DAY } from '@/modules/checkout/coupon-offer';
 import { HomeContentService } from './home-content.service';
 import { HomeLinkService } from './home-link.service';
 import { homeSql } from './home-sql';
@@ -482,21 +483,23 @@ describe('HomeContentService', () => {
     sample: null,
   });
 
-  function setup() {
+  function setup(sameDay: { isEnabled: boolean } | null = null) {
     const db = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      deliverySetting: { findUnique: jest.fn().mockResolvedValue(sameDay) },
       category: { findMany: jest.fn().mockResolvedValue([]) },
       campaign: { findMany: jest.fn().mockResolvedValue([]) },
       productMedia: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const products = { tiles: jest.fn().mockResolvedValue([]) };
+    const links = new HomeLinkService(db as never);
     const service = new HomeContentService(
       db as never,
-      new HomeLinkService(db as never),
+      links,
       products as never,
     );
     jest.spyOn((service as any).logger, 'error').mockImplementation();
-    return { db, products, service };
+    return { db, links, products, service };
   }
 
   it('asks the database once however many rails there are', async () => {
@@ -570,6 +573,24 @@ describe('HomeContentService', () => {
     expect(home.sections).toEqual([]);
     expect(db.$queryRaw).not.toHaveBeenCalled();
     expect(home.nextChange).toEqual(hours(1));
+  });
+
+  it('leaves out coupons for same-day alone while that is switched off', async () => {
+    for (const isEnabled of [true, false]) {
+      const { links, service } = setup({ isEnabled });
+      const load = jest.spyOn(links, 'load');
+      await service.build([section({})] as never, context());
+      expect(load.mock.calls[0][2]).toBe(isEnabled);
+    }
+    const coupon = { findMany: jest.fn().mockResolvedValue([]) };
+    const links = new HomeLinkService({ coupon } as never);
+    const strip = [{ type: 'COUPON', targetId: uid(9) }] as never;
+    await links.load(strip, {} as never, false);
+    await links.load(strip, {} as never);
+    expect(coupon.findMany.mock.calls.map(([q]) => q.where.AND)).toEqual([
+      [NOT_ONLY_SAME_DAY],
+      undefined,
+    ]);
   });
 
   it('shows no products when no warehouse can deliver today', async () => {

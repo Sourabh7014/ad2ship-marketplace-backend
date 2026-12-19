@@ -13,7 +13,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
-import { ApiResult } from '@/common/swagger/api-result';
+import { ApiErrors, ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
 import { OrdersModule } from '@/modules/orders/orders.module';
@@ -23,6 +23,7 @@ import { AdminAuditModule } from '../audit/audit.module';
 import {
   CancelOrderDto,
   CreateRefundDto,
+  DeliveryDemoDto,
   MarkRefundFailedDto,
   MarkRefundProcessedDto,
   OrderListQueryDto,
@@ -90,6 +91,35 @@ export class AdminOrdersController {
   async detail(@Param('id') id: string) {
     const row = await this.orders.detail(parseId(id));
     return ResponseBuilder.success(AdminOrderDetailResource.transform(row));
+  }
+
+  @ApiOperation({
+    summary: 'Simulate the next courier scan in local development',
+  })
+  @ApiResult(AdminOrderDetailResource)
+  @ApiErrors(
+    'FORBIDDEN',
+    'ORDER_NOT_FOUND',
+    'FULFILLMENT_NOT_FOUND',
+    'STATUS_CHANGED',
+    'DEMO_COD_MISMATCH',
+  )
+  @Post(':id/fulfillments/:fulfillmentId/delivery-demo')
+  @HttpCode(HttpStatus.OK)
+  @SuccessMessage('DELIVERY_DEMO_UPDATED')
+  async deliveryDemo(
+    @CurrentUser() admin: AuthenticatedAdminUser,
+    @Param('id') id: string,
+    @Param('fulfillmentId') fulfillmentId: string,
+    @Body() dto: DeliveryDemoDto,
+  ) {
+    const order = await this.orders.deliveryDemo(
+      adminContext(admin),
+      parseId(id),
+      parseId(fulfillmentId, 'fulfillmentId'),
+      dto,
+    );
+    return ResponseBuilder.success(AdminOrderDetailResource.transform(order));
   }
 
   /** { reason } — the whole order; a PENDING refund is raised for what was paid. */

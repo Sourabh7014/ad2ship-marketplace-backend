@@ -25,7 +25,7 @@ import {
   ListingStatusDto,
   UpdateListingDto,
 } from './listings.dto';
-import { ListingResource } from './listings.resource';
+import { ListedProductResource, ListingResource } from './listings.resource';
 import { ListingsService } from './listings.service';
 
 /** The seller's price for each size (a size can be on its own product or another seller's live product). */
@@ -47,6 +47,31 @@ export class SellerListingsController {
     const { data, meta } = await this.listings.list(user.seller.id, query);
     return ResponseBuilder.asSuccess()
       .withPagination(ListingResource.collection(data), meta, 'listings')
+      .build();
+  }
+
+  /**
+   * The same filters, grouped by product: one row per product (colour) with its `listings`, one
+   * per size. `meta` pages count products; `data.listingCount` counts the listings (sizes).
+   */
+  @ApiOperation({ summary: 'List offers grouped by product' })
+  @ApiResult(ListedProductResource, {
+    page: 'products',
+    extra: { listingCount: { type: 'integer' } },
+  })
+  @Get('by-product')
+  @SuccessMessage('LISTINGS_LOADED')
+  async listByProduct(
+    @CurrentUser() user: AuthenticatedSellerUser,
+    @Query() query: ListingListQueryDto,
+  ) {
+    const { data, meta, listingCount } = await this.listings.listByProduct(
+      user.seller.id,
+      query,
+    );
+    return ResponseBuilder.asSuccess()
+      .withData({ listingCount })
+      .withPagination(ListedProductResource.collection(data), meta, 'products')
       .build();
   }
 

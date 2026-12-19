@@ -6,6 +6,7 @@ import {
   ProductSearch,
   productSearchSql,
 } from '@/modules/user/shopping/product-search';
+import { isSameDayOn } from '@/modules/user/shopping/delivery';
 import { UserProductService } from '@/modules/user/shopping/product.service';
 import {
   ProductTileView,
@@ -97,7 +98,11 @@ export class HomeContentService {
       ctx,
       tree,
       tab,
-      await this.links.load(contentLinks(shown.map((s) => s.section)), tree),
+      await this.links.load(
+        contentLinks(shown.map((s) => s.section)),
+        tree,
+        await isSameDayOn(this.prisma),
+      ),
       productSectionKeys(shown.map((s) => s.section)),
       warn,
     );

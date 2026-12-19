@@ -490,6 +490,10 @@ export class AdminOrderEventResource extends BaseResource {
 
 /** GET orders/:id */
 export class AdminOrderDetailResource extends AdminOrderListItemResource {
+  /** Allows simulated courier scans on a local development database. */
+  @Expose()
+  deliveryDemoEnabled: boolean;
+
   /** Snapshot of the address at checkout. */
   @Expose()
   shippingAddress: Record<string, unknown>;

@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { CatalogStatus, CategoryLevel } from '@prisma/client';
+import { CatalogStatus, CategoryLevel, Prisma } from '@prisma/client';
 import { AppError } from '@/common/messages/app-error';
 import { PaginationMeta } from '@/common/utils/response-builder';
 import { PrismaService } from '@/database/prisma.service';
 import { deliveryScope } from './delivery';
 import { ProductListQueryDto } from './dto/shopping.dto';
-import { productSearchSql, toProductSearch } from './product-search';
+import {
+  ProductSearch,
+  productSearchSql,
+  toProductSearch,
+} from './product-search';
 import {
   OTHER_COLOUR_SELECT,
   PRODUCT_DETAIL_INCLUDE,
@@ -51,8 +55,6 @@ export class UserProductService {
     )
       throw new AppError('PRICE_RANGE_INVALID', { field: 'maxPrice' });
 
-    const page = query.page ?? 1;
-    const perPage = query.limit ?? DEFAULT_PAGE_SIZE;
     const categoryIds = await this.categoryScope(
       query.categoryId,
       scope.departmentId,
@@ -62,10 +64,23 @@ export class UserProductService {
       ...(await deliveryScope(this.prisma, query)),
     };
     if (scope.sellerId) search.sellerIds = [scope.sellerId];
-    const sql = productSearchSql(search, {
-      limit: perPage,
-      offset: (page - 1) * perPage,
+    return this.page(search, {
+      page: query.page ?? 1,
+      limit: query.limit ?? DEFAULT_PAGE_SIZE,
     });
+  }
+
+  /** One page of a search as product cards. `order` replaces the sort of `search`. */
+  async page(
+    search: ProductSearch,
+    { page, limit }: { page: number; limit: number },
+    order?: Prisma.Sql,
+  ): Promise<{ data: ProductTileView[]; meta: PaginationMeta }> {
+    const sql = productSearchSql(
+      search,
+      { limit, offset: (page - 1) * limit },
+      order,
+    );
     const [rows, [{ total }]] = await Promise.all([
       this.prisma.$queryRaw<{ id: string }[]>(sql.page),
       this.prisma.$queryRaw<{ total: number }[]>(sql.count),
@@ -77,10 +92,10 @@ export class UserProductService {
         search.nodeIds,
       ),
       meta: {
-        total_pages: Math.ceil(total / perPage),
+        total_pages: Math.ceil(total / limit),
         total_items: total,
         current_page: page,
-        per_page: perPage,
+        per_page: limit,
       },
     };
   }

@@ -1,4 +1,5 @@
 import { allocate, sum } from '@/modules/checkout/money';
+import { reverseDemoReturn } from '@/modules/settlements/demo-ledger';
 import { toPaise } from '@/modules/seller/products/catalog-rules';
 import { Injectable } from '@nestjs/common';
 import {
@@ -241,6 +242,7 @@ export class AdminReturnsService {
           ret.orderItemId,
           ret.quantity,
         );
+        await reverseDemoReturn(tx, ret.orderItemId, ret.quantity, ret.id);
         await tx.orderItem.updateMany({
           where: {
             id: ret.orderItemId,

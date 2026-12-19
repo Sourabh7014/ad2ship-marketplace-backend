@@ -411,6 +411,10 @@ export const ERRORS = {
   },
 
   // ----------------------------------------------------------- same-day
+  SAME_DAY_OFF: {
+    status: HttpStatus.CONFLICT,
+    message: 'Same-day delivery is not available right now.',
+  },
   SAME_DAY_NEEDS_APPROVAL: {
     status: HttpStatus.CONFLICT,
     message:
@@ -833,6 +837,32 @@ export const ERRORS = {
     message:
       'Some units of this listing are reserved for open orders. Pause it now and delete it after those orders are shipped.',
   },
+  /** A bulk-publish result for a size that has no listing; never thrown on its own. */
+  LISTING_MISSING: {
+    status: HttpStatus.CONFLICT,
+    message: 'Set your SKU and price for this size before it can go live.',
+  },
+
+  // ------------------------------------------------------ bulk publish
+  BULK_PUBLISH_NOTHING_SELECTED: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Select at least one product to publish.',
+  },
+  BULK_PUBLISH_EXPECTED_COUNT: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'Send the number of product groups the list showed, so we publish exactly what you confirmed.',
+  },
+  BULK_PUBLISH_TOO_MANY: {
+    status: HttpStatus.BAD_REQUEST,
+    message: (p) =>
+      `More than ${p.max} products match this filter, so nothing was published. Narrow the filter or select the products instead.`,
+  },
+  BULK_SCOPE_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message: (p) =>
+      `The list changed since you looked: ${p.groups} product groups match this filter now, not ${p.expected}. Nothing was published. Refresh the list and try again.`,
+  },
 
   // --------------------------------------------------------- inventory
   INVENTORY_NOT_FOUND: {
@@ -1006,6 +1036,11 @@ export const ERRORS = {
     status: HttpStatus.BAD_REQUEST,
     message: (p) =>
       `Your wishlist can hold up to ${p.max} products. Remove one to add another.`,
+  },
+  VISITOR_ID_INVALID: {
+    status: HttpStatus.BAD_REQUEST,
+    message:
+      'We could not recognise this device. Please reload the page and try again.',
   },
 
   // ------------------------------------------------------ user: checkout
@@ -1403,6 +1438,11 @@ export const ERRORS = {
     message:
       'Part of this order has already been handed to the courier. Cancel the other seller parts one by one instead.',
   },
+  DEMO_COD_MISMATCH: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Check the simulated COD amount for this package and the order total. No scan was saved.',
+  },
   FULFILLMENT_NOT_FOUND: {
     status: HttpStatus.NOT_FOUND,
     message:
@@ -1412,6 +1452,18 @@ export const ERRORS = {
     status: HttpStatus.CONFLICT,
     message: (p) =>
       `This part of the order cannot be cancelled because it is "${p.status}".`,
+  },
+  DISPATCH_STOCK_MISMATCH: {
+    status: HttpStatus.CONFLICT,
+    message: 'The reserved stock does not match this package. Check the warehouse inventory before dispatch.',
+  },
+  DISPATCH_ALREADY_BOOKED: {
+    status: HttpStatus.CONFLICT,
+    message: 'A shipment already exists for this package. Refresh the order and check its tracking details.',
+  },
+  DISPATCH_AWB_IN_USE: {
+    status: HttpStatus.CONFLICT,
+    message: 'This courier and AWB number are already assigned to another shipment.',
   },
   ORDER_ITEM_NOT_FOUND: {
     status: HttpStatus.NOT_FOUND,
@@ -1461,6 +1513,18 @@ export const ERRORS = {
   PAYOUT_NOT_FOUND: {
     status: HttpStatus.NOT_FOUND,
     message: 'This payout was not found. Please refresh and try again.',
+  },
+  DEMO_RETURN_DETAILS: {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Choose an order item, return quantity and reason.',
+  },
+  DEMO_RULE_REQUIRED: {
+    status: HttpStatus.CONFLICT,
+    message: 'Activate another default before changing this settlement rule.',
+  },
+  DEMO_SETTLEMENT_CHANGED: {
+    status: HttpStatus.CONFLICT,
+    message: 'The demo balance or rule changed. Refresh before confirming.',
   },
   PAYOUT_NOTHING_DUE: {
     status: HttpStatus.CONFLICT,
@@ -1734,6 +1798,7 @@ export const SUCCESS = {
   DEFAULT: 'Request completed successfully.',
   API_RUNNING: 'Ad2Ship Marketplace API is running.',
   HEALTHY: 'Service is healthy.',
+  FEATURES_LOADED: 'Features loaded.',
 
   // seller account
   SELLER_REGISTERED: 'Your seller account has been created.',
@@ -1825,6 +1890,25 @@ export const SUCCESS = {
   LISTING_UPDATED: 'Listing updated.',
   LISTING_LIVE: 'Listing is now live.',
   LISTING_PAUSED: 'Listing paused.',
+  BULK_PUBLISHED: (p: MessageParams) => {
+    const count = (n: number, one: string, many: string) =>
+      `${n} ${n === 1 ? one : many}`;
+    const products = Number(p.products);
+    const listings = Number(p.listings);
+    const blocked = Number(p.blocked);
+    const parts = [
+      products ? count(products, 'product', 'products') : '',
+      listings ? count(listings, 'listing', 'listings') : '',
+    ].filter(Boolean);
+    const done = parts.length
+      ? `${parts.join(' and ')} ${products + listings === 1 ? 'is' : 'are'} now live.`
+      : blocked
+        ? 'Nothing was published.'
+        : 'Everything you chose is already live.';
+    return blocked
+      ? `${done} ${count(blocked, 'item', 'items')} could not be published; see the reasons.`
+      : done;
+  },
   LISTING_DELETED: 'Listing deleted.',
   INVENTORY_LOADED: 'Stock loaded.',
   STOCK_SAVED: 'Stock saved.',
@@ -1886,6 +1970,11 @@ export const SUCCESS = {
     `Cancelled. Your refund of ₹${p.amount} is being processed.`,
   PRODUCT_FILTERS_LOADED: 'Filters loaded.',
   SEARCH_SUGGESTIONS_LOADED: 'Suggestions loaded.',
+  PRODUCT_VIEW_RECORDED: 'View saved.',
+  RECENTLY_VIEWED_LOADED: 'Recently viewed products loaded.',
+  RECENTLY_VIEWED_CLEARED: 'Recently viewed products cleared.',
+  RECENTLY_VIEWED_REMOVED: 'Removed from recently viewed.',
+  RECOMMENDATIONS_LOADED: 'Recommendations loaded.',
 
   HOMEPAGE_LOADED: 'Homepage loaded.',
   COLLECTION_LOADED: 'Collection loaded.',
@@ -2019,11 +2108,15 @@ export const SUCCESS = {
 
   // admin: orders, returns & refunds
   ORDERS_LOADED: 'Orders loaded.',
+  DELIVERY_DEMO_UPDATED: 'Demo tracking updated for this local order.',
   ORDER_LOADED: 'Order loaded.',
   PAYMENT_LOADED: 'Payment details loaded.',
   PAYMENT_WEBHOOK: 'Notification received.',
   ORDER_CANCELLED: 'Order cancelled.',
   FULFILLMENT_CANCELLED: 'This part of the order has been cancelled.',
+  FULFILLMENT_ACCEPTED: 'Package accepted. It is ready to pack.',
+  FULFILLMENT_PACKED: 'Package packed. Record dispatch after courier pickup.',
+  FULFILLMENT_HANDED_OVER: 'Courier handover recorded.',
   CANCELLED_WITH_REFUND: (p: MessageParams) =>
     `Cancelled. A refund of ₹${p.amount} is waiting for approval.`,
   ORDER_NOTE_ADDED: 'Note added to the order.',
@@ -2046,6 +2139,8 @@ export const SUCCESS = {
 
   // admin: payouts & ledger
   PAYOUTS_LOADED: 'Payouts loaded.',
+  DEMO_SETTLEMENT_UPDATED: 'Demo settlement updated. No money moved.',
+  DEMO_RULE_SAVED: 'Demo rules saved for future deliveries.',
   PAYOUT_LOADED: 'Payout loaded.',
   PAYOUT_CREATED: (p: MessageParams) =>
     `Payout of ₹${p.amount} created for ${p.seller}.`,
@@ -2073,6 +2168,11 @@ export const SUCCESS = {
   STATUTORY_RATES_LOADED: 'TCS / TDS rates loaded.',
   STATUTORY_RATE_CREATED: 'Rate added.',
   STATUTORY_RATE_DELETED: 'Rate deleted.',
+  SAME_DAY_SWITCH_LOADED: 'Same-day delivery setting loaded.',
+  SAME_DAY_SWITCHED_ON:
+    'Same-day delivery is on. Sellers and shoppers can see it again.',
+  SAME_DAY_SWITCHED_OFF:
+    'Same-day delivery is off. It is hidden from sellers and shoppers, and no new same-day orders are taken.',
 
   // admin: checkout & coupons
   CHECKOUT_RULES_LOADED: 'Checkout rules loaded.',

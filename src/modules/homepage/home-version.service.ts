@@ -56,8 +56,8 @@ export class HomeVersionService {
 
   /**
    * Changes whenever something shared by homepages changes (banners, collections, campaigns,
-   * tabs), so cached pages of every instance are dropped at once. Sums instead of the newest
-   * date: a deleted row or a clock that runs ahead changes them too.
+   * tabs, delivery settings), so cached pages of every instance are dropped at once. Sums instead
+   * of the newest date: a deleted row or a clock that runs ahead changes them too.
    */
   async sharedStamp(): Promise<string> {
     const [{ stamp }] = await this.prisma.$queryRaw<{ stamp: string }[]>`
@@ -65,7 +65,8 @@ export class HomeVersionService {
         (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0) FROM banners),
         (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0) FROM collections),
         (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0) FROM campaigns),
-        (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0) FROM home_tabs)
+        (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0) FROM home_tabs),
+        (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0) FROM delivery_settings)
       ) AS stamp`;
     return stamp;
   }

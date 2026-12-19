@@ -89,7 +89,7 @@ export class UserProfileService {
 
   /**
    * Closes the account: hides it, its addresses and its UPI IDs, deletes its saved cards,
-   * and ends every login. Logging in again with the same number re-opens it.
+   * forgets the products it viewed and ends every login. Logging in again with the same number re-opens it.
    */
   async deleteAccount(userId: string, dto: DeleteAccountDto) {
     const now = new Date();
@@ -103,6 +103,7 @@ export class UserProfileService {
         data: { deletedAt: now, isDefault: false },
       }),
       this.prisma.userSavedCard.deleteMany({ where: { userId } }),
+      this.prisma.productView.deleteMany({ where: { userId } }),
       this.prisma.userUpiId.updateMany({
         where: { userId, deletedAt: null },
         data: { deletedAt: now, isDefault: false },

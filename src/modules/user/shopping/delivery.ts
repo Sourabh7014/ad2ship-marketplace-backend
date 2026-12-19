@@ -20,6 +20,8 @@ import type { ProductSearch } from './product-search';
 export type DeliveryStatus = 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';
 
 export const DELIVERY_REASONS = [
+  /** SAME_DAY is switched off for everybody (admin settings). */
+  'TURNED_OFF',
   'PINCODE_REQUIRED',
   'PINCODE_NOT_SERVED',
   'CLOSED_TODAY',
@@ -158,13 +160,32 @@ export const SHIPPING_NODE = {
   ],
 } satisfies Prisma.WarehouseWhereInput;
 
+/** The admin's switch for same-day (quick) delivery. No row = on. */
+export async function isSameDayOn(
+  db: Pick<PrismaService, 'deliverySetting'>,
+): Promise<boolean> {
+  const row = await db.deliverySetting.findUnique({
+    where: { deliveryType: DeliveryType.SAME_DAY },
+    select: { isEnabled: true },
+  });
+  return row?.isEnabled ?? true;
+}
+
 export async function checkDelivery(
-  prisma: Pick<PrismaService, 'nodeServiceArea'>,
+  prisma: Pick<PrismaService, 'nodeServiceArea' | 'deliverySetting'>,
   input: { deliveryType?: DeliveryType; pincode?: string },
   now = new Date(),
 ): Promise<DeliveryCheck> {
   const type = input.deliveryType ?? DeliveryType.STANDARD;
   const sameDay = type === DeliveryType.SAME_DAY;
+  if (sameDay && !(await isSameDayOn(prisma)))
+    return {
+      type,
+      status: 'UNAVAILABLE',
+      reason: 'TURNED_OFF',
+      promiseBy: null,
+      nodeIds: [],
+    };
   if (!input.pincode)
     return {
       type,
@@ -228,12 +249,12 @@ export async function checkDelivery(
  * the pincode today have in stock. STANDARD narrows nothing: a shopper may browse from anywhere.
  */
 export async function deliveryScope(
-  prisma: Pick<PrismaService, 'nodeServiceArea'>,
+  prisma: Pick<PrismaService, 'nodeServiceArea' | 'deliverySetting'>,
   query: { deliveryType?: DeliveryType; pincode?: string },
 ): Promise<Pick<ProductSearch, 'nodeIds' | 'inStock'>> {
   if (query.deliveryType !== DeliveryType.SAME_DAY) return {};
-  if (!query.pincode)
+  const { nodeIds, reason } = await checkDelivery(prisma, query);
+  if (reason === 'PINCODE_REQUIRED')
     throw new AppError('SAME_DAY_PINCODE_REQUIRED', { field: 'pincode' });
-  const { nodeIds } = await checkDelivery(prisma, query);
   return { nodeIds: nodeIds ?? [], inStock: true };
 }

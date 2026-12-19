@@ -101,6 +101,14 @@ export const couponOffer = (c: OfferRow): CouponOffer => ({
     c.maxDiscountPerCustomer !== null,
 });
 
+/** Leaves out coupons for same-day delivery alone, while that is switched off. */
+export const NOT_ONLY_SAME_DAY = {
+  OR: [
+    { deliveryTypes: { isEmpty: true } },
+    { deliveryTypes: { has: DeliveryType.STANDARD } },
+  ],
+} satisfies Prisma.CouponWhereInput;
+
 /** On, public and inside its dates. */
 export const isPublicNow = (now: Date) =>
   ({

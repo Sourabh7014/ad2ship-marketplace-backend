@@ -6,6 +6,8 @@ import { SellerCatalogAccessModule } from './catalog-access/catalog-access.modul
 import { SellerInventoryModule } from './inventory/inventory.module';
 import { SellerKycModule } from './kyc/kyc.module';
 import { SellerListingsModule } from './listings/listings.module';
+import { SellerOrdersModule } from './orders/orders.module';
+import { SellerSettlementsModule } from './settlements/settlements.module';
 import { SellerProductsModule } from './products/products.module';
 import { SellerStoreModule } from './store/store.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
@@ -24,6 +26,8 @@ export const SELLER_MODULES = [
   SellerProductsModule,
   SellerListingsModule,
   SellerInventoryModule,
+  SellerOrdersModule,
+  SellerSettlementsModule,
   SellerCampaignsModule,
   SellerCouponsModule,
 ];

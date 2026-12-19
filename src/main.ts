@@ -19,6 +19,11 @@ async function bootstrap() {
     rawBody: true,
   });
 
+  // Behind a load balancer every request comes from its address. TRUST_PROXY: how many proxies are
+  // in front, so req.ip is the shopper's own address (rate limits, login history).
+  const proxies = Number(process.env.TRUST_PROXY);
+  if (proxies > 0) app.set('trust proxy', proxies);
+
   // Production: only our own frontends. Development: any origin (local ports vary).
   const allowedOrigins = [
     process.env.MARKETPLACE_URL,

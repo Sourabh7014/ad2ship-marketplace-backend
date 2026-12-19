@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { istToday, toPaise } from '@/modules/seller/products/catalog-rules';
 import type { Db } from './checkout.query';
+import { NOT_ONLY_SAME_DAY } from './coupon-offer';
 import { Basket, CouponValue, Quoter } from './coupon-quote';
 import {
   CouponLine,
@@ -39,7 +40,11 @@ type Scope = Pick<
 @Injectable()
 export class CouponFinderService {
   /** Running public coupons whose targets fit at least one of the items. */
-  publicWhere(now: Date, scope: Scope[] | null): Prisma.CouponWhereInput {
+  publicWhere(
+    now: Date,
+    scope: Scope[] | null,
+    sameDayOn = true,
+  ): Prisma.CouponWhereInput {
     const ids = (values: string[]) => [...new Set(values)];
     const fits = (
       field:
@@ -62,6 +67,7 @@ export class CouponFinderService {
       startsAt: { lte: now },
       AND: [
         { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+        ...(sameDayOn ? [] : [NOT_ONLY_SAME_DAY]),
         ...(scope
           ? [
               fits(
@@ -109,7 +115,7 @@ export class CouponFinderService {
       db,
       userId,
       basket,
-      this.publicWhere(basket.now, basket.lines),
+      this.publicWhere(basket.now, basket.lines, basket.sameDayOn),
       limit,
     );
   }
@@ -124,7 +130,11 @@ export class CouponFinderService {
     const types = [
       ...new Set(basket.lines.flatMap((l) => l.deliveryType ?? [])),
     ];
-    const { AND, ...where } = this.publicWhere(basket.now, basket.lines);
+    const { AND, ...where } = this.publicWhere(
+      basket.now,
+      basket.lines,
+      basket.sameDayOn,
+    );
     const {
       rows: [best],
     } = await this.scan(
@@ -268,7 +278,7 @@ function byValue(a: RankedCoupon, b: RankedCoupon): number {
  */
 export function roughBasket(
   lines: (CouponLine & { quantity: number; price: number; mrp: number })[],
-  config: Pick<Basket, 'rule' | 'limits'>,
+  config: Pick<Basket, 'rule' | 'limits' | 'sameDayOn'>,
   rest: Pick<Basket, 'now' | 'paymentMethod'>,
 ): Basket {
   const chosen = lines.every((l) => l.deliveryType !== null);
@@ -289,6 +299,7 @@ export function roughBasket(
     ...rest,
     lines,
     limits: config.limits,
+    sameDayOn: config.sameDayOn,
     rule: priced ? rule : null,
     units: priced
       ? lines.map((l, line) => ({

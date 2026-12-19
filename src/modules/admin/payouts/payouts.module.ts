@@ -39,6 +39,8 @@ import {
   AdminPayoutResource,
 } from './payouts.resource';
 import { AdminPayoutsService } from './payouts.service';
+import { DemoSettlementsService } from '@/modules/settlements/settlements.service';
+import { DemoSettlementsController } from './settlements.controller';
 
 /** Seller payouts. Every route needs payout.release. */
 @ApiTags('Admin / Payouts')
@@ -257,7 +259,11 @@ export class AdminSellerLedgerController {
 
 @Module({
   imports: [AdminAuthModule, AdminAuditModule],
-  controllers: [AdminPayoutsController, AdminSellerLedgerController],
-  providers: [AdminPayoutsService],
+  controllers: [
+    AdminPayoutsController,
+    AdminSellerLedgerController,
+    DemoSettlementsController,
+  ],
+  providers: [AdminPayoutsService, DemoSettlementsService],
 })
 export class AdminPayoutsModule {}

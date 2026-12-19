@@ -8,7 +8,9 @@ import {
   DecimalField,
   EnumField,
   IdField,
+  IdListField,
   IntField,
+  NestedField,
   ObjectField,
   TextField,
 } from '@/common/validation/fields';
@@ -256,6 +258,65 @@ export class ProductListQueryDto {
 
   @IntField('Page size', { optional: true, min: 1, max: 100 })
   limit?: number;
+}
+
+/** The list filters of GET products/groups, without paging. */
+export class ProductFilterDto {
+  @ChoiceField(PRODUCT_STATUSES, 'Status', { optional: true })
+  status?: ProductStatus;
+
+  @IdField('Product type', { optional: true })
+  categoryId?: string;
+
+  @IdField('Brand', { optional: true })
+  brandId?: string;
+
+  @EnumField(Gender, 'Gender', { optional: true })
+  gender?: Gender;
+
+  /** Title, brand style code, style group code or SKU code. */
+  @TextField('Search text', 100, { optional: true })
+  search?: string;
+}
+
+/** SELECTED = the products sent in productIds; FILTER = every product of yours the filter matches. */
+export const BULK_PUBLISH_SCOPES = ['SELECTED', 'FILTER'] as const;
+export type BulkPublishScope = (typeof BULK_PUBLISH_SCOPES)[number];
+
+/** Most products one SELECTED request takes. */
+export const BULK_PUBLISH_MAX_SELECTED = 100;
+/** Most products one FILTER request publishes; a filter matching more is refused, not cut short. */
+export const BULK_PUBLISH_MAX_FILTER = 200;
+
+/**
+ * POST products/bulk-publish. Your products come from your login: a sellerId in the body is
+ * ignored. Each product goes live with the same checks as POST products/:id/status, then each of
+ * your draft / paused listings on it with the checks of POST listings/:id/status.
+ */
+export class BulkPublishDto {
+  @ChoiceField(BULK_PUBLISH_SCOPES, 'Scope')
+  scope!: BulkPublishScope;
+
+  /** SELECTED: product (colour) ids — every colour of each selected group, as the list showed it. */
+  @IdListField('Products', 'product', BULK_PUBLISH_MAX_SELECTED, {
+    optional: true,
+  })
+  productIds?: string[];
+
+  /** FILTER: the filter the list used. Left out = all your products. */
+  @NestedField(() => ProductFilterDto, 'Filter', { optional: true })
+  filter?: ProductFilterDto;
+
+  /**
+   * FILTER (required): the number of product groups the list showed for this filter. When the
+   * filter matches a different number now, nothing is published (409 BULK_SCOPE_CHANGED).
+   */
+  @IntField('Expected group count', { optional: true, min: 0 })
+  expectedGroupCount?: number;
+
+  /** Also make your draft and paused listings on these products live. Default true. */
+  @BooleanField('Include listings', { optional: true })
+  includeListings?: boolean;
 }
 
 /** ?q &brandId &categoryId &gender &page &limit */

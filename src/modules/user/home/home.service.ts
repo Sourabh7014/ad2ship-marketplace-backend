@@ -37,11 +37,15 @@ import {
 const FRESH_MS = 30_000;
 const DEFAULT_PAGE_SIZE = 20;
 
-/** What the delivery bar says: the check, with the text and limits admins set. */
+/**
+ * What the delivery bar says: the check, with the text and limits admins set. They advertise the
+ * delivery, so nothing of them is said while it is switched off.
+ */
 export function deliveryView(
   check: DeliveryCheck,
-  setting: DeliverySetting | null,
+  saved: DeliverySetting | null,
 ) {
+  const setting = check.reason === 'TURNED_OFF' ? null : saved;
   return {
     type: check.type,
     status: check.status,

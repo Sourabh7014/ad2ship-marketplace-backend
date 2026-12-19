@@ -30,6 +30,8 @@ export interface Basket {
   /** null = it cannot be priced (a setting is missing); coupons are then judged by the items alone. */
   rule: FeeRule | null;
   limits: LimitsByType;
+  /** false: coupons that only count for same-day delivery are left out. */
+  sameDayOn?: boolean;
   paymentMethod?: PaymentMethod;
 }
 

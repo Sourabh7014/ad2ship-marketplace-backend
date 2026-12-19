@@ -28,6 +28,7 @@ import {
 } from '@/common/storage/kyc-file-storage.service';
 import { AppError } from '@/common/messages/app-error';
 import { successText } from '@/common/messages/catalog';
+import { isSameDayOn } from '@/modules/user/shopping/delivery';
 import {
   DOCUMENT_TYPE_LABEL,
   GST_TYPE_LABEL,
@@ -789,16 +790,19 @@ export class SellerKycService {
       return row;
     });
 
-    const message = pauseSameDay
-      ? successText('WAREHOUSE_UPDATED_SAME_DAY_PAUSED')
-      : reverify
-        ? successText('WAREHOUSE_UPDATED_REVERIFY')
-        : successText('WAREHOUSE_UPDATED');
+    // Sellers hear nothing about same-day delivery while it is switched off.
+    const message =
+      pauseSameDay && (await isSameDayOn(this.prisma))
+        ? successText('WAREHOUSE_UPDATED_SAME_DAY_PAUSED')
+        : reverify
+          ? successText('WAREHOUSE_UPDATED_REVERIFY')
+          : successText('WAREHOUSE_UPDATED');
     return { message, data: warehouse };
   }
 
   /** Same-day program request for one verified warehouse; an admin approves it. */
   async requestSameDay(ctx: SellerContext, id: string, dto: SameDayRequestDto) {
+    if (!(await isSameDayOn(this.prisma))) throw new AppError('SAME_DAY_OFF');
     const seller = await this.getSeller(ctx);
     if (seller.onboardingStatus !== SellerOnboardingStatus.APPROVED)
       throw new AppError('SAME_DAY_NEEDS_APPROVAL');

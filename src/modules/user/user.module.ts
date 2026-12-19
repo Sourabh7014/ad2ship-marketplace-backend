@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { UserActivityModule } from './activity/activity.module';
 import { UserAuthModule } from './auth/auth.module';
 import { UserProfileModule } from './profile/profile.module';
 import { UserAddressModule } from './address/address.module';
@@ -22,6 +23,7 @@ export const USER_MODULES = [
   UserPaymentsModule,
   UserShoppingModule,
   UserSearchModule,
+  UserActivityModule,
   UserHomeModule,
   UserCheckoutModule,
   UserOrdersModule,

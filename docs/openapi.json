@@ -103,6 +103,58 @@
         ]
       }
     },
+    "/features": {
+      "get": {
+        "description": "What admins switched on, for the seller panel, the website and the app. No token needed. Ask\nagain when the page or the app comes back to the front; it is never cached.",
+        "operationId": "AppController_features",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FeaturesResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "summary": "Get the features that are on",
+        "tags": [
+          "System"
+        ]
+      }
+    },
     "/seller/auth/register": {
       "post": {
         "operationId": "SellerAuthController_register",
@@ -3890,6 +3942,389 @@
         ]
       }
     },
+    "/seller/products/groups": {
+      "get": {
+        "description": "Your products, one row per design: ?status &categoryId &brandId &gender &search &page &limit.\nColours join a group by style group code (same brand and product type only; never by title);\na product without a valid code is a group of its own. Each group nests its colours, their\nsizes and your listing per size. `meta` pages count groups; `data.totals` counts groups,\nproducts, sizes and listings for the whole filter. With a filter, a group shows only the\ncolours that match it. Declared before :id so \"groups\" is never read as an id.",
+        "operationId": "SellerProductsController_groups",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "ACTIVE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "MEN",
+                "WOMEN",
+                "BOYS",
+                "GIRLS",
+                "UNISEX"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Title, brand style code, style group code or SKU code.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SellerProductGroupResource"
+                          }
+                        },
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "groups": {
+                              "type": "integer",
+                              "description": "Product groups (designs)."
+                            },
+                            "products": {
+                              "type": "integer",
+                              "description": "Products (colours)."
+                            },
+                            "liveProducts": {
+                              "type": "integer"
+                            },
+                            "variants": {
+                              "type": "integer",
+                              "description": "Sizes."
+                            },
+                            "listings": {
+                              "type": "integer",
+                              "description": "Listings (not deleted); seller lists count your own only."
+                            },
+                            "liveListings": {
+                              "type": "integer"
+                            },
+                            "sellers": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "groups",
+                            "products",
+                            "liveProducts",
+                            "variants",
+                            "listings",
+                            "liveListings",
+                            "sellers"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "groups",
+                        "totals"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total_pages": {
+                          "type": "integer"
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total_pages",
+                        "current_page",
+                        "total_items",
+                        "per_page"
+                      ]
+                    },
+                    "link": {
+                      "type": "object",
+                      "properties": {
+                        "next": {
+                          "type": "boolean"
+                        },
+                        "prev": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "next",
+                        "prev"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data",
+                    "meta",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: catalog.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "List your products grouped by design",
+        "tags": [
+          "Seller / Products"
+        ]
+      }
+    },
+    "/seller/products/bulk-publish": {
+      "post": {
+        "description": "{ scope: \"SELECTED\", productIds } or { scope: \"FILTER\", filter, expectedGroupCount }, and\nincludeListings (default true). Makes each of your products live with the checks of\nPOST :id/status, then your draft / paused listings on it with the checks of\nPOST /seller/listings/:id/status. Partial success answers 200: every product and size says\nPUBLISHED, ALREADY_LIVE, BLOCKED (with `code`, `message`, `blockers`) or SKIPPED. Safe to\nrepeat. Only your own products: other ids answer PRODUCT_NOT_FOUND; a sellerId in the body is\nignored. FILTER publishes every match (up to 200), never just one page.",
+        "operationId": "SellerProductsController_bulkPublish",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkPublishDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BulkPublishResultResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**BULK_PUBLISH_NOTHING_SELECTED** - Select at least one product to publish.\n\n**BULK_PUBLISH_EXPECTED_COUNT** - Send the number of product groups the list showed, so we publish exactly what you confirmed.\n\n**BULK_PUBLISH_TOO_MANY** - More than 10 products match this filter, so nothing was published. Narrow the filter or select the products instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "BULK_PUBLISH_NOTHING_SELECTED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "BULK_PUBLISH_NOTHING_SELECTED",
+                      "message": "Select at least one product to publish.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "BULK_PUBLISH_EXPECTED_COUNT": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "BULK_PUBLISH_EXPECTED_COUNT",
+                      "message": "Send the number of product groups the list showed, so we publish exactly what you confirmed.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "BULK_PUBLISH_TOO_MANY": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "BULK_PUBLISH_TOO_MANY",
+                      "message": "More than 10 products match this filter, so nothing was published. Narrow the filter or select the products instead.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: catalog.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**BULK_SCOPE_CHANGED** - The list changed since you looked: 21 product groups match this filter now, not 22. Nothing was published. Refresh the list and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "BULK_SCOPE_CHANGED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "BULK_SCOPE_CHANGED",
+                      "message": "The list changed since you looked: 21 product groups match this filter now, not 22. Nothing was published. Refresh the list and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "Publish several products and their listings",
+        "tags": [
+          "Seller / Products"
+        ]
+      }
+    },
     "/seller/products/{id}": {
       "get": {
         "description": "Own product in any state, or another seller's live product.",
@@ -5677,6 +6112,197 @@
         ]
       }
     },
+    "/seller/listings/by-product": {
+      "get": {
+        "description": "The same filters, grouped by product: one row per product (colour) with its `listings`, one\nper size. `meta` pages count products; `data.listingCount` counts the listings (sizes).",
+        "operationId": "SellerListingsController_listByProduct",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "ACTIVE",
+                "PAUSED",
+                "BLOCKED",
+                "ARCHIVED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productVariantId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Seller SKU, product title or platform SKU code.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ListedProductResource"
+                          }
+                        },
+                        "listingCount": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "products",
+                        "listingCount"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total_pages": {
+                          "type": "integer"
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total_pages",
+                        "current_page",
+                        "total_items",
+                        "per_page"
+                      ]
+                    },
+                    "link": {
+                      "type": "object",
+                      "properties": {
+                        "next": {
+                          "type": "boolean"
+                        },
+                        "prev": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "next",
+                        "prev"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data",
+                    "meta",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: catalog.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "List offers grouped by product",
+        "tags": [
+          "Seller / Listings"
+        ]
+      }
+    },
     "/seller/listings/{id}": {
       "patch": {
         "operationId": "SellerListingsController_update",
@@ -6460,6 +7086,1234 @@
         "summary": "List stock movements",
         "tags": [
           "Seller / Inventory"
+        ]
+      }
+    },
+    "/seller/orders": {
+      "get": {
+        "operationId": "SellerOrdersController_list",
+        "parameters": [
+          {
+            "name": "tab",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ALL",
+                "NEW",
+                "TO_PACK",
+                "PACKED",
+                "IN_TRANSIT",
+                "DELIVERED",
+                "RTO",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderPageResource"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total_pages": {
+                          "type": "integer"
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total_pages",
+                        "current_page",
+                        "total_items",
+                        "per_page"
+                      ]
+                    },
+                    "link": {
+                      "type": "object",
+                      "properties": {
+                        "next": {
+                          "type": "boolean"
+                        },
+                        "prev": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "next",
+                        "prev"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data",
+                    "meta",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "List packages assigned to this seller",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/seller/orders/counts": {
+      "get": {
+        "operationId": "SellerOrdersController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderCounts"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "Count this seller’s packages by dispatch stage",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/seller/orders/{id}": {
+      "get": {
+        "operationId": "SellerOrdersController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderDetailResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "View a package and its shipping details",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/seller/orders/{id}/accept": {
+      "post": {
+        "operationId": "SellerOrdersController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderDetailResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "**FULFILLMENT_NOT_FOUND** - This part of the order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "FULFILLMENT_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "FULFILLMENT_NOT_FOUND",
+                      "message": "This part of the order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**STATUS_CHANGED** - This was updated by someone else just now. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "STATUS_CHANGED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "STATUS_CHANGED",
+                      "message": "This was updated by someone else just now. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "Accept a new package",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/seller/orders/{id}/pack": {
+      "post": {
+        "operationId": "SellerOrdersController_pack",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderDetailResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "**FULFILLMENT_NOT_FOUND** - This part of the order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "FULFILLMENT_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "FULFILLMENT_NOT_FOUND",
+                      "message": "This part of the order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**STATUS_CHANGED** - This was updated by someone else just now. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "STATUS_CHANGED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "STATUS_CHANGED",
+                      "message": "This was updated by someone else just now. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "Mark an accepted package as packed",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/seller/orders/{id}/dispatch": {
+      "post": {
+        "operationId": "SellerOrdersController_dispatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchSellerPackageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderDetailResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "**FULFILLMENT_NOT_FOUND** - This part of the order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "FULFILLMENT_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "FULFILLMENT_NOT_FOUND",
+                      "message": "This part of the order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**STATUS_CHANGED** - This was updated by someone else just now. Please refresh and try again.\n\n**DISPATCH_STOCK_MISMATCH** - The reserved stock does not match this package. Check the warehouse inventory before dispatch.\n\n**DISPATCH_ALREADY_BOOKED** - A shipment already exists for this package. Refresh the order and check its tracking details.\n\n**DISPATCH_AWB_IN_USE** - This courier and AWB number are already assigned to another shipment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "STATUS_CHANGED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "STATUS_CHANGED",
+                      "message": "This was updated by someone else just now. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "DISPATCH_STOCK_MISMATCH": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "DISPATCH_STOCK_MISMATCH",
+                      "message": "The reserved stock does not match this package. Check the warehouse inventory before dispatch.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "DISPATCH_ALREADY_BOOKED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "DISPATCH_ALREADY_BOOKED",
+                      "message": "A shipment already exists for this package. Refresh the order and check its tracking details.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "DISPATCH_AWB_IN_USE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "DISPATCH_AWB_IN_USE",
+                      "message": "This courier and AWB number are already assigned to another shipment.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "Record courier pickup and ship the reserved units",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/seller/orders/{id}/cancel": {
+      "post": {
+        "operationId": "SellerOrdersController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSellerPackageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SellerOrderDetailResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: orders.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "**FULFILLMENT_NOT_FOUND** - This part of the order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "FULFILLMENT_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "FULFILLMENT_NOT_FOUND",
+                      "message": "This part of the order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**STATUS_CHANGED** - This was updated by someone else just now. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "STATUS_CHANGED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "STATUS_CHANGED",
+                      "message": "This was updated by someone else just now. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "Cancel this package before courier handover",
+        "tags": [
+          "Seller / Orders"
+        ]
+      }
+    },
+    "/webhooks/payments/razorpay": {
+      "post": {
+        "operationId": "PaymentWebhookController_razorpay",
+        "parameters": [
+          {
+            "name": "x-razorpay-signature",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_VERIFICATION_FAILED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "PAYMENT_VERIFICATION_FAILED",
+                      "message": "The payment details could not be verified.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_SIGNATURE_INVALID": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 401,
+                      "code": "PAYMENT_SIGNATURE_INVALID",
+                      "message": "Invalid payment signature.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "summary": "Receive a signed Razorpay test webhook",
+        "tags": [
+          "Payment webhooks"
+        ]
+      }
+    },
+    "/webhooks/payments/cashfree": {
+      "post": {
+        "operationId": "PaymentWebhookController_cashfree",
+        "parameters": [
+          {
+            "name": "x-webhook-signature",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-webhook-timestamp",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_VERIFICATION_FAILED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "PAYMENT_VERIFICATION_FAILED",
+                      "message": "The payment details could not be verified.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_SIGNATURE_INVALID": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 401,
+                      "code": "PAYMENT_SIGNATURE_INVALID",
+                      "message": "Invalid payment signature.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PAYMENT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 503,
+                      "code": "PAYMENT_UNAVAILABLE",
+                      "message": "Payment service unavailable. Check the status and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "summary": "Receive a signed Cashfree sandbox webhook",
+        "tags": [
+          "Payment webhooks"
+        ]
+      }
+    },
+    "/seller/settlement-demo": {
+      "get": {
+        "operationId": "SellerSettlementsController_statement",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DemoAccountResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: finance.read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "seller": []
+          }
+        ],
+        "summary": "View this seller’s demo earnings, holds and payout history",
+        "tags": [
+          "Seller / Settlements"
         ]
       }
     },
@@ -14234,6 +16088,699 @@
         ]
       }
     },
+    "/user/products/{id}/view": {
+      "post": {
+        "description": "Call it once when a product page opens, from the shopper's own device, and ignore a failure.\nNeeds a token or X-Visitor-Id.",
+        "operationId": "UserActivityController_record",
+        "parameters": [
+          {
+            "name": "X-Visitor-Id",
+            "in": "header",
+            "description": "A random UUID the app or website makes once per device and keeps. Guests are known by it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "**VISITOR_ID_INVALID** - We could not recognise this device. Please reload the page and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "VISITOR_ID_INVALID": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 400,
+                      "code": "VISITOR_ID_INVALID",
+                      "message": "We could not recognise this device. Please reload the page and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "description": "**PRODUCT_UNAVAILABLE** - This product is no longer available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "PRODUCT_UNAVAILABLE": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "PRODUCT_UNAVAILABLE",
+                      "message": "This product is no longer available.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "**TOO_MANY_REQUESTS** - Too many attempts. Please wait a moment and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many attempts. Please wait a moment and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          },
+          {}
+        ],
+        "summary": "Record a product page view",
+        "tags": [
+          "User / Recently viewed & recommendations"
+        ]
+      }
+    },
+    "/user/recently-viewed": {
+      "get": {
+        "description": "?excludeProductId &deliveryType &pincode &page &limit — last viewed first, 50 at most.",
+        "operationId": "UserActivityController_recent",
+        "parameters": [
+          {
+            "name": "X-Visitor-Id",
+            "in": "header",
+            "description": "A random UUID the app or website makes once per device and keeps. Guests are known by it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deliveryType",
+            "required": false,
+            "in": "query",
+            "description": "STANDARD (default) or SAME_DAY, the app's Quick Drop.",
+            "schema": {
+              "enum": [
+                "STANDARD",
+                "SAME_DAY"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "pincode",
+            "required": false,
+            "in": "query",
+            "description": "Where to deliver. Without it nothing is promised: `delivery.status` is UNKNOWN, and SAME_DAY\nshows no products.",
+            "schema": {
+              "pattern": "^[1-9][0-9]{5}$",
+              "example": "110001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "excludeProductId",
+            "required": false,
+            "in": "query",
+            "description": "The product whose page is open: it was just viewed, so it would always come first.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ProductTileResource"
+                          }
+                        }
+                      },
+                      "required": [
+                        "products"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total_pages": {
+                          "type": "integer"
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total_pages",
+                        "current_page",
+                        "total_items",
+                        "per_page"
+                      ]
+                    },
+                    "link": {
+                      "type": "object",
+                      "properties": {
+                        "next": {
+                          "type": "boolean"
+                        },
+                        "prev": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "next",
+                        "prev"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data",
+                    "meta",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          },
+          {}
+        ],
+        "summary": "Get recently viewed products",
+        "tags": [
+          "User / Recently viewed & recommendations"
+        ]
+      },
+      "delete": {
+        "operationId": "UserActivityController_clear",
+        "parameters": [
+          {
+            "name": "X-Visitor-Id",
+            "in": "header",
+            "description": "A random UUID the app or website makes once per device and keeps. Guests are known by it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          },
+          {}
+        ],
+        "summary": "Clear the recently viewed products",
+        "tags": [
+          "User / Recently viewed & recommendations"
+        ]
+      }
+    },
+    "/user/recently-viewed/{productId}": {
+      "delete": {
+        "operationId": "UserActivityController_remove",
+        "parameters": [
+          {
+            "name": "X-Visitor-Id",
+            "in": "header",
+            "description": "A random UUID the app or website makes once per device and keeps. Guests are known by it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ],
+                      "example": null
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          },
+          {}
+        ],
+        "summary": "Remove one recently viewed product",
+        "tags": [
+          "User / Recently viewed & recommendations"
+        ]
+      }
+    },
+    "/user/recommendations": {
+      "get": {
+        "description": "?deliveryType &pincode &page &limit. `data.basis`: PERSONAL, or TRENDING while nothing is known\nabout the shopper (call the list \"Popular now\" then, not \"Recommended for you\").",
+        "operationId": "UserActivityController_recommended",
+        "parameters": [
+          {
+            "name": "X-Visitor-Id",
+            "in": "header",
+            "description": "A random UUID the app or website makes once per device and keeps. Guests are known by it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deliveryType",
+            "required": false,
+            "in": "query",
+            "description": "STANDARD (default) or SAME_DAY, the app's Quick Drop.",
+            "schema": {
+              "enum": [
+                "STANDARD",
+                "SAME_DAY"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "pincode",
+            "required": false,
+            "in": "query",
+            "description": "Where to deliver. Without it nothing is promised: `delivery.status` is UNKNOWN, and SAME_DAY\nshows no products.",
+            "schema": {
+              "pattern": "^[1-9][0-9]{5}$",
+              "example": "110001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ProductTileResource"
+                          }
+                        },
+                        "basis": {
+                          "type": "string",
+                          "enum": [
+                            "PERSONAL",
+                            "TRENDING"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "products",
+                        "basis"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total_pages": {
+                          "type": "integer"
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total_pages",
+                        "current_page",
+                        "total_items",
+                        "per_page"
+                      ]
+                    },
+                    "link": {
+                      "type": "object",
+                      "properties": {
+                        "next": {
+                          "type": "boolean"
+                        },
+                        "prev": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "next",
+                        "prev"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data",
+                    "meta",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "user": []
+          },
+          {}
+        ],
+        "summary": "Get recommended products",
+        "tags": [
+          "User / Recently viewed & recommendations"
+        ]
+      }
+    },
     "/user/home/app": {
       "get": {
         "description": "?tab (ALL, WOMEN …) &deliveryType (STANDARD, SAME_DAY) &pincode — tabs, delivery and the\nsections of that tab with live products and prices. Empty sections are left out.",
@@ -17248,298 +19795,6 @@
         "summary": "Read current order and payment attempt statuses",
         "tags": [
           "User / Order payments"
-        ]
-      }
-    },
-    "/webhooks/payments/razorpay": {
-      "post": {
-        "operationId": "PaymentWebhookController_razorpay",
-        "parameters": [
-          {
-            "name": "x-razorpay-signature",
-            "required": true,
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    },
-                    "statusCode": {
-                      "type": "integer",
-                      "enum": [
-                        200
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "nullable": true,
-                      "enum": [
-                        null
-                      ],
-                      "example": null
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "statusCode",
-                    "message",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "PAYMENT_VERIFICATION_FAILED": {
-                    "value": {
-                      "status": false,
-                      "statusCode": 400,
-                      "code": "PAYMENT_VERIFICATION_FAILED",
-                      "message": "The payment details could not be verified.",
-                      "data": null,
-                      "timestamp": "2026-12-16T06:30:00.000Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "PAYMENT_SIGNATURE_INVALID": {
-                    "value": {
-                      "status": false,
-                      "statusCode": 401,
-                      "code": "PAYMENT_SIGNATURE_INVALID",
-                      "message": "Invalid payment signature.",
-                      "data": null,
-                      "timestamp": "2026-12-16T06:30:00.000Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "PAYMENT_UNAVAILABLE": {
-                    "value": {
-                      "status": false,
-                      "statusCode": 503,
-                      "code": "PAYMENT_UNAVAILABLE",
-                      "message": "Payment service unavailable. Check the status and try again.",
-                      "data": null,
-                      "timestamp": "2026-12-16T06:30:00.000Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DefaultError"
-          }
-        },
-        "summary": "Receive a signed Razorpay test webhook",
-        "tags": [
-          "Payment webhooks"
-        ]
-      }
-    },
-    "/webhooks/payments/cashfree": {
-      "post": {
-        "operationId": "PaymentWebhookController_cashfree",
-        "parameters": [
-          {
-            "name": "x-webhook-signature",
-            "required": true,
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-webhook-timestamp",
-            "required": true,
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    },
-                    "statusCode": {
-                      "type": "integer",
-                      "enum": [
-                        200
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "nullable": true,
-                      "enum": [
-                        null
-                      ],
-                      "example": null
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "statusCode",
-                    "message",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "**PAYMENT_VERIFICATION_FAILED** - The payment details could not be verified.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "PAYMENT_VERIFICATION_FAILED": {
-                    "value": {
-                      "status": false,
-                      "statusCode": 400,
-                      "code": "PAYMENT_VERIFICATION_FAILED",
-                      "message": "The payment details could not be verified.",
-                      "data": null,
-                      "timestamp": "2026-12-16T06:30:00.000Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "**PAYMENT_SIGNATURE_INVALID** - Invalid payment signature.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "PAYMENT_SIGNATURE_INVALID": {
-                    "value": {
-                      "status": false,
-                      "statusCode": 401,
-                      "code": "PAYMENT_SIGNATURE_INVALID",
-                      "message": "Invalid payment signature.",
-                      "data": null,
-                      "timestamp": "2026-12-16T06:30:00.000Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "**PAYMENT_UNAVAILABLE** - Payment service unavailable. Check the status and try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                },
-                "examples": {
-                  "PAYMENT_UNAVAILABLE": {
-                    "value": {
-                      "status": false,
-                      "statusCode": 503,
-                      "code": "PAYMENT_UNAVAILABLE",
-                      "message": "Payment service unavailable. Check the status and try again.",
-                      "data": null,
-                      "timestamp": "2026-12-16T06:30:00.000Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DefaultError"
-          }
-        },
-        "summary": "Receive a signed Cashfree sandbox webhook",
-        "tags": [
-          "Payment webhooks"
         ]
       }
     },
@@ -21464,6 +23719,253 @@
         "summary": "List stock movements",
         "tags": [
           "Admin / Seller operations"
+        ]
+      }
+    },
+    "/admin/catalog/products/groups": {
+      "get": {
+        "description": "The same filters, one row per design: `data.groups`, each with its colours, their sizes, the\nowner's listing per size and other sellers' listing counts. A group never mixes sellers;\n?sellerId narrows to one seller. `meta` pages count groups; `data.totals` counts groups,\nproducts, sizes, listings and sellers for the whole filter. Read-only: publishing stays with\nthe seller. Declared before :id so \"groups\" is never read as an id.",
+        "operationId": "AdminCatalogProductsController_groups",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "ACTIVE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "MEN",
+                "WOMEN",
+                "BOYS",
+                "GIRLS",
+                "UNISEX"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminProductGroupResource"
+                          }
+                        },
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "groups": {
+                              "type": "integer",
+                              "description": "Product groups (designs)."
+                            },
+                            "products": {
+                              "type": "integer",
+                              "description": "Products (colours)."
+                            },
+                            "liveProducts": {
+                              "type": "integer"
+                            },
+                            "variants": {
+                              "type": "integer",
+                              "description": "Sizes."
+                            },
+                            "listings": {
+                              "type": "integer",
+                              "description": "Listings (not deleted); seller lists count your own only."
+                            },
+                            "liveListings": {
+                              "type": "integer"
+                            },
+                            "sellers": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "groups",
+                            "products",
+                            "liveProducts",
+                            "variants",
+                            "listings",
+                            "liveListings",
+                            "sellers"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "groups",
+                        "totals"
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "total_pages": {
+                          "type": "integer"
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total_pages",
+                        "current_page",
+                        "total_items",
+                        "per_page"
+                      ]
+                    },
+                    "link": {
+                      "type": "object",
+                      "properties": {
+                        "next": {
+                          "type": "boolean"
+                        },
+                        "prev": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "next",
+                        "prev"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data",
+                    "meta",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: catalog.qc",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "List catalog products grouped by design",
+        "tags": [
+          "Admin / Catalog Products"
         ]
       }
     },
@@ -25398,6 +27900,183 @@
         ]
       }
     },
+    "/admin/orders/{id}/fulfillments/{fulfillmentId}/delivery-demo": {
+      "post": {
+        "operationId": "AdminOrdersController_deliveryDemo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fulfillmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryDemoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AdminOrderDetailResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "**FORBIDDEN** - You don't have permission to do this. Please ask your administrator for access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "message": "You don't have permission to do this. Please ask your administrator for access.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "**ORDER_NOT_FOUND** - This order was not found. Please refresh and try again.\n\n**FULFILLMENT_NOT_FOUND** - This part of the order was not found. Please refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "ORDER_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "ORDER_NOT_FOUND",
+                      "message": "This order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "FULFILLMENT_NOT_FOUND": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 404,
+                      "code": "FULFILLMENT_NOT_FOUND",
+                      "message": "This part of the order was not found. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "**STATUS_CHANGED** - This was updated by someone else just now. Please refresh and try again.\n\n**DEMO_COD_MISMATCH** - Check the simulated COD amount for this package and the order total. No scan was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "STATUS_CHANGED": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "STATUS_CHANGED",
+                      "message": "This was updated by someone else just now. Please refresh and try again.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  },
+                  "DEMO_COD_MISMATCH": {
+                    "value": {
+                      "status": false,
+                      "statusCode": 409,
+                      "code": "DEMO_COD_MISMATCH",
+                      "message": "Check the simulated COD amount for this package and the order total. No scan was saved.",
+                      "data": null,
+                      "timestamp": "2026-12-16T06:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Simulate the next courier scan in local development",
+        "tags": [
+          "Admin / Orders"
+        ]
+      }
+    },
     "/admin/orders/{id}/cancel": {
       "post": {
         "description": "{ reason } — the whole order; a PENDING refund is raised for what was paid.",
@@ -28119,6 +30798,343 @@
         ]
       }
     },
+    "/admin/settlement-demo": {
+      "get": {
+        "operationId": "DemoSettlementsController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DemoSettlementsResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: payout.release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Demo seller accounts and settlement rules",
+        "tags": [
+          "Admin / Payouts"
+        ]
+      }
+    },
+    "/admin/settlement-demo/rules": {
+      "post": {
+        "operationId": "DemoSettlementsController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DemoSettlementsResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: payout.release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Create, edit or activate a demo settlement rule",
+        "tags": [
+          "Admin / Payouts"
+        ]
+      }
+    },
+    "/admin/settlement-demo/rules/archive": {
+      "post": {
+        "operationId": "DemoSettlementsController_archive",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoRuleArchiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DemoSettlementsResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: payout.release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Archive an inactive demo rule",
+        "tags": [
+          "Admin / Payouts"
+        ]
+      }
+    },
+    "/admin/settlement-demo/accounts/{sellerId}": {
+      "post": {
+        "operationId": "DemoSettlementsController_change",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoSettlementActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DemoSettlementsResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: payout.release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Simulate hold release, payout or return for one seller",
+        "tags": [
+          "Admin / Payouts"
+        ]
+      }
+    },
     "/admin/settings/commission-rules": {
       "get": {
         "operationId": "AdminSettingsController_commissionRules",
@@ -29582,6 +32598,159 @@
           }
         ],
         "summary": "Delete a statutory rate",
+        "tags": [
+          "Admin / Settings"
+        ]
+      }
+    },
+    "/admin/settings/same-day-delivery": {
+      "get": {
+        "operationId": "AdminSettingsController_sameDayDelivery",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SameDayDeliveryResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: settings.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Get the same-day delivery switch",
+        "tags": [
+          "Admin / Settings"
+        ]
+      },
+      "put": {
+        "description": "{ isEnabled } — live at once. Off hides same-day (quick) delivery from the seller panel, the\nwebsite and the app and refuses new same-day orders; orders already placed go on.",
+        "operationId": "AdminSettingsController_switchSameDayDelivery",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SameDayDeliveryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "statusCode": {
+                      "type": "integer",
+                      "enum": [
+                        200
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SameDayDeliveryResource"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "statusCode",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "description": "Required permissions: settings.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultError"
+          }
+        },
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "summary": "Switch same-day delivery on or off",
         "tags": [
           "Admin / Settings"
         ]
@@ -41644,6 +44813,18 @@
           "timestamp"
         ]
       },
+      "FeaturesResource": {
+        "type": "object",
+        "properties": {
+          "sameDayDelivery": {
+            "type": "boolean",
+            "description": "Same-day (quick) delivery. false: show nothing about it; past orders keep their label."
+          }
+        },
+        "required": [
+          "sameDayDelivery"
+        ]
+      },
       "SellerAuthUserResource": {
         "type": "object",
         "properties": {
@@ -45022,6 +48203,550 @@
           "fileSizeBytes"
         ]
       },
+      "ListingStatusCountsResource": {
+        "type": "object",
+        "properties": {
+          "DRAFT": {
+            "type": "integer"
+          },
+          "ACTIVE": {
+            "type": "integer"
+          },
+          "PAUSED": {
+            "type": "integer"
+          },
+          "BLOCKED": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "DRAFT",
+          "ACTIVE",
+          "PAUSED",
+          "BLOCKED"
+        ]
+      },
+      "GroupListingResource": {
+        "type": "object",
+        "properties": {
+          "listingStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "PAUSED",
+              "BLOCKED",
+              "ARCHIVED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "mrp": {
+            "type": "number"
+          },
+          "sellingPrice": {
+            "type": "number"
+          },
+          "listingStatusLabel": {
+            "type": "string"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "blockedReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "listingStatus",
+          "id",
+          "sellerSku",
+          "mrp",
+          "sellingPrice",
+          "listingStatusLabel",
+          "onHand",
+          "available",
+          "blockedReason"
+        ]
+      },
+      "GroupSizeResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "variantCode": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "listing": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GroupListingResource"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "size",
+          "variantCode",
+          "isActive",
+          "listing"
+        ]
+      },
+      "GroupProductResource": {
+        "type": "object",
+        "properties": {
+          "catalogStatus": {
+            "type": "string",
+            "description": "DRAFT or ACTIVE (old QC states are shown as DRAFT).",
+            "enum": [
+              "DRAFT",
+              "QC_PENDING",
+              "QC_REJECTED",
+              "ACTIVE",
+              "PAUSED",
+              "ARCHIVED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "baseColour": {
+            "type": "string"
+          },
+          "styleGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "brandStyleCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "catalogStatusLabel": {
+            "type": "string"
+          },
+          "mainImage": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductMediaResource"
+              }
+            ]
+          },
+          "listingStatusCounts": {
+            "$ref": "#/components/schemas/ListingStatusCountsResource"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupSizeResource"
+            }
+          }
+        },
+        "required": [
+          "catalogStatus",
+          "id",
+          "title",
+          "baseColour",
+          "styleGroupCode",
+          "brandStyleCode",
+          "catalogStatusLabel",
+          "mainImage",
+          "listingStatusCounts",
+          "updatedAt",
+          "sizes"
+        ]
+      },
+      "SellerProductGroupResource": {
+        "type": "object",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MEN",
+              "WOMEN",
+              "BOYS",
+              "GIRLS",
+              "UNISEX"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable id of the group for selection; not a database id."
+          },
+          "styleGroupCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when the group is a single product without a valid style group code."
+          },
+          "title": {
+            "type": "string",
+            "description": "The first colour's title."
+          },
+          "brand": {
+            "$ref": "#/components/schemas/RefResource"
+          },
+          "category": {
+            "$ref": "#/components/schemas/RefResource"
+          },
+          "genderLabel": {
+            "type": "string"
+          },
+          "mainImage": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductMediaResource"
+              }
+            ]
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Colours (products) in the group."
+          },
+          "liveProductCount": {
+            "type": "number"
+          },
+          "draftProductCount": {
+            "type": "number"
+          },
+          "sizeCount": {
+            "type": "number",
+            "description": "Sizes over all colours."
+          },
+          "sizesWithoutListing": {
+            "type": "number",
+            "description": "Sizes you have not priced yet (no listing)."
+          },
+          "listingCount": {
+            "type": "number",
+            "description": "Your listings (one per size you sell), archived ones not counted."
+          },
+          "liveListingCount": {
+            "type": "number"
+          },
+          "listingStatusCounts": {
+            "$ref": "#/components/schemas/ListingStatusCountsResource"
+          },
+          "pendingCount": {
+            "type": "number",
+            "description": "Draft colours plus draft / paused listings — what a bulk publish would try."
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The latest change of any colour."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupProductResource"
+            }
+          }
+        },
+        "required": [
+          "gender",
+          "key",
+          "styleGroupCode",
+          "title",
+          "brand",
+          "category",
+          "genderLabel",
+          "mainImage",
+          "productCount",
+          "liveProductCount",
+          "draftProductCount",
+          "sizeCount",
+          "sizesWithoutListing",
+          "listingCount",
+          "liveListingCount",
+          "listingStatusCounts",
+          "pendingCount",
+          "updatedAt",
+          "products"
+        ]
+      },
+      "PublishTallyResource": {
+        "type": "object",
+        "properties": {
+          "PUBLISHED": {
+            "type": "integer"
+          },
+          "ALREADY_LIVE": {
+            "type": "integer"
+          },
+          "BLOCKED": {
+            "type": "integer"
+          },
+          "SKIPPED": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "PUBLISHED",
+          "ALREADY_LIVE",
+          "BLOCKED",
+          "SKIPPED"
+        ]
+      },
+      "PublishSizeOutcomeResource": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "SKIPPED = not tried: no listing yet, the product could not go live, or listings were left out.",
+            "enum": [
+              "PUBLISHED",
+              "ALREADY_LIVE",
+              "BLOCKED",
+              "SKIPPED"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "e.g. PRICE_INVALID, VARIANT_INACTIVE, LISTING_BLOCKED, LISTING_MISSING, LISTING_PRODUCT_NOT_LIVE."
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Our team's reason, when the listing is blocked."
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "variantCode": {
+            "type": "string"
+          },
+          "listingId": {
+            "type": "string",
+            "nullable": true,
+            "description": "null = no listing (no SKU / price) for this size yet."
+          },
+          "sellerSku": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "result",
+          "code",
+          "message",
+          "reason",
+          "variantId",
+          "size",
+          "variantCode",
+          "listingId",
+          "sellerSku"
+        ]
+      },
+      "PublishProductOutcomeResource": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when the product was not found among yours."
+          },
+          "baseColour": {
+            "type": "string",
+            "nullable": true
+          },
+          "styleGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "PUBLISHED",
+              "ALREADY_LIVE",
+              "BLOCKED"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "e.g. PRODUCT_INCOMPLETE, BRAND_NOT_APPROVED, PRODUCT_NOT_FOUND, STATUS_CHANGED."
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "blockers": {
+            "description": "What the product still lacks, e.g. \"at least one image\".",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productId": {
+            "type": "string"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishSizeOutcomeResource"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "baseColour",
+          "styleGroupCode",
+          "result",
+          "code",
+          "message",
+          "blockers",
+          "productId",
+          "sizes"
+        ]
+      },
+      "BulkPublishResultResource": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "COMPLETE, PARTIAL (some live, some blocked), NOTHING_PUBLISHED (only blockers) or NOTHING_TO_DO (all already live).",
+            "enum": [
+              "COMPLETE",
+              "PARTIAL",
+              "NOTHING_PUBLISHED",
+              "NOTHING_TO_DO"
+            ]
+          },
+          "products": {
+            "$ref": "#/components/schemas/PublishTallyResource"
+          },
+          "listings": {
+            "$ref": "#/components/schemas/PublishTallyResource"
+          },
+          "sizesWithoutListing": {
+            "type": "number",
+            "description": "Sizes with no listing yet (nothing to publish for them)."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishProductOutcomeResource"
+            }
+          }
+        },
+        "required": [
+          "outcome",
+          "products",
+          "listings",
+          "sizesWithoutListing",
+          "items"
+        ]
+      },
+      "ProductFilterDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE"
+            ]
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "brandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MEN",
+              "WOMEN",
+              "BOYS",
+              "GIRLS",
+              "UNISEX"
+            ]
+          },
+          "search": {
+            "type": "string",
+            "description": "Title, brand style code, style group code or SKU code.",
+            "maxLength": 100
+          }
+        }
+      },
+      "BulkPublishDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "FILTER"
+            ]
+          },
+          "productIds": {
+            "type": "array",
+            "description": "SELECTED: product (colour) ids — every colour of each selected group, as the list showed it.",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "filter": {
+            "description": "FILTER: the filter the list used. Left out = all your products.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductFilterDto"
+              }
+            ]
+          },
+          "expectedGroupCount": {
+            "type": "integer",
+            "description": "FILTER (required): the number of product groups the list showed for this filter. When the\nfilter matches a different number now, nothing is published (409 BULK_SCOPE_CHANGED).",
+            "minimum": 0
+          },
+          "includeListings": {
+            "type": "boolean",
+            "description": "Also make your draft and paused listings on these products live. Default true."
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
       "UpdateProductDto": {
         "type": "object",
         "properties": {
@@ -45664,6 +49389,24 @@
           "updatedAt"
         ]
       },
+      "ListedProductResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "listings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingResource"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "listings"
+        ]
+      },
       "ListingItemDto": {
         "type": "object",
         "properties": {
@@ -46017,6 +49760,559 @@
           "actorId",
           "note",
           "createdAt"
+        ]
+      },
+      "SellerOrderLineResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "productTitle",
+          "sellerSku",
+          "size",
+          "quantity"
+        ]
+      },
+      "SellerOrderResource": {
+        "type": "object",
+        "properties": {
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "PREPAID",
+              "COD"
+            ]
+          },
+          "deliveryType": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "SAME_DAY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "ACCEPTED",
+              "PACKED",
+              "HANDED_OVER",
+              "IN_TRANSIT",
+              "OUT_FOR_DELIVERY",
+              "DELIVERED",
+              "CANCELLED",
+              "RTO_IN_TRANSIT",
+              "RTO_DELIVERED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "fulfillmentNumber": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "placedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "destinationCity": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "acceptBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "packBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "promisedBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "itemsTotal": {
+            "type": "number",
+            "nullable": true
+          },
+          "shippingFee": {
+            "type": "number",
+            "nullable": true
+          },
+          "codFee": {
+            "type": "number",
+            "nullable": true
+          },
+          "payableTotal": {
+            "type": "number",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOrderLineResource"
+            }
+          }
+        },
+        "required": [
+          "paymentMethod",
+          "deliveryType",
+          "status",
+          "id",
+          "fulfillmentNumber",
+          "orderNumber",
+          "placedAt",
+          "customerName",
+          "destinationCity",
+          "statusLabel",
+          "acceptBy",
+          "packBy",
+          "promisedBy",
+          "itemsTotal",
+          "shippingFee",
+          "codFee",
+          "payableTotal",
+          "items"
+        ]
+      },
+      "SellerOrderCounts": {
+        "type": "object",
+        "properties": {
+          "ALL": {
+            "type": "number",
+            "default": 0
+          },
+          "NEW": {
+            "type": "number",
+            "default": 0
+          },
+          "TO_PACK": {
+            "type": "number",
+            "default": 0
+          },
+          "PACKED": {
+            "type": "number",
+            "default": 0
+          },
+          "IN_TRANSIT": {
+            "type": "number",
+            "default": 0
+          },
+          "DELIVERED": {
+            "type": "number",
+            "default": 0
+          },
+          "RTO": {
+            "type": "number",
+            "default": 0
+          },
+          "CANCELLED": {
+            "type": "number",
+            "default": 0
+          }
+        },
+        "required": [
+          "ALL",
+          "NEW",
+          "TO_PACK",
+          "PACKED",
+          "IN_TRANSIT",
+          "DELIVERED",
+          "RTO",
+          "CANCELLED"
+        ]
+      },
+      "SellerOrderPageResource": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOrderResource"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/SellerOrderCounts"
+          }
+        },
+        "required": [
+          "orders",
+          "counts"
+        ]
+      },
+      "SellerOrderDetailResource": {
+        "type": "object",
+        "properties": {
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "PREPAID",
+              "COD"
+            ]
+          },
+          "deliveryType": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "SAME_DAY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "ACCEPTED",
+              "PACKED",
+              "HANDED_OVER",
+              "IN_TRANSIT",
+              "OUT_FOR_DELIVERY",
+              "DELIVERED",
+              "CANCELLED",
+              "RTO_IN_TRANSIT",
+              "RTO_DELIVERED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "fulfillmentNumber": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "placedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "destinationCity": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "acceptBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "packBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "promisedBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "itemsTotal": {
+            "type": "number",
+            "nullable": true
+          },
+          "shippingFee": {
+            "type": "number",
+            "nullable": true
+          },
+          "codFee": {
+            "type": "number",
+            "nullable": true
+          },
+          "payableTotal": {
+            "type": "number",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOrderLineResource"
+            }
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "shipTo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Available while the seller is preparing this package."
+          },
+          "acceptedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "packedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "handedOverAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "partnerCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "awbNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "paymentMethod",
+          "deliveryType",
+          "status",
+          "id",
+          "fulfillmentNumber",
+          "orderNumber",
+          "placedAt",
+          "customerName",
+          "destinationCity",
+          "statusLabel",
+          "acceptBy",
+          "packBy",
+          "promisedBy",
+          "itemsTotal",
+          "shippingFee",
+          "codFee",
+          "payableTotal",
+          "items",
+          "warehouseName",
+          "warehouseCode",
+          "shipTo",
+          "acceptedAt",
+          "packedAt",
+          "handedOverAt",
+          "cancelledAt",
+          "cancelReason",
+          "partnerCode",
+          "awbNumber"
+        ]
+      },
+      "DispatchSellerPackageDto": {
+        "type": "object",
+        "properties": {
+          "partnerCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .:&_-]*$",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "awbNumber": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "partnerCode",
+          "awbNumber"
+        ]
+      },
+      "CancelSellerPackageDto": {
+        "type": "object",
+        "properties": {
+          "expectedStatus": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "ACCEPTED",
+              "PACKED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "expectedStatus",
+          "reason"
+        ]
+      },
+      "DemoEntryResource": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SALE",
+              "RELEASE",
+              "RETURN",
+              "PAYOUT"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "gross": {
+            "type": "number"
+          },
+          "commission": {
+            "type": "number"
+          },
+          "fee": {
+            "type": "number"
+          },
+          "feeTax": {
+            "type": "number"
+          },
+          "tcs": {
+            "type": "number"
+          },
+          "tds": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string"
+          },
+          "units": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "eligibleAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "itemId": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "amount",
+          "gross",
+          "commission",
+          "fee",
+          "feeTax",
+          "tcs",
+          "tds",
+          "note",
+          "units",
+          "remaining",
+          "pending",
+          "createdAt",
+          "eligibleAt",
+          "itemId",
+          "title",
+          "orderNumber"
+        ]
+      },
+      "DemoAccountResource": {
+        "type": "object",
+        "properties": {
+          "sellerId": {
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "bankReady": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "paid": {
+            "type": "number"
+          },
+          "reversed": {
+            "type": "number"
+          },
+          "recovery": {
+            "type": "number"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoEntryResource"
+            }
+          }
+        },
+        "required": [
+          "sellerId",
+          "sellerName",
+          "bankReady",
+          "revision",
+          "pending",
+          "available",
+          "paid",
+          "reversed",
+          "recovery",
+          "entries"
         ]
       },
       "CouponSpendingResource": {
@@ -51253,6 +55549,7 @@
             "nullable": true,
             "description": "Why it is not AVAILABLE.",
             "enum": [
+              "TURNED_OFF",
               "PINCODE_REQUIRED",
               "PINCODE_NOT_SERVED",
               "CLOSED_TODAY",
@@ -56011,6 +60308,257 @@
           "legalName"
         ]
       },
+      "AdminGroupListingResource": {
+        "type": "object",
+        "properties": {
+          "listingStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "PAUSED",
+              "BLOCKED",
+              "ARCHIVED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "mrp": {
+            "type": "number"
+          },
+          "sellingPrice": {
+            "type": "number"
+          },
+          "listingStatusLabel": {
+            "type": "string"
+          },
+          "blockedReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "listingStatus",
+          "id",
+          "sellerSku",
+          "mrp",
+          "sellingPrice",
+          "listingStatusLabel",
+          "blockedReason"
+        ]
+      },
+      "AdminGroupSizeResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "variantCode": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "ownerListing": {
+            "nullable": true,
+            "description": "null = the product's seller has no listing (price) for this size.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminGroupListingResource"
+              }
+            ]
+          },
+          "otherSellerListings": {
+            "type": "number",
+            "description": "Listings other sellers have on this size."
+          }
+        },
+        "required": [
+          "id",
+          "size",
+          "variantCode",
+          "isActive",
+          "ownerListing",
+          "otherSellerListings"
+        ]
+      },
+      "AdminGroupProductResource": {
+        "type": "object",
+        "properties": {
+          "catalogStatus": {
+            "type": "string",
+            "description": "DRAFT or ACTIVE (old QC states are shown as DRAFT).",
+            "enum": [
+              "DRAFT",
+              "QC_PENDING",
+              "QC_REJECTED",
+              "ACTIVE",
+              "PAUSED",
+              "ARCHIVED"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "baseColour": {
+            "type": "string"
+          },
+          "styleGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "brandStyleCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "catalogStatusLabel": {
+            "type": "string"
+          },
+          "mainImageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageCount": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroupSizeResource"
+            }
+          }
+        },
+        "required": [
+          "catalogStatus",
+          "id",
+          "title",
+          "baseColour",
+          "styleGroupCode",
+          "brandStyleCode",
+          "catalogStatusLabel",
+          "mainImageUrl",
+          "imageCount",
+          "updatedAt",
+          "sizes"
+        ]
+      },
+      "AdminProductGroupResource": {
+        "type": "object",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MEN",
+              "WOMEN",
+              "BOYS",
+              "GIRLS",
+              "UNISEX"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable id of the group; not a database id."
+          },
+          "styleGroupCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "seller": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminSellerRefResource"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The first colour's title."
+          },
+          "brand": {
+            "$ref": "#/components/schemas/RefResource"
+          },
+          "category": {
+            "$ref": "#/components/schemas/RefResource"
+          },
+          "genderLabel": {
+            "type": "string"
+          },
+          "mainImageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Colours (products) in the group."
+          },
+          "liveProductCount": {
+            "type": "number"
+          },
+          "draftProductCount": {
+            "type": "number"
+          },
+          "sizeCount": {
+            "type": "number",
+            "description": "Sizes over all colours."
+          },
+          "ownerListingCount": {
+            "type": "number",
+            "description": "Sizes the product's seller has a listing for."
+          },
+          "listingCount": {
+            "type": "number",
+            "description": "Listings of every seller on these sizes (not deleted)."
+          },
+          "liveListingCount": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroupProductResource"
+            }
+          }
+        },
+        "required": [
+          "gender",
+          "key",
+          "styleGroupCode",
+          "seller",
+          "title",
+          "brand",
+          "category",
+          "genderLabel",
+          "mainImageUrl",
+          "productCount",
+          "liveProductCount",
+          "draftProductCount",
+          "sizeCount",
+          "ownerListingCount",
+          "listingCount",
+          "liveListingCount",
+          "updatedAt",
+          "products"
+        ]
+      },
       "AdminProductListItemResource": {
         "type": "object",
         "properties": {
@@ -58641,6 +63189,10 @@
               "refundable": "1299.00"
             }
           },
+          "deliveryDemoEnabled": {
+            "type": "boolean",
+            "description": "Allows simulated courier scans on a local development database."
+          },
           "shippingAddress": {
             "type": "object",
             "description": "Snapshot of the address at checkout."
@@ -58768,6 +63320,7 @@
           "paymentStatus",
           "checkoutSource",
           "amounts",
+          "deliveryDemoEnabled",
           "shippingAddress",
           "shipPincode",
           "itemsTotal",
@@ -58796,6 +63349,33 @@
           "fulfillments",
           "placedAt",
           "createdAt"
+        ]
+      },
+      "DeliveryDemoDto": {
+        "type": "object",
+        "properties": {
+          "shipmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "IN_TRANSIT",
+              "OUT_FOR_DELIVERY",
+              "DELIVERED"
+            ]
+          },
+          "codCollected": {
+            "type": "number",
+            "description": "Confirm the exact package amount in rupees, only on a COD delivery.",
+            "minimum": 0,
+            "multipleOf": 0.01
+          }
+        },
+        "required": [
+          "shipmentId",
+          "status"
         ]
       },
       "CancelOrderDto": {
@@ -59495,6 +64075,189 @@
           "note"
         ]
       },
+      "DemoRuleResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "sellerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "commissionPercent": {
+            "type": "number"
+          },
+          "fixedFee": {
+            "type": "number"
+          },
+          "feeTaxPercent": {
+            "type": "number"
+          },
+          "holdDays": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sellerId",
+          "sellerName",
+          "commissionPercent",
+          "fixedFee",
+          "feeTaxPercent",
+          "holdDays",
+          "active"
+        ]
+      },
+      "DemoSettlementsResource": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoRuleResource"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoAccountResource"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "revision",
+          "rules",
+          "accounts"
+        ]
+      },
+      "DemoRuleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90
+          },
+          "sellerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "commissionPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "multipleOf": 0.01
+          },
+          "fixedFee": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 99999999,
+            "multipleOf": 0.01
+          },
+          "feeTaxPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "multipleOf": 0.01
+          },
+          "holdDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name",
+          "commissionPercent",
+          "fixedFee",
+          "feeTaxPercent",
+          "holdDays",
+          "active",
+          "revision"
+        ]
+      },
+      "DemoRuleArchiveDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ]
+      },
+      "DemoSettlementActionDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "RELEASE",
+              "PAYOUT",
+              "RETURN"
+            ]
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32767
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "action",
+          "revision"
+        ]
+      },
       "CommissionRuleResource": {
         "type": "object",
         "properties": {
@@ -59978,6 +64741,29 @@
           "code",
           "ratePercent",
           "effectiveFrom"
+        ]
+      },
+      "SameDayDeliveryResource": {
+        "type": "object",
+        "properties": {
+          "isEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isEnabled"
+        ]
+      },
+      "SameDayDeliveryDto": {
+        "type": "object",
+        "properties": {
+          "isEnabled": {
+            "type": "boolean",
+            "description": "false hides same-day (quick) delivery from sellers and shoppers at once."
+          }
+        },
+        "required": [
+          "isEnabled"
         ]
       },
       "AdminCustomerResource": {

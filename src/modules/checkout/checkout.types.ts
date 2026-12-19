@@ -122,6 +122,8 @@ export interface CheckoutCalculation {
 }
 
 export const NODE_REASON_TEXT: Record<NodeReason, string> = {
+  TURNED_OFF:
+    'Same-day delivery is not available right now. Please choose standard delivery.',
   PINCODE_REQUIRED: 'Choose a delivery address.',
   PINCODE_NOT_SERVED: 'This cannot be delivered to your pincode this way.',
   CLOSED_TODAY: 'The store that has this is closed today.',

@@ -13,6 +13,7 @@ import {
   roughBasket,
   usable,
 } from './coupon-finder.service';
+import { NOT_ONLY_SAME_DAY } from './coupon-offer';
 import { Basket, Quoter } from './coupon-quote';
 import {
   CouponContext,
@@ -643,6 +644,20 @@ describe('the best coupon', () => {
     ]);
     const best = await f.service.best(f.db, 'u1', basket());
     expect(best?.coupon.code).toBe('SHOP');
+  });
+
+  it('leaves out coupons for same-day alone while that is switched off', async () => {
+    const asked = async (sameDayOn?: boolean) => {
+      const f = finder([]);
+      await f.service.rank(f.db, 'u1', basket({ sameDayOn }), 10);
+      await f.service.best(f.db, 'u1', basket({ sameDayOn }));
+      return f.findMany.mock.calls.map(([{ where }]) =>
+        where.AND.includes(NOT_ONLY_SAME_DAY),
+      );
+    };
+    expect(await asked()).toEqual([false, false]);
+    expect(await asked(true)).toEqual([false, false]);
+    expect(await asked(false)).toEqual([true, true]);
   });
 
   it('finds none when nothing saves anything', async () => {

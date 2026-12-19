@@ -24,6 +24,7 @@ import { toPaise } from '@/modules/seller/products/catalog-rules';
 import { partCancellation, refundsFees } from './order-money';
 import { returnCoupon, reverseCoupon } from './coupon-ledger';
 import { releaseSlots, releaseStock } from './reservations';
+import { completeDemoOrder, deliveryDemoEnabled } from './delivery-demo';
 
 type Tx = Prisma.TransactionClient;
 
@@ -188,6 +189,13 @@ export class OrderCancellationService {
       paidPaise(order, order.payments),
       order.refunds,
     );
+    // The final pending package may be cancelled after the other demo deliveries.
+    if (
+      others.length &&
+      others.every((p) => p.status === FulfillmentStatus.DELIVERED) &&
+      deliveryDemoEnabled(order)
+    )
+      await completeDemoOrder(tx, order.id);
     const refund = others.length
       ? Math.min(money.cancelled, refundable)
       : refundable;

@@ -10,12 +10,14 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthenticatedAdminUser } from '@/common/auth/jwt.constants';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SuccessMessage } from '@/common/messages/app-error';
+import { successText } from '@/common/messages/catalog';
 import { ApiResult } from '@/common/swagger/api-result';
 import { parseId } from '@/common/utils/ids';
 import { ResponseBuilder } from '@/common/utils/response-builder';
@@ -29,6 +31,7 @@ import {
   CreateStatutoryRateDto,
   CreateTaxRuleDto,
   EndRuleDto,
+  SameDayDeliveryDto,
   StatutoryRateQueryDto,
   TaxPreviewQueryDto,
   TaxRuleQueryDto,
@@ -37,6 +40,7 @@ import {
 import {
   CommissionPreviewResource,
   CommissionRuleResource,
+  SameDayDeliveryResource,
   StatutoryRateResource,
   TaxPreviewResource,
   TaxRuleResource,
@@ -44,7 +48,7 @@ import {
 import { AdminSettingsService } from './settings.service';
 
 /**
- * Commission, GST and TCS / TDS settings. Every route needs settings.manage. A rule that has
+ * Commission, GST, TCS / TDS and same-day delivery settings. Every route needs settings.manage. A rule that has
  * started cannot be edited or deleted: end it and add a new one.
  */
 @ApiTags('Admin / Settings')
@@ -256,6 +260,41 @@ export class AdminSettingsController {
       parseId(id),
     );
     return ResponseBuilder.success(data);
+  }
+
+  // ------------------------------------------------------ same-day delivery
+
+  @ApiOperation({ summary: 'Get the same-day delivery switch' })
+  @ApiResult(SameDayDeliveryResource)
+  @Get('same-day-delivery')
+  @SuccessMessage('SAME_DAY_SWITCH_LOADED')
+  async sameDayDelivery() {
+    return ResponseBuilder.success(
+      SameDayDeliveryResource.transform(await this.settings.sameDayDelivery()),
+    );
+  }
+
+  /**
+   * { isEnabled } — live at once. Off hides same-day (quick) delivery from the seller panel, the
+   * website and the app and refuses new same-day orders; orders already placed go on.
+   */
+  @ApiOperation({ summary: 'Switch same-day delivery on or off' })
+  @ApiResult(SameDayDeliveryResource)
+  @Put('same-day-delivery')
+  async switchSameDayDelivery(
+    @CurrentUser() admin: AuthenticatedAdminUser,
+    @Body() dto: SameDayDeliveryDto,
+  ) {
+    const data = await this.settings.switchSameDayDelivery(
+      adminContext(admin),
+      dto.isEnabled,
+    );
+    return ResponseBuilder.success(
+      SameDayDeliveryResource.transform(data),
+      successText(
+        data.isEnabled ? 'SAME_DAY_SWITCHED_ON' : 'SAME_DAY_SWITCHED_OFF',
+      ),
+    );
   }
 }
 

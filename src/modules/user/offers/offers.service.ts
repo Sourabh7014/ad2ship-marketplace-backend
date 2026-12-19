@@ -13,6 +13,7 @@ import {
   evaluateCoupon,
 } from '@/modules/checkout/coupon-rules';
 import { istToday, toPaise } from '@/modules/seller/products/catalog-rules';
+import { isSameDayOn } from '../shopping/delivery';
 import { PRODUCT_WITH_OFFERS_INCLUDE } from '../shopping/shop.query';
 import { productOffers, rupees } from '../shopping/shop-rules';
 import { OffersQueryDto } from './offers.dto';
@@ -63,7 +64,11 @@ export class UserOffersService {
             },
           ]
         : [];
-    const { AND, ...running } = this.finder.publicWhere(new Date(), null);
+    const { AND, ...running } = this.finder.publicWhere(
+      new Date(),
+      null,
+      await isSameDayOn(this.prisma),
+    );
     const { data, meta } = await paginate<OfferRow>(
       this.prisma.coupon,
       {
@@ -136,6 +141,7 @@ export class UserOffersService {
       where: this.finder.publicWhere(
         now,
         lines.map((l) => l.line),
+        await isSameDayOn(this.prisma),
       ),
       include: couponInclude(
         istToday(now),

@@ -5,6 +5,7 @@ import {
   SameDayNode,
   checkDelivery,
   deliveryScope,
+  isSameDayOn,
   istClock,
   sameDayCheck,
   sameDayPromise,
@@ -107,15 +108,16 @@ describe('same-day delivery', () => {
 });
 
 describe('delivery of a request', () => {
-  const db = () => ({
+  const db = (setting: { isEnabled: boolean } | null = null) => ({
     nodeServiceArea: {
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    deliverySetting: { findUnique: jest.fn().mockResolvedValue(setting) },
   });
   const prisma = (mock: ReturnType<typeof db>) => mock as never;
 
-  it('promises nothing without a pincode and asks no database', async () => {
+  it('promises nothing without a pincode and looks for no warehouse', async () => {
     const mock = db();
     expect(await checkDelivery(prisma(mock), {})).toMatchObject({
       type: 'STANDARD',
@@ -157,5 +159,38 @@ describe('delivery of a request', () => {
     expect(
       await deliveryScope(prisma(mock), { ...query, pincode: '110001' }),
     ).toEqual({ nodeIds: [], inStock: true });
+  });
+
+  it('is on until an admin switches it off', async () => {
+    expect(await isSameDayOn(prisma(db()))).toBe(true);
+    expect(await isSameDayOn(prisma(db({ isEnabled: true })))).toBe(true);
+    expect(await isSameDayOn(prisma(db({ isEnabled: false })))).toBe(false);
+  });
+
+  it('switched off, same-day sells nothing and does not ask for a pincode', async () => {
+    const mock = db({ isEnabled: false });
+    const query = { deliveryType: DeliveryType.SAME_DAY };
+    for (const pincode of [undefined, '110001']) {
+      expect(await checkDelivery(prisma(mock), { ...query, pincode })).toEqual({
+        type: 'SAME_DAY',
+        status: 'UNAVAILABLE',
+        reason: 'TURNED_OFF',
+        promiseBy: null,
+        nodeIds: [],
+      });
+      expect(await deliveryScope(prisma(mock), { ...query, pincode })).toEqual({
+        nodeIds: [],
+        inStock: true,
+      });
+    }
+    expect(mock.nodeServiceArea.findMany).not.toHaveBeenCalled();
+  });
+
+  it('switched off, standard delivery goes on as before', async () => {
+    const mock = db({ isEnabled: false });
+    mock.nodeServiceArea.findFirst.mockResolvedValue({ id: 'a1' });
+    expect(
+      await checkDelivery(prisma(mock), { pincode: '110001' }),
+    ).toMatchObject({ type: 'STANDARD', status: 'AVAILABLE', nodeIds: null });
   });
 });

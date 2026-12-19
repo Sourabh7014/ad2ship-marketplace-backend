@@ -204,6 +204,7 @@ function mockPrisma() {
       updateMany: jest.fn(),
       findUnique: jest.fn(),
     },
+    productView: { deleteMany: jest.fn() },
   };
   prisma.$transaction = jest.fn((arg: unknown) =>
     typeof arg === 'function' ? arg(prisma) : Promise.all(arg as unknown[]),
@@ -502,6 +503,9 @@ describe('Customer app (/user)', () => {
       );
       expect(prisma.userAddress.updateMany).toHaveBeenCalled();
       expect(prisma.userSavedCard.deleteMany).toHaveBeenCalledWith({
+        where: { userId: uid(7) },
+      });
+      expect(prisma.productView.deleteMany).toHaveBeenCalledWith({
         where: { userId: uid(7) },
       });
       expect(prisma.userUpiId.deleteMany).not.toHaveBeenCalled();

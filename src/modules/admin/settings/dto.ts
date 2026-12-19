@@ -1,5 +1,6 @@
 import { CommissionScope, StatutoryRateCode } from '@prisma/client';
 import {
+  BooleanField,
   ChoiceField,
   DateField,
   DecimalField,
@@ -226,4 +227,12 @@ export class CreateStatutoryRateDto {
 
   @TextField('Note', 500, { optional: true })
   note?: string;
+}
+
+// ------------------------------------------------------ same-day delivery
+
+export class SameDayDeliveryDto {
+  /** false hides same-day (quick) delivery from sellers and shoppers at once. */
+  @BooleanField('Same-day delivery')
+  isEnabled!: boolean;
 }

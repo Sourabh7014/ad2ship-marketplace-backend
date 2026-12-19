@@ -468,17 +468,7 @@ export class ProductsService {
     if (product.catalogStatus !== target) {
       if (target === CatalogStatus.ACTIVE)
         await this.assertCanGoLive(sellerId, product);
-      // Atomic: only from the status checked above.
-      const { count } = await this.prisma.catalogProduct.updateMany({
-        where: { id, deletedAt: null, catalogStatus: product.catalogStatus },
-        data: {
-          catalogStatus: target,
-          // Only the first time: coming back from draft is not a new arrival.
-          ...(target === CatalogStatus.ACTIVE && !product.firstPublishedAt
-            ? { firstPublishedAt: new Date() }
-            : {}),
-        },
-      });
+      const count = await this.moveStatus(this.prisma, product, target);
       if (!count) throw new AppError('STATUS_CHANGED');
     }
     return {
@@ -547,9 +537,38 @@ export class ProductsService {
     };
   }
 
-  // ----------------------------------------------------------------- helpers
+  /**
+   * Atomic status change: only from the status the caller checked, so two changes at once cannot
+   * both win. Returns 1, or 0 when the status changed meanwhile. `db` may be a transaction.
+   */
+  async moveStatus(
+    db: Pick<Prisma.TransactionClient, 'catalogProduct'>,
+    product: Pick<CatalogProduct, 'id' | 'catalogStatus' | 'firstPublishedAt'>,
+    target: CatalogStatus,
+  ): Promise<number> {
+    const { count } = await db.catalogProduct.updateMany({
+      where: {
+        id: product.id,
+        deletedAt: null,
+        catalogStatus: product.catalogStatus,
+      },
+      data: {
+        catalogStatus: target,
+        // Only the first time: coming back from draft is not a new arrival.
+        ...(target === CatalogStatus.ACTIVE && !product.firstPublishedAt
+          ? { firstPublishedAt: new Date() }
+          : {}),
+      },
+    });
+    return count;
+  }
 
-  private async assertCanGoLive(sellerId: string, product: CatalogProduct) {
+  /**
+   * What making the product ACTIVE needs: brand and product type still approved for the seller,
+   * then images, an active size and every mandatory detail (PRODUCT_INCOMPLETE with
+   * `details.blockers`). Throws the first AppError.
+   */
+  async assertCanGoLive(sellerId: string, product: CatalogProduct) {
     await this.access.assertBrandSellable(sellerId, product.brandId);
     await this.access.assertCategorySellable(sellerId, product.categoryId);
     const readiness = await this.liveReadiness(product);
@@ -560,6 +579,8 @@ export class ProductsService {
         details: { blockers: readiness.blockers },
       });
   }
+
+  // ----------------------------------------------------------------- helpers
 
   private resolveHsn(
     input: string | undefined | null,

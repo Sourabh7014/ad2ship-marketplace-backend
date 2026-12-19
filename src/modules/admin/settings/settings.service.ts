@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { CommissionScope, Prisma, StatutoryRateCode } from '@prisma/client';
+import {
+  CommissionScope,
+  DeliveryType,
+  Prisma,
+  StatutoryRateCode,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { AppError } from '@/common/messages/app-error';
 import { STATUTORY_RATE_LABEL } from '@/common/messages/labels';
@@ -9,6 +14,7 @@ import {
   istToday,
   toPaise,
 } from '@/modules/seller/products/catalog-rules';
+import { isSameDayOn } from '@/modules/user/shopping/delivery';
 import type { AdminContext } from '../admin-access';
 import { AdminAuditService } from '../audit/admin-audit.service';
 import { istDayStart, paiseToAmount } from '../orders/order-rules';
@@ -535,6 +541,37 @@ export class AdminSettingsService {
       );
     });
     return { id };
+  }
+
+  // ------------------------------------------------------ same-day delivery
+
+  async sameDayDelivery() {
+    return { isEnabled: await isSameDayOn(this.prisma) };
+  }
+
+  /**
+   * Hides same-day (quick) delivery from sellers and shoppers, or brings it back. Warehouse
+   * approvals, pincodes, fees and limits are kept; orders already placed go on as promised.
+   */
+  async switchSameDayDelivery(admin: AdminContext, isEnabled: boolean) {
+    const deliveryType = DeliveryType.SAME_DAY;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.deliverySetting.upsert({
+        where: { deliveryType },
+        update: { isEnabled },
+        create: { deliveryType, isEnabled },
+      });
+      await this.audit.record(
+        admin,
+        {
+          action: 'SAME_DAY_DELIVERY_SWITCHED',
+          entityType: 'delivery_settings',
+          changes: { isEnabled },
+        },
+        tx,
+      );
+    });
+    return { isEnabled };
   }
 
   // ----------------------------------------------------------------- helpers

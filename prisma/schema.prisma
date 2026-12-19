@@ -274,6 +274,8 @@ model Seller {
   returnRequests    ReturnRequest[]
   commissionRules   CommissionRule[]
   ledgerEntries     SellerLedgerEntry[]
+  demoSettlements   DemoSettlementEntry[]
+  demoPolicies      DemoSettlementPolicy[]
   payouts           Payout[]
   settings          SellerSetting?
   homeItems         HomeSectionItem[]
@@ -954,6 +956,7 @@ model CatalogProduct {
   homeItems       HomeSectionItem[]
   collectionItems CollectionItem[]
   popularity      ProductPopularity?
+  views           ProductView[]
 
   @@index([brandId])
   @@index([categoryId, gender, catalogStatus])
@@ -1332,6 +1335,7 @@ model User {
   couponRedemptions CouponRedemption[]
   orderKeys         OrderIdempotencyKey[]
   couponAttempt     CouponAttempt?
+  productViews      ProductView[]
 
   @@map("users")
 }
@@ -1698,6 +1702,7 @@ model OrderItem {
   returnRequests      ReturnRequest[]
   refunds             Refund[]
   ledgerEntries       SellerLedgerEntry[]
+  demoSettlements     DemoSettlementEntry[]
   discountAllocations OrderDiscountAllocation[]
 
   @@index([orderId])
@@ -2118,6 +2123,51 @@ model Payout {
 }
 
 // =====================================================================
+// Separate sandbox ledger. These rows can never fund a bank payout.
+model DemoSettlementPolicy {
+  id                Int      @id @default(autoincrement())
+  name              String   @db.VarChar(90)
+  sellerId          String?  @map("seller_id") @db.Uuid
+  active            Boolean  @default(false)
+  archived          Boolean  @default(false)
+  seller            Seller?  @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  commissionPercent Decimal  @map("commission_percent") @db.Decimal(5, 2)
+  fixedFee          Decimal  @map("fixed_fee") @db.Decimal(10, 2)
+  feeTaxPercent     Decimal  @map("fee_tax_percent") @db.Decimal(5, 2)
+  holdDays          Int      @map("hold_days")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("demo_settlement_policy")
+}
+
+/// Amounts in paise. Preserve per-unit net amounts for exact partial reversals.
+model DemoSettlementEntry {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String   @unique @db.VarChar(100)
+  sellerId    String   @map("seller_id") @db.Uuid
+  orderItemId String?  @map("order_item_id") @db.Uuid
+  kind        String   @db.VarChar(12)
+  amount      BigInt
+  gross       BigInt   @default(0)
+  commission  BigInt   @default(0)
+  fee         BigInt   @default(0)
+  feeTax      BigInt   @default(0) @map("fee_tax")
+  tcs         BigInt   @default(0)
+  tds         BigInt   @default(0)
+  unitNet     BigInt[] @default([]) @map("unit_net")
+  units       Int      @default(0)
+  eligibleAt  DateTime? @map("eligible_at")
+  note        String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  seller    Seller     @relation(fields: [sellerId], references: [id])
+  orderItem OrderItem? @relation(fields: [orderItemId], references: [id])
+
+  @@index([sellerId, createdAt])
+  @@index([orderItemId])
+  @@map("demo_settlement_entries")
+}
+
 // 12. Reference data
 // =====================================================================
 
@@ -2496,8 +2546,10 @@ model Campaign {
 }
 
 /// What shoppers are told about each delivery type. null = say nothing about it.
+/// isEnabled is the admin's switch for SAME_DAY (quick delivery); STANDARD is always on. No row = on.
 model DeliverySetting {
   deliveryType      DeliveryType @id @map("delivery_type")
+  isEnabled         Boolean      @default(true) @map("is_enabled")
   minOrderValue     Decimal?     @map("min_order_value") @db.Decimal(12, 2)
   freeDeliveryAbove Decimal?     @map("free_delivery_above") @db.Decimal(12, 2)
   message           String?      @db.VarChar(120)
@@ -2506,10 +2558,32 @@ model DeliverySetting {
   @@map("delivery_settings")
 }
 
+/// Product page views (modules/user/activity): one row per shopper and product. The shopper is a
+/// customer or a guest's device, never both (CHECK in the migration). Rows last 90 days.
+model ProductView {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String?  @map("user_id") @db.Uuid
+  visitorId     String?  @map("visitor_id") @db.Uuid
+  productId     String   @map("product_id") @db.Uuid
+  viewCount     Int      @default(1) @map("view_count")
+  firstViewedAt DateTime @default(now()) @map("first_viewed_at")
+  lastViewedAt  DateTime @default(now()) @map("last_viewed_at")
+
+  user    User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@unique([visitorId, productId])
+  @@index([productId])
+  @@index([lastViewedAt])
+  @@map("product_views")
+}
+
 /// "Trending" scores, rebuilt every few minutes (modules/homepage/popularity.service.ts) from
-/// wishlists, carts and orders. No row = no recent activity.
+/// page views, wishlists, carts and orders. No row = no recent activity.
 model ProductPopularity {
   productId    String   @id @map("product_id") @db.Uuid
+  viewers      Int      @default(0)
   wishlistAdds Int      @default(0) @map("wishlist_adds")
   cartAdds     Int      @default(0) @map("cart_adds")
   buyers       Int      @default(0)

@@ -14,8 +14,10 @@ import { paginate } from '@/common/utils/paginate';
 import { MessageResult, PaginationMeta } from '@/common/utils/response-builder';
 import { balanceInclude } from '@/modules/seller/inventory/inventory.service';
 import {
+  ListedProduct,
   ListingRow,
   listingInclude,
+  pageListingsByProduct,
 } from '@/modules/seller/listings/listings.service';
 import type { AdminContext } from '../admin-access';
 import { AdminAuditService } from '../audit/admin-audit.service';
@@ -32,11 +34,7 @@ type BalanceRow = Prisma.InventoryBalanceGetPayload<{
   include: typeof balanceInclude;
 }>;
 
-/** A product with the seller's listings (sizes) of it. */
-export interface ListedProduct {
-  id: string;
-  listings: ListingRow[];
-}
+export type { ListedProduct };
 
 /**
  * An approved seller's account after onboarding: suspend / block and reactivate it, see its
@@ -134,42 +132,11 @@ export class SellerOpsService {
     listingCount: number;
   }> {
     await this.findSeller(sellerId);
-    const where = this.listingWhere(sellerId, query);
-    const [products, listingCount] = await Promise.all([
-      paginate<{ id: string }>(
-        this.prisma.catalogProduct,
-        {
-          where: { variants: { some: { listings: { some: where } } } },
-          select: { id: true },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        },
-        { page: query.page, per_page: query.limit ?? 20 },
-      ),
-      this.prisma.sellerListing.count({ where }),
-    ]);
-    const ids = products.data.map((p) => p.id);
-    const rows: ListingRow[] = ids.length
-      ? await this.prisma.sellerListing.findMany({
-          where: {
-            AND: [where, { productVariant: { catalogProductId: { in: ids } } }],
-          },
-          include: listingInclude,
-          orderBy: [
-            { productVariant: { sizeSortOrder: 'asc' } },
-            { id: 'asc' },
-          ],
-        })
-      : [];
-    return {
-      data: ids.flatMap((id) => {
-        const listings = rows.filter(
-          (r) => r.productVariant.catalogProductId === id,
-        );
-        return listings.length ? [{ id, listings }] : [];
-      }),
-      meta: products.meta,
-      listingCount,
-    };
+    return pageListingsByProduct(
+      this.prisma,
+      this.listingWhere(sellerId, query),
+      { page: query.page, limit: query.limit },
+    );
   }
 
   private listingWhere(

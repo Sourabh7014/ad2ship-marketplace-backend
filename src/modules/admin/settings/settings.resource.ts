@@ -205,3 +205,8 @@ export class TaxPreviewResource extends BaseResource {
   @Type(() => TaxRuleResource)
   rule: TaxRuleResource | null;
 }
+
+export class SameDayDeliveryResource extends BaseResource {
+  @Expose()
+  isEnabled: boolean;
+}

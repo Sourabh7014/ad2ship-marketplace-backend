@@ -166,7 +166,9 @@ export class CheckoutService {
     for (const failure of failures)
       this.deliveryIssue(
         issues,
-        failure,
+        offered(failure.deliveryType, config)
+          ? failure
+          : { ...failure, reason: 'TURNED_OFF' },
         lines.find((l) => l.listingId === failure.listingId)!,
       );
 
@@ -195,6 +197,7 @@ export class CheckoutService {
         : [],
       rule: priceable ? config.rule : null,
       limits: config.limits,
+      sameDayOn: config.sameDayOn,
       paymentMethod: request.paymentMethod,
     };
     const quoter = new Quoter(basket);
@@ -273,7 +276,7 @@ export class CheckoutService {
   ): Promise<Basket> {
     await this.assertCustomer(db, userId);
     const items = await this.items(db, userId, request, istToday(now));
-    const { rule, limits } = await this.config.load(db, [], now);
+    const { rule, limits, sameDayOn } = await this.config.load(db, [], now);
     return roughBasket(
       items
         .filter((i) => i.sellable)
@@ -283,7 +286,7 @@ export class CheckoutService {
           price: toPaise(i.listing.sellingPrice),
           mrp: toPaise(i.listing.mrp),
         })),
-      { rule, limits },
+      { rule, limits, sameDayOn },
       { now, paymentMethod: request.paymentMethod },
     );
   }
@@ -420,6 +423,7 @@ export class CheckoutService {
   ): CheckoutNode[] {
     const { warehouse } = area;
     const sameDay = area.deliveryType === DeliveryType.SAME_DAY;
+    if (!offered(area.deliveryType, config)) return [];
     if (sameDay && warehouse.sameDayStatus !== SameDayStatus.APPROVED)
       return [];
     const schedule = sameDay
@@ -491,13 +495,13 @@ export class CheckoutService {
     }
   }
 
-  /** What each delivery type could do: for every item on its own, and for all of them together. */
+  /** What each delivery type on offer could do: for every item on its own, and for all of them together. */
   private options(
     config: CheckoutConfig,
     lines: CheckoutLine[],
     nodes: CheckoutNode[],
   ): Pick<CheckoutCalculation, 'lineOptions' | 'deliveryOptions'> {
-    const types = Object.values(DeliveryType);
+    const types = Object.values(DeliveryType).filter((t) => offered(t, config));
     const sellable = lines.filter((l) => l.sellable);
     const value = sum(
       sellable.map((l) => toPaise(l.listing.sellingPrice) * l.quantity),
@@ -725,6 +729,10 @@ function isComplete(a: CheckoutAddress): boolean {
     [a.name, a.phone, a.addressLine1, a.city].every((v) => v.trim())
   );
 }
+
+/** STANDARD always is; SAME_DAY while its switch is on. */
+const offered = (type: DeliveryType, config: CheckoutConfig) =>
+  type !== DeliveryType.SAME_DAY || config.sameDayOn;
 
 /** The lines for the allocation; `type` asks "what if all of them went this way". */
 const wanted = (lines: CheckoutLine[], type?: DeliveryType) =>

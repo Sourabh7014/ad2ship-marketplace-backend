@@ -33,11 +33,13 @@ import { AdminTaxonomyModule } from '../taxonomy/taxonomy.module';
 import { AdminContext } from '../seller-review/seller-review.service';
 import { CatalogProductsService } from './catalog-products.service';
 import { CatalogRequestsService } from './catalog-requests.service';
+import { PRODUCT_GROUP_TOTALS_SCHEMA } from '@/modules/seller/products/product-groups.resource';
 import {
   AdminBrandAccessResource,
   AdminBrandRequestResource,
   AdminCategoryRequestResource,
   AdminProductDetailResource,
+  AdminProductGroupResource,
   AdminProductListItemResource,
 } from './catalog.resource';
 import {
@@ -71,6 +73,32 @@ const adminContext = (admin: AuthenticatedAdminUser): AdminContext => ({
 @CatalogQcAccess()
 export class AdminCatalogProductsController {
   constructor(private readonly products: CatalogProductsService) {}
+
+  /**
+   * The same filters, one row per design: `data.groups`, each with its colours, their sizes, the
+   * owner's listing per size and other sellers' listing counts. A group never mixes sellers;
+   * ?sellerId narrows to one seller. `meta` pages count groups; `data.totals` counts groups,
+   * products, sizes, listings and sellers for the whole filter. Read-only: publishing stays with
+   * the seller. Declared before :id so "groups" is never read as an id.
+   */
+  @ApiOperation({ summary: 'List catalog products grouped by design' })
+  @ApiResult(AdminProductGroupResource, {
+    page: 'groups',
+    extra: { totals: PRODUCT_GROUP_TOTALS_SCHEMA },
+  })
+  @Get('groups')
+  @SuccessMessage('PRODUCTS_LOADED')
+  async groups(@Query() query: AdminProductListQueryDto) {
+    const { data, meta, totals } = await this.products.listGroups(query);
+    return ResponseBuilder.asSuccess()
+      .withData({ totals })
+      .withPagination(
+        AdminProductGroupResource.collection(data),
+        meta,
+        'groups',
+      )
+      .build();
+  }
 
   /** ?status (DRAFT / ACTIVE) &q &sellerId &categoryId &brandId &gender &page &limit — `data.products`. */
   @ApiOperation({ summary: 'List catalog products for review' })

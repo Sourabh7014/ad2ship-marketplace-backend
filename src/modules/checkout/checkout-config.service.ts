@@ -9,6 +9,8 @@ export interface CheckoutConfig {
   /** null: no rule covers this moment, so nothing can be ordered. */
   rule: CheckoutPricingRule | null;
   limits: LimitsByType;
+  /** false: an admin switched same-day delivery off, so it is neither offered nor accepted. */
+  sameDayOn: boolean;
   /** GST rules that can match these HSN codes; pickTaxRule() chooses. */
   taxRules: TaxRule[];
 }
@@ -54,7 +56,10 @@ export class CheckoutConfigService {
       const row = settings.find((s) => s.deliveryType === type);
       if (row) limits[type] = row;
     }
-    return { rule, limits, taxRules };
+    const sameDay = settings.find(
+      (s) => s.deliveryType === DeliveryType.SAME_DAY,
+    );
+    return { rule, limits, sameDayOn: sameDay?.isEnabled ?? true, taxRules };
   }
 
   /** The database allows only one at a time (exclusion constraint). */

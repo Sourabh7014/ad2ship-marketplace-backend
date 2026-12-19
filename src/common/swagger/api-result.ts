@@ -106,6 +106,8 @@ const SAMPLE_PARAMS = {
   status: 'delivered',
   code: 'WELCOME100',
   used: 25,
+  groups: 21,
+  expected: 22,
 };
 
 /** The error codes a route answers with, grouped by HTTP status, each with an example. */

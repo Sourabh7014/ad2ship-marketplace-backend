@@ -809,6 +809,66 @@ describe('checkout preview', () => {
     expect(view.pricing.shippingFee).toBe(49 + 99);
   });
 
+  describe('with same-day delivery switched off', () => {
+    const off = (s: Tables) =>
+      (s.deliverySetting = [
+        {
+          deliveryType: 'SAME_DAY',
+          isEnabled: false,
+          minOrderValue: null,
+          freeDeliveryAbove: null,
+        },
+      ]);
+    const mixed = {
+      deliverySelections: [
+        { cartItemId: CART_SHIRT, deliveryType: 'SAME_DAY' as const },
+      ],
+    };
+
+    it('offers standard delivery alone, and it can still be ordered', async () => {
+      const on = await setup().preview();
+      expect(on.deliveryOptions.map((o) => o.deliveryType).sort()).toEqual([
+        'SAME_DAY',
+        'STANDARD',
+      ]);
+      const s = setup(off);
+      const view = await s.preview();
+      expect(view.deliveryOptions.map((o) => o.deliveryType)).toEqual([
+        'STANDARD',
+      ]);
+      for (const item of view.items)
+        expect(item.deliveryOptions.map((o) => o.deliveryType)).toEqual([
+          'STANDARD',
+        ]);
+      await s.order();
+      expect(s.t.order).toHaveLength(1);
+    });
+
+    it('refuses a same-day choice and says why', async () => {
+      const view = await setup(off).preview(mixed);
+      expect(view.canPlaceOrder).toBe(false);
+      expect(view.issues[0]).toMatchObject({
+        code: 'DELIVERY_UNAVAILABLE',
+        reason: 'TURNED_OFF',
+        cartItemId: CART_SHIRT,
+      });
+    });
+
+    it('refuses an order that was previewed before it was switched off', async () => {
+      const s = setup();
+      const { checkoutToken } = await s.preview(mixed);
+      off(s.t);
+      const body = {
+        ...s.request(mixed),
+        checkoutToken,
+      } as PlaceOrderRequest;
+      expect(await code(s.orders.place(USER, KEY, body))).toBe(
+        'DELIVERY_UNAVAILABLE',
+      );
+      expect(s.t.order).toHaveLength(0);
+    });
+  });
+
   it('shows an item that has to come from two places as two packages', async () => {
     const s = setup((seed) => {
       seed.nodeServiceArea.push(area(83, KOTA, A, 'STANDARD'));
